@@ -378,7 +378,7 @@ box-shadow:
 - **MUST** 卡片 hover 不得使用位移或缩放（`translate / scale / rotate`）。
 - **MUST** 新增代码的动效时长必须引用 `--dur-fast` / `--dur-slow`，不得写新字面量。
 - **已知债务**：存量约 140 处为字面量（`0.1s` / `0.15s` / `0.18s` / `0.2s` 等），实际 hover 多为 150–180ms，与 `--dur-fast`（120ms）不一致；收敛前，修改既有规则时**沿用该规则原本的时长**，不要顺手换成令牌（会改变观感，快 20–33%）。见 §10 #5。
-- **MUST** 功能性 `transform` 允许，但仅限：Modal 进出场（`translateY(8px) scale(0.98)`）、折叠箭头（`rotate(90deg)`）、Switch 滑块（`translateX`）、按钮按压（`translateY(1px)`）、拖拽把手定位、Segmented 滑动指示器（`translate` 平移 + `width` / `height`，时长 `--dur-slow`、缓动 `--ease`）。
+- **MUST** 功能性 `transform` 允许，但仅限：Modal 进出场（`translateY(8px) scale(0.98)`）、折叠箭头（`rotate(90deg)`）、Switch 滑块（`translateX`）、按钮按压（`translateY(1px)`）、拖拽把手定位、Segmented 滑动指示器（`translate` 平移 + `width` / `height`，时长 `--dur-slow`、缓动 `--ease`）、卡片网格换列 FLIP（`translate + scale`，仅布局过渡，**不属于 hover 反馈**，受 `prefers-reduced-motion` 保护）。
 - **MUST** 所有动效必须包在 `@media (prefers-reduced-motion: reduce)` 的关闭分支内（全局兜底见 `styles/base.css:113`，组件级见 `modal.css:70-76`、`segmented.css:128-135`）。
 - **SHOULD** 入场位移统一 8px（`wf-enter-up` / `wf-exit-down`，`styles/components/motion.css:13-34`）；不得另造 6px / 10px 等位移量。
 

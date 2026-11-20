@@ -82,11 +82,11 @@ instance.pragma('foreign_keys = ON')
 
 ## 3. schema 文件与表来源
 
-设计表共 **52 张**：`index.ts` 内联 3 张，`schema/*.ts` 49 张。
+设计表共 **54 张**：`index.ts` 内联 4 张，`schema/*.ts` 50 张。
 
 | 文件                               | 表数 | 表名                                                                                                                                                                |
 | ---------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `database/index.ts`（内联）        | 3    | `settings`、`books`、`book_covers`                                                                                                                                  |
+| `database/index.ts`（内联）        | 4    | `settings`、`books`、`book_covers`、`book_cover_thumbs`                                                                                                             |
 | `schema/chapters.ts`               | 2    | `volumes`、`chapters`                                                                                                                                               |
 | `schema/paragraphs.ts`             | 1    | `paragraphs`                                                                                                                                                        |
 | `schema/outlineItems.ts`           | 1    | `outline_items`                                                                                                                                                     |
@@ -97,7 +97,7 @@ instance.pragma('foreign_keys = ON')
 | `schema/aiChat.ts`                 | 2    | `ai_chat_sessions`、`ai_chat_messages`                                                                                                                              |
 | `schema/dailyStats.ts`             | 1    | `daily_stats`                                                                                                                                                       |
 | `schema/categories.ts`             | 1    | `categories`                                                                                                                                                        |
-| `schema/images.ts`                 | 1    | `images`                                                                                                                                                            |
+| `schema/images.ts`                 | 2    | `images`、`image_thumbs`                                                                                                                                            |
 | `schema/chipColors.ts`             | 1    | `chip_colors`                                                                                                                                                       |
 | `schema/cleanWords.ts`             | 1    | `clean_word_list`                                                                                                                                                   |
 | `schema/worldSubtypes.ts`          | 1    | `world_subtypes`                                                                                                                                                    |
@@ -232,7 +232,7 @@ ON CONFLICT(id) DO NOTHING
 
 `src/main/database/diagnostics/expected.ts` 是「设计」一侧的唯一真源：
 
-- `EXPECTED_TABLES`：52 张表 + 逐表列集合（顺序无关，大小写敏感，`books` 的驼峰列名不可归一化）；
+- `EXPECTED_TABLES`：54 张表 + 逐表列集合（顺序无关，大小写敏感，`books` 的驼峰列名不可归一化）；
 - `EXPECTED_INDEXES`：46 个命名索引，只比对**索引名集合**，不比对索引列 / WHERE 文本（避免 SQL 文本规范化造成假阳性）；
 - 分片：`expectedWorldSubtypes.ts`（1 表 1 索引）、`expectedWorldviewSubtypes.ts`（6 表）、`expectedItemFactionSubtypes.ts`（12 表 + `world_custom` 1 表 1 索引）、`expectedWorldPowers.ts`（1 表 0 索引）。
 

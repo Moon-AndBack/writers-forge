@@ -50,8 +50,8 @@ export function registerIpc(diagnosticsReport: DiagnosticsReport): void {
 | 2   | `registerAiCatalogIpc`           | `aiCatalog.ts`     | 4              |
 | 3   | `registerAiCompleteIpc`          | `aiComplete.ts`    | 1              |
 | 4   | `registerAiCompressionIpc`       | `aiCompression.ts` | 2              |
-| 5   | `registerBackupIpc`              | `backup.ts`        | 7              |
-| 6   | `registerBooksIpc`               | `books.ts`         | 8              |
+| 5   | `registerBackupIpc`              | `backup.ts`        | 8              |
+| 6   | `registerBooksIpc`               | `books.ts`         | 10             |
 | 7   | `registerCategoriesIpc`          | `categories.ts`    | 1              |
 | 8   | `registerChaptersIpc`            | `chapters.ts`      | 25             |
 | 9   | `registerChapterSearchIpc`       | `chapterSearch.ts` | 3              |
@@ -60,17 +60,17 @@ export function registerIpc(diagnosticsReport: DiagnosticsReport): void {
 | 12  | `registerDiagnosticsIpc(report)` | `diagnostics.ts`   | 1              |
 | 13  | `registerEntitiesIpc`            | `entities.ts`      | 8              |
 | 14  | `registerForeshadowsIpc`         | `foreshadows.ts`   | 13             |
-| 15  | `registerImagesIpc`              | `images.ts`        | 3              |
+| 15  | `registerImagesIpc`              | `images.ts`        | 5              |
 | 16  | `registerInspirationsIpc`        | `inspirations.ts`  | 5              |
-| 17  | `registerOneDriveIpc`            | `onedrive.ts`      | 9              |
-| 18  | `registerOutlineIpc`             | `outline.ts`       | 21             |
-| 19  | `registerPlotIpc`                | `plot.ts`          | 11             |
+| 17  | `registerOneDriveIpc`            | `onedrive.ts`      | 10             |
+| 18  | `registerOutlineIpc`             | `outline.ts`       | 22             |
+| 19  | `registerPlotIpc`                | `plot.ts`          | 12             |
 | 20  | `registerSettingsIpc`            | `settings.ts`      | 4              |
 | 21  | `registerSnapIpc`                | `snap.ts`          | 4              |
 | 22  | `registerStatsIpc`               | `stats.ts`         | 4              |
-| 23  | `registerThemeIpc`               | `theme.ts`         | 1              |
+| 23  | `registerThemeIpc`               | `theme.ts`         | 2              |
 | 24  | `registerWindowIpc`              | `window.ts`        | 3              |
-| 25  | `registerWorldEntitiesIpc`       | `worldEntities.ts` | 12（另间接 7） |
+| 25  | `registerWorldEntitiesIpc`       | `worldEntities.ts` | 13（另间接 8） |
 | 26  | `registerWorldSubtypesIpc`       | `worldSubtypes.ts` | 5              |
 
 33 个文件 = `index.ts` + 上述 26 个注册文件 + `worldRefs.ts` / `worldPowers.ts`（间接注册，见 §9）+ 4 个无通道的辅助模块：
@@ -80,15 +80,15 @@ export function registerIpc(diagnosticsReport: DiagnosticsReport): void {
 - `docLimit.ts`：单篇正文上限 `MAX_DOC_CHARS = 200_000` 与有效字数计算。
 - `worldSubtypeFields.ts`：子类字段白名单与规范化，只被 `worldSubtypes.ts` 调用。
 
-## 3. 185 个 handle 通道总表
+## 3. 194 个 handle 通道总表
 
-实测 `ipcMain.handle` 共 **185** 个（含 `onedrive:backup`、`outline:saveContent`、`worldEntity:list` / `saveText` / `listIncomingRefs` 等跨行书写的 8 个）。按一级前缀（域）分布：
+实测 `ipcMain.handle` 共 **194** 个（按通道名去重；含 `onedrive:backup`、`outline:saveContent`、`worldEntity:list` / `saveText` / `listIncomingRefs` 等跨行书写者）。按一级前缀（域）分布：
 
 | 域             | 文件                                                            | 数量    |
 | -------------- | --------------------------------------------------------------- | ------- |
 | `ai`           | `ai.ts` + `aiCatalog.ts` + `aiComplete.ts` + `aiCompression.ts` | 20      |
 | `backup`       | `backup.ts`                                                     | 8       |
-| `books`        | `books.ts`                                                      | 8       |
+| `books`        | `books.ts`                                                      | 10      |
 | `categories`   | `categories.ts`                                                 | 1       |
 | `chapters`     | `chapters.ts` + `chapterSearch.ts`                              | 28      |
 | `chipColors`   | `chipColors.ts`                                                 | 1       |
@@ -96,20 +96,20 @@ export function registerIpc(diagnosticsReport: DiagnosticsReport): void {
 | `diagnostics`  | `diagnostics.ts`                                                | 1       |
 | `entities`     | `entities.ts`                                                   | 8       |
 | `foreshadow`   | `foreshadows.ts`                                                | 13      |
-| `images`       | `images.ts`                                                     | 3       |
+| `images`       | `images.ts`                                                     | 5       |
 | `inspiration`  | `inspirations.ts`                                               | 5       |
 | `onedrive`     | `onedrive.ts`                                                   | 10      |
-| `outline`      | `outline.ts`                                                    | 21      |
-| `plot`         | `plot.ts`                                                       | 11      |
+| `outline`      | `outline.ts`                                                    | 22      |
+| `plot`         | `plot.ts`                                                       | 12      |
 | `settings`     | `settings.ts`                                                   | 4       |
 | `stats`        | `stats.ts`                                                      | 4       |
-| `theme`        | `theme.ts`                                                      | 1       |
+| `theme`        | `theme.ts`                                                      | 2       |
 | `window`       | `window.ts` + `snap.ts`                                         | 7       |
-| `worldEntity`  | `worldEntities.ts` + `worldRefs.ts` + `worldPowers.ts`          | 19      |
+| `worldEntity`  | `worldEntities.ts` + `worldRefs.ts` + `worldPowers.ts`          | 21      |
 | `worldSubtype` | `worldSubtypes.ts`                                              | 5       |
-| **合计**       | 26 个注册文件                                                   | **185** |
+| **合计**       | 26 个注册文件                                                   | **194** |
 
-### 3.1 AI / 书稿 / 内容类（84）
+### 3.1 AI / 书稿 / 内容类（86）
 
 ```text
 # ai（20）
@@ -121,9 +121,10 @@ ai:sessions:list · ai:sessions:create · ai:sessions:delete · ai:sessions:rena
 ai:sessions:renameIfEmpty
 ai:messages:list · ai:messages:append
 
-# books（8）
+# books（10）
 books:list · books:get · books:create · books:update · books:delete
-books:cover:get · books:cover:set · books:cover:delete
+books:cover:get · books:cover:getDisplay · books:cover:set
+books:cover:setThumb · books:cover:delete
 
 # categories（1）
 categories:list
@@ -139,24 +140,24 @@ chapters:listDeleted · chapters:restore · chapters:restoreVolume
 chapters:purge · chapters:purgeVolume · chapters:purgeAllDeleted
 chapters:search · chapters:replace · chapters:replaceAll
 
-# outline（21）
+# outline（22）
 outline:listVolumes · outline:list · outline:createVolume · outline:renameVolume
 outline:deleteVolume · outline:reorderVolume
 outline:create · outline:createGroup · outline:rename · outline:delete
 outline:reorder · outline:move
-outline:getContent · outline:getVolumeOutline · outline:saveContent
+outline:getContent · outline:getVolumeOutline · outline:listVolumeContentRefs · outline:saveContent
 outline:listDeleted · outline:restore · outline:restoreVolume
 outline:purge · outline:purgeVolume · outline:purgeAllDeleted
 
-# images（3）
-images:create · images:get · images:delete
+# images（5）
+images:create · images:get · images:getDisplay · images:setThumb · images:delete
 ```
 
-### 3.2 剧情 / 设定库 / 词库类（69）
+### 3.2 剧情 / 设定库 / 词库类（72）
 
 ```text
-# plot（11）
-plot:listLines · plot:listScenes · plot:createLine · plot:renameLine
+# plot（12）
+plot:listLines · plot:listScenes · plot:getSceneContent · plot:createLine · plot:renameLine
 plot:updateLine · plot:deleteLine
 plot:createScene · plot:updateScene · plot:deleteScene
 plot:listSceneEntities · plot:setSceneEntities
@@ -165,14 +166,16 @@ plot:listSceneEntities · plot:setSceneEntities
 entities:list · entities:get · entities:create · entities:update
 entities:delete · entities:match · entities:matchMany · entities:revision
 
-# worldEntity（19）—— worldEntities.ts 12 + worldRefs.ts 6 + worldPowers.ts 1
+# worldEntity（21）—— worldEntities.ts 13 + worldRefs.ts 7 + worldPowers.ts 1
 worldEntity:list · worldEntity:get · worldEntity:create · worldEntity:update
 worldEntity:delete · worldEntity:listAliases · worldEntity:setAliases
 worldEntity:getText · worldEntity:saveText
 worldEntity:listTags · worldEntity:setTags
 worldEntity:listRefs · worldEntity:listIncomingRefs · worldEntity:listSemanticCodes
+worldEntity:listRefsByBook
 worldEntity:addRef · worldEntity:updateRef · worldEntity:removeRef
 worldEntity:listPowerSystems · worldEntity:updatePowerSystem
+worldEntity:firstAppearances
 
 # worldSubtype（5）
 worldSubtype:list · worldSubtype:create · worldSubtype:update
@@ -198,7 +201,7 @@ cleanWords:import · cleanWords:toggle · cleanWords:setCategoryEnabled
 cleanWords:delete
 ```
 
-### 3.3 系统 / 设置 / 统计类（35）
+### 3.3 系统 / 设置 / 统计类（36）
 
 ```text
 # backup（8）
@@ -220,8 +223,8 @@ onedrive:signOut · onedrive:backup · onedrive:cancelBackup
 onedrive:listBackups · onedrive:deleteBackup · onedrive:restoreBackup
 onedrive:cancelRestore
 
-# theme（1）
-theme:accent:get
+# theme（2）
+theme:accent:get · theme:apply
 
 # window（7）—— window.ts 3 + snap.ts 4
 window:titlebar:set-overlay · window:setMaterial · window:materialSupported
@@ -309,16 +312,16 @@ interface AiError {
 | ---------------- | ------ | --------------------------------------------------- | ------------------------------------------------- |
 | `app`            | 2      | `onBeforeClose` / `notifyCloseReady`                | `app:*`                                           |
 | `backup`         | 8      | `list` / `create` / `restore` / `rename`            | `backup:*`                                        |
-| `books`          | 9      | `list` / `cover.set` / `statsAll`                   | `books:*`（`statsAll` 复用 `stats:bookStatsAll`） |
+| `books`          | 11     | `list` / `cover.set` / `statsAll`                   | `books:*`（`statsAll` 复用 `stats:bookStatsAll`） |
 | `categories`     | 1      | `list`                                              | `categories:*`                                    |
 | `chapters`       | 28     | `getParagraphs` / `saveParagraphs` / `replaceAll`   | `chapters:*`                                      |
 | `entities`       | 8      | `match` / `matchMany` / `revision`                  | `entities:*`                                      |
-| `worldEntity`    | 19     | `list` / `addRef` / `updatePowerSystem`             | `worldEntity:*`                                   |
+| `worldEntity`    | 21     | `list` / `addRef` / `updatePowerSystem`             | `worldEntity:*`                                   |
 | `worldSubtype`   | 5      | `list` / `ensurePresets`                            | `worldSubtype:*`                                  |
 | `chipColors`     | 1      | `list`                                              | `chipColors:*`                                    |
-| `images`         | 3      | `create` / `get`                                    | `images:*`                                        |
-| `outline`        | 21     | `getVolumeOutline` / `saveContent`                  | `outline:*`                                       |
-| `plot`           | 11     | `listLines` / `setSceneEntities`                    | `plot:*`                                          |
+| `images`         | 5      | `create` / `get`                                    | `images:*`                                        |
+| `outline`        | 22     | `getVolumeOutline` / `saveContent`                  | `outline:*`                                       |
+| `plot`           | 12     | `listLines` / `setSceneEntities`                    | `plot:*`                                          |
 | `foreshadow`     | 13     | `list` / `attachAnchor` / `setAbandoned`            | `foreshadow:*`                                    |
 | `inspiration`    | 5      | `list` / `tags` / `create`                          | `inspiration:*`                                   |
 | `stats`          | 4      | `totalWords` / `bookStatsAll`                       | `stats:*`                                         |
@@ -330,9 +333,9 @@ interface AiError {
 | `titleBar`       | 1      | `setOverlay`                                        | `window:titlebar:*`                               |
 | `windowMaterial` | 2      | `set` / `materialSupported`                         | `window:setMaterial`、`window:materialSupported`  |
 | `windowSnap`     | 4      | `set` / `clear` / `boundsWidth`                     | `window:snap:*`、`window:bounds:get`              |
-| `systemTheme`    | 2      | `getAccentColor` / `onAccentChange`                 | `theme:accent:*`                                  |
+| `systemTheme`    | 3      | `apply` / `getAccentColor` / `onAccentChange`       | `theme:*`                                         |
 
-合计 **195 个成员** = 189 个 invoke 调用点 + 4 个订阅方法（`ai.chat.onStream`、`onedrive.onProgress`、`onedrive.onRestoreProgress`、`systemTheme.onAccentChange`）+ 2 个 `app` 生命周期方法（`onBeforeClose` / `notifyCloseReady`）。调用点比通道多 1，是因为 `stats:bookStatsAll` 同时挂在 `books.statsAll` 与 `stats.bookStatsAll` 两个入口（书架批量取数，避免逐书 N+1）。
+合计 **201 个成员** = 195 个 invoke 调用点 + 4 个订阅方法（`ai.chat.onStream`、`onedrive.onProgress`、`onedrive.onRestoreProgress`、`systemTheme.onAccentChange`）+ 2 个 `app` 生命周期方法（`onBeforeClose` / `notifyCloseReady`）。调用点比通道多 1，是因为 `stats:bookStatsAll` 同时挂在 `books.statsAll` 与 `stats.bookStatsAll` 两个入口（书架批量取数，避免逐书 N+1）。
 
 - 大域拆文件：`ai` / `cleanWords` / `onedrive` / `worldEntity` / `worldSubtype` / `chipColors` 在 `api/*.ts`，用 `satisfies AiApi` / `satisfies Api['worldEntity']` 做结构校验，签名真源在 `types/*.d.ts`。
 - preload 可以**收紧**契约：`cleanWords.import` 把 `source: 'user'` 写死，渲染层无法把词写进 `builtin`；`ai` / `onedrive` 不暴露任何密钥明文或 token。

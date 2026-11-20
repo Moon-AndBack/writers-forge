@@ -700,7 +700,7 @@ Tab / Shift+Tab 在面板内首尾循环（无可聚焦元素时落回面板）�
   value={done}
   max={total}
   tone={done === total ? 'ok' : 'brand'}
-  label={t('book.progress')}
+  label={t('backup.progressLabel')}
 />
 ```
 
