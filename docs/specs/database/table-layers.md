@@ -1,74 +1,80 @@
 # 数据库表分层规范
 
-Writer's Forge 的本地数据全部落在单个 SQLite 文件（`userData/writers-forge.db`），由 better-sqlite3 在 `getDb()` 首次打开时幂等建齐，并在同一次装配中执行一次性结构迁移。本文说明 **49 张表**的分层归属、关键列、子类预设与读写口径。
+Writer's Forge 的本地数据全部落在单个 SQLite 文件（`userData/writers-forge.db`），由 better-sqlite3 在 `getDb()` 首次打开时幂等建齐，并在同一次装配中执行一次性结构迁移。本文说明 **54 张表**的分层归属、关键列、子类预设与读写口径。
 
-真源声明：表名 / 列名的唯一真源是 DDL（`src/main/database/index.ts` + `src/main/database/schema/*.ts`，18 个文件、1,288 行非空代码，全文 1,342 行）；设计侧镜像为 `src/main/database/diagnostics/expected.ts`（385 行）及其 4 个分片。本文与二者逐字对齐，**任何 DDL 改动须同时改三处**。
+真源声明：表名 / 列名的唯一真源是 DDL（`src/main/database/index.ts` + `src/main/database/schema/*.ts`，20 个文件、1,836 行），设计侧镜像为 `src/main/database/diagnostics/expected.ts`（469 行）及其 4 个分片。本文与二者逐字对齐，**任何 DDL 改动须同时改三处**。
 
 ## 1. 表来源分布
 
-schema 目录下 18 个文件承载 46 张表；`settings` / `books` / `book_covers` 三张表由 `database/index.ts` 内联建表（`books` 为驼峰列名，与其余域的 snake_case 不同）。
+schema 目录下 20 个文件承载 50 张表；`settings` / `books` / `book_covers` / `book_cover_thumbs` 四张表由 `database/index.ts` 内联建表（`books` 为驼峰列名，与其余域的 snake_case 不同）。
 
-| schema 文件                      | 表                                                                                                                                           |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `chapters.ts`                    | `volumes`、`chapters`                                                                                                                        |
-| `paragraphs.ts`                  | `paragraphs`                                                                                                                                 |
-| `outlineItems.ts`                | `outline_items`                                                                                                                              |
-| `entities.ts`                    | `entities`、`entity_aliases`、`entity_relations`                                                                                             |
-| `plot.ts`                        | `plot_lines`、`plot_scenes`、`plot_scene_world_entities`                                                                                     |
-| `dailyStats.ts`                  | `daily_stats`                                                                                                                                |
-| `categories.ts`                  | `categories`                                                                                                                                 |
-| `images.ts`                      | `images`                                                                                                                                     |
-| `chipColors.ts`                  | `chip_colors`                                                                                                                                |
-| `aiChat.ts`                      | `ai_chat_sessions`、`ai_chat_messages`                                                                                                       |
-| `cleanWords.ts`                  | `clean_word_list`                                                                                                                            |
-| `worldSubtypes.ts`               | `world_subtypes`                                                                                                                             |
-| `worldEntities.ts`               | `world_entities`、`world_character`、`world_texts`、`world_aliases`、`world_tags`、`world_entity_tags`、`world_semantic_codes`、`world_refs` |
-| `worldWorldviewSubtypes.ts`      | `world_overview`、`world_geography`、`world_culture`、`world_race`、`world_economy`、`world_ruleset`                                         |
-| `worldItemSubtypes.ts`           | `world_weapon`、`world_skill`、`world_pill`、`world_talent`、`world_equipment`、`world_material`                                             |
-| `worldFactionSubtypes.ts`        | `world_sect`、`world_family`、`world_dynasty`、`world_guild`、`world_alliance`、`world_demonic`                                              |
-| `worldCustom.ts`                 | `world_custom`                                                                                                                               |
-| `worldPowers.ts`                 | `world_power_system`                                                                                                                         |
-| `database/index.ts`（非 schema） | `settings`、`books`、`book_covers`                                                                                                           |
+| schema 文件                      | 表                                                                                                                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `chapters.ts`                    | `volumes`、`chapters`                                                                                                                                               |
+| `paragraphs.ts`                  | `paragraphs`                                                                                                                                                        |
+| `outlineItems.ts`                | `outline_items`                                                                                                                                                     |
+| `foreshadows.ts`                 | `foreshadows`                                                                                                                                                       |
+| `inspirations.ts`                | `inspirations`                                                                                                                                                      |
+| `entities.ts`                    | `entities`、`entity_aliases`、`entity_relations`                                                                                                                    |
+| `plot.ts`                        | `plot_lines`、`plot_scenes`、`plot_scene_world_entities`                                                                                                            |
+| `dailyStats.ts`                  | `daily_stats`                                                                                                                                                       |
+| `categories.ts`                  | `categories`                                                                                                                                                        |
+| `images.ts`                      | `images`、`image_thumbs`                                                                                                                                            |
+| `chipColors.ts`                  | `chip_colors`                                                                                                                                                       |
+| `aiChat.ts`                      | `ai_chat_sessions`、`ai_chat_messages`                                                                                                                              |
+| `cleanWords.ts`                  | `clean_word_list`                                                                                                                                                   |
+| `worldSubtypes.ts`               | `world_subtypes`                                                                                                                                                    |
+| `worldEntities.ts`               | `world_entities`、`world_character`、`world_character_age`、`world_texts`、`world_aliases`、`world_tags`、`world_entity_tags`、`world_semantic_codes`、`world_refs` |
+| `worldWorldviewSubtypes.ts`      | `world_overview`、`world_geography`、`world_culture`、`world_race`、`world_economy`、`world_ruleset`                                                                |
+| `worldItemSubtypes.ts`           | `world_weapon`、`world_skill`、`world_pill`、`world_talent`、`world_equipment`、`world_material`                                                                    |
+| `worldFactionSubtypes.ts`        | `world_sect`、`world_family`、`world_dynasty`、`world_guild`、`world_alliance`、`world_demonic`                                                                     |
+| `worldCustom.ts`                 | `world_custom`                                                                                                                                                      |
+| `worldPowers.ts`                 | `world_power_system`                                                                                                                                                |
+| `database/index.ts`（非 schema） | `settings`、`books`、`book_covers`、`book_cover_thumbs`                                                                                                             |
 
-合计：46 + 3 = **49**。注意 `world_entities` 由模板函数 `worldEntitiesTableDdl('world_entities')`（`schema/worldEntities.ts:80-104`）生成，**按 `CREATE TABLE` 字面量做正则会漏 1 张表**，统计表数一律以 `EXPECTED_TABLES` 为准。
+合计：50 + 4 = **54**。注意 `world_entities` 由模板函数 `worldEntitiesTableDdl('world_entities')`（`schema/worldEntities.ts`）生成、`foreshadows` 由 `foreshadowsTableDdl('foreshadows')` 生成，**按 `CREATE TABLE` 字面量做正则会漏表**，统计表数一律以 `EXPECTED_TABLES` 为准。
 
 ## 2. 分层总览
 
-| 层              | 表数 | 代表表                                            | 判定依据                                   |
-| --------------- | ---- | ------------------------------------------------- | ------------------------------------------ |
-| L0 基础层       | 12   | `books`、`chapters`、`paragraphs`、`settings`     | 不含统一设定库语义的书稿 / 全局基础数据    |
-| L1 主表与附属   | 7    | `world_entities`、`world_subtypes`、`world_texts` | 五类实体共用的身份、分类与通用附属         |
-| L1.5 自定义字段 | 1    | `world_custom`                                    | 用户自建子类的键值行                       |
-| L2 模块子表     | 2    | `world_character`、`world_power_system`           | 与主表一对一、按 `entity_type` 落行        |
-| L3 子分类表     | 18   | `world_overview` … `world_demonic`                | 按 `preset_key` 路由的一对一强类型子表     |
-| L3.5 关系边     | 1    | `world_refs`                                      | 实体间的有向语义边                         |
-| L4 境界专表     | 0    | （已下线）                                        | 渠道 / 层级 / 晋升边 / 角色境界 4 表已删除 |
-| 剧情域          | 3    | `plot_lines`、`plot_scenes`                       | 独立两级结构，不复用卷章                   |
-| AI 域           | 2    | `ai_chat_sessions`、`ai_chat_messages`            | 按书归属的对话过程数据                     |
-| 旧实体域        | 3    | `entities`、`entity_aliases`、`entity_relations`  | 早期实体 CRUD，仅保留旧链路                |
+| 层              | 表数 | 代表表                                                         | 判定依据                                           |
+| --------------- | ---- | -------------------------------------------------------------- | -------------------------------------------------- |
+| L0 基础层       | 16   | `books`、`chapters`、`paragraphs`、`settings`                  | 不含统一设定库语义的书稿 / 全局基础数据            |
+| L1 主表与附属   | 7    | `world_entities`、`world_subtypes`、`world_texts`              | 五类实体共用的身份、分类与通用附属                 |
+| L1.5 自定义字段 | 1    | `world_custom`                                                 | 用户自建子类的键值行                               |
+| L2 模块子表     | 3    | `world_character`、`world_character_age`、`world_power_system` | 模块级扩展表；`world_character_age` 按时间线一对多 |
+| L3 子分类表     | 18   | `world_overview` … `world_demonic`                             | 按 `preset_key` 路由的一对一强类型子表             |
+| L3.5 关系边     | 1    | `world_refs`                                                   | 实体间的有向语义边                                 |
+| L4 境界专表     | 0    | （已下线）                                                     | 渠道 / 层级 / 晋升边 / 角色境界 4 表已删除         |
+| 剧情域          | 3    | `plot_lines`、`plot_scenes`                                    | 独立两级结构，不复用卷章                           |
+| AI 域           | 2    | `ai_chat_sessions`、`ai_chat_messages`                         | 按书归属的对话过程数据                             |
+| 旧实体域        | 3    | `entities`、`entity_aliases`、`entity_relations`               | 早期实体 CRUD，仅保留旧链路                        |
 
-分层求和：12 + 7 + 1 + 2 + 18 + 1 + 0 + 3 + 2 + 3 = **49**。
+分层求和：16 + 7 + 1 + 3 + 18 + 1 + 0 + 3 + 2 + 3 = **54**。
 
 ## 3. 各层详细说明
 
-### 3.1 L0 基础层（12 张）
+### 3.1 L0 基础层（16 张）
 
-按用途再分三组：全局单例（`settings`、`daily_stats`、`chip_colors`、`clean_word_list`）、书域根（`books`、`book_covers`、`categories`、`images`）、卷章与大纲（`volumes`、`chapters`、`paragraphs`、`outline_items`）。
+按用途再分四组：全局单例（`settings`、`daily_stats`、`chip_colors`、`clean_word_list`）、书域根（`books`、`book_covers`、`book_cover_thumbs`、`categories`、`images`、`image_thumbs`）、卷章与大纲（`volumes`、`chapters`、`paragraphs`、`outline_items`）、伏笔 / 灵感（`foreshadows`、`inspirations`）。
 
-| 表                | 关键列                                                                               | 设计意图                                                                                 |
-| ----------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| `settings`        | `key`（PK）、`value`、`updated_at`                                                   | 应用级键值配置；语言、迁移守卫键（`*:vN`）均落此表                                       |
-| `books`           | `id`（TEXT PK）、`title`、`words`、`chapters`、`progress`、`coverChar`、`coverColor` | 书稿根；**14 列全为驼峰**，无 `author` / `targetWords`                                   |
-| `book_covers`     | `bookId`（PK/FK）、`mime`、`data`（BLOB）                                            | 封面二进制独立存表，避免撑大 `books` 行                                                  |
-| `volumes`         | `kind`（`normal`/`custom`/`group`）、`title`、`sort_order`、`UNIQUE (book_id, id)`   | 卷池三分；复合唯一键供子表做**同书**复合外键                                             |
-| `chapters`        | `volume_id`（NOT NULL）、`kind`、`special_prefix`、`pin`、`status`                   | 每章必属一卷；`pin` 仅特殊章可用（表级 CHECK）；复合外键带上 `book_id` 防跨书挂载        |
-| `paragraphs`      | `chapter_id`、`idx`、`text`、`content_json`、`UNIQUE (chapter_id, idx)`              | 正文唯一真源，一段一行；不冗余 `book_id`                                                 |
-| `outline_items`   | `kind`（`standalone`/`entry`）、`scope`（`entry`/`volume`）、`text`、`content_json`  | 两层大纲；每卷至多一条卷纲行，由部分唯一索引 `idx_outline_items_volume_scope` 强制       |
-| `daily_stats`     | `date`（PK，本地日历日）、`words`                                                    | 增量流水，`words` 允许为负（跨日删改），展示层 `max(0, …)`                               |
-| `categories`      | `channel`、`parent_id`、`origin_id`、`is_custom`                                     | 官方 + 自定义两级树；`CHECK (channel IS NULL OR channel IN ('male','female','publish'))` |
-| `images`          | `book_id`、`mime`、`bytes`、`data`（BLOB）                                           | 大纲内嵌图片；正文 JSON 只存 id；无软删除                                                |
-| `chip_colors`     | `scope`（`preset`/`module`）、`module`、`preset_key`、`bg`、`fg`                     | 胶囊配色真源；`UNIQUE (scope, module, preset_key)` 为隐式索引，不登记命名索引            |
-| `clean_word_list` | `word`（UNIQUE）、`category`、`source`、`enabled`                                    | **全局共享**违禁词表，无 `book_id`；`builtin` 行只能禁用不能删除                         |
+| 表                  | 关键列                                                                               | 设计意图                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `settings`          | `key`（PK）、`value`、`updated_at`                                                   | 应用级键值配置；语言、迁移守卫键（`*:vN`）均落此表                                           |
+| `books`             | `id`（TEXT PK）、`title`、`words`、`chapters`、`progress`、`coverChar`、`coverColor` | 书稿根；**14 列全为驼峰**，无 `author` / `targetWords`                                       |
+| `book_covers`       | `bookId`（PK/FK）、`mime`、`data`（BLOB）                                            | 封面二进制独立存表，避免撑大 `books` 行                                                      |
+| `book_cover_thumbs` | `book_id`（PK/FK）、`mime`、`bytes`、`data`（BLOB）                                  | 封面缩略图缓存，删书级联删除                                                                 |
+| `volumes`           | `kind`（`normal`/`custom`/`group`）、`title`、`sort_order`、`UNIQUE (book_id, id)`   | 卷池三分；复合唯一键供子表做**同书**复合外键                                                 |
+| `chapters`          | `volume_id`（NOT NULL）、`kind`、`special_prefix`、`pin`、`status`                   | 每章必属一卷；`pin` 仅特殊章可用（表级 CHECK）；复合外键带上 `book_id` 防跨书挂载            |
+| `paragraphs`        | `chapter_id`、`idx`、`text`、`content_json`、`UNIQUE (chapter_id, idx)`              | 正文唯一真源，一段一行；不冗余 `book_id`                                                     |
+| `outline_items`     | `kind`（`standalone`/`entry`）、`scope`（`entry`/`volume`）、`text`、`content_json`  | 两层大纲；每卷至多一条卷纲行，由部分唯一索引 `idx_outline_items_volume_scope` 强制           |
+| `foreshadows`       | `book_id`、正文 / 大纲 / 回收点三组锚点快照、`status`、`recovery_note`               | 按书隔离；锚点存段落序号 + 原文摘录 + 字符区间，物理删除（`deleted_at` 仅历史兼容）          |
+| `inspirations`      | `book_id`、`title`、`content`、`content_json`、`tags`（JSON）、`deleted_at`          | 灵感卡；`content` 为派生纯文本，`content_json` 为块级 Tiptap JSON，`tags` 为 JSON 字符串数组 |
+| `daily_stats`       | `date`（PK，本地日历日）、`words`                                                    | 增量流水，`words` 允许为负（跨日删改），展示层 `max(0, …)`                                   |
+| `categories`        | `channel`、`parent_id`、`origin_id`、`is_custom`                                     | 官方 + 自定义两级树；`CHECK (channel IS NULL OR channel IN ('male','female','publish'))`     |
+| `images`            | `book_id`、`mime`、`bytes`、`data`（BLOB）                                           | 大纲内嵌图片；正文 JSON 只存 id；无软删除                                                    |
+| `image_thumbs`      | `image_id`（PK/FK）、`mime`、`bytes`、`width`、`height`、`data`（BLOB）              | 图片缩略图缓存；`width` / `height` 记录原图尺寸，删图级联删除                                |
+| `chip_colors`       | `scope`（`preset`/`module`）、`module`、`preset_key`、`bg`、`fg`                     | 胶囊配色真源；`UNIQUE (scope, module, preset_key)` 为隐式索引，不登记命名索引                |
+| `clean_word_list`   | `word`（UNIQUE）、`category`、`source`、`enabled`                                    | **全局共享**违禁词表，无 `book_id`；`builtin` 行只能禁用不能删除                             |
 
 ### 3.2 L1 主表与附属（7 张）
 
@@ -88,16 +94,17 @@ schema 目录下 18 个文件承载 46 张表；`settings` / `books` / `book_cov
 
 `world_custom`：`PRIMARY KEY (entity_id, field_key)`，其余列为 `field_value`、`sort_order`。键值行式，一实体多行；字段名去空白后 1–64 字符、值 ≤2000 字符、每实体 ≤64 行（主进程校验）。仅 `item` / `faction` 的**自定义**子类写本表，命中预设或未分类都不写。
 
-### 3.4 L2 模块子表（2 张）
+### 3.4 L2 模块子表（3 张）
 
-与主表一对一（主键 = `world_entities.id`，FK CASCADE）。第 3 批下线 `world_worldview` / `world_item` / `world_faction` 后只剩两张：
+与主表一对一（`world_character` / `world_power_system`，主键 = `world_entities.id`，FK CASCADE）；`world_character_age` 按 `(entity_id, timeline_id)` 一对多记录年龄锚点。第 3 批下线 `world_worldview` / `world_item` / `world_faction` 后只剩三张：
 
-| 表                   | 关键列                       | 设计意图                                                              |
-| -------------------- | ---------------------------- | --------------------------------------------------------------------- |
-| `world_character`    | `entity_id`（PK/FK）、`role` | 角色**唯一**的模块级字段；角色仍有 4 个预设子类，但**无角色专属子表** |
-| `world_power_system` | `entity_id`（PK/FK）、`kind` | 境界体系类型，自由文本（不设枚举 CHECK）；**无 `summary`**            |
+| 表                    | 关键列                                                  | 设计意图                                                              |
+| --------------------- | ------------------------------------------------------- | --------------------------------------------------------------------- |
+| `world_character`     | `entity_id`（PK/FK）、`role`                            | 角色**唯一**的模块级字段；角色仍有 4 个预设子类，但**无角色专属子表** |
+| `world_character_age` | `entity_id` + `timeline_id`（PK）、`anchor_year`、`age` | 角色按时间线的年龄锚点；同一角色可有多条时间线记录                    |
+| `world_power_system`  | `entity_id`（PK/FK）、`kind`                            | 境界体系类型，自由文本（不设枚举 CHECK）；**无 `summary`**            |
 
-两张表的行由触发器保证（见 §8）：只要有 `entity_type='character'` 或 `'power_system'` 的主行，就必有对应子行。
+`world_character` / `world_power_system` 的行由触发器保证（见 §8）：只要有 `entity_type='character'` 或 `'power_system'` 的主行，就必有对应子行；`world_character_age` 由写入路径按时间线维护。
 
 ### 3.5 L3 子分类表（18 张）
 
@@ -209,11 +216,11 @@ schema 目录下 18 个文件承载 46 张表；`settings` / `books` / `book_cov
 | `trg_world_entities_subtype_insert` | `AFTER INSERT ON world_entities`              | 按 `entity_type` 向 `world_character` / `world_power_system` `INSERT OR IGNORE` |
 | `trg_world_entities_subtype_update` | `AFTER UPDATE OF entity_type`，且类型确实变化 | 先清两张 L2 子表，再按新类型补建                                                |
 
-边界必须写清：触发器**只维护 L2 这两张模块子表**；18 张 L3 子分类表、`world_custom`、`world_texts` / 别名 / 标签 / `world_refs` 全部由应用层事务保证一致性（`worldEntityWrites.ts` 的 `applyChildFields` 等）。除上述 2 个触发器外，全库再无 `CREATE TRIGGER`（`schema/*.ts` 已逐文件核实），其余表的引用完整性靠外键 `ON DELETE CASCADE` + 应用层事务，不靠触发器。
+边界必须写清：触发器**只维护 `world_character` / `world_power_system` 这两张模块子表**；18 张 L3 子分类表、`world_custom`、`world_character_age`、`world_texts` / 别名 / 标签 / `world_refs` 全部由应用层事务保证一致性（`worldEntityWrites.ts` 的 `applyChildFields` 等）。除上述 2 个触发器外，全库再无 `CREATE TRIGGER`（`schema/*.ts` 已逐文件核实），其余表的引用完整性靠外键 `ON DELETE CASCADE` + 应用层事务，不靠触发器。
 
 ## 9. 诊断层
 
-`diagnostics/expected.ts` 是**设计一侧的唯一真源**，导出 `EXPECTED_TABLES`（49 项，含逐表列清单）与 `EXPECTED_INDEXES`（40 个命名索引），并聚合 4 个分片：
+`diagnostics/expected.ts` 是**设计一侧的唯一真源**，导出 `EXPECTED_TABLES`（54 项，含逐表列清单）与 `EXPECTED_INDEXES`（46 个命名索引），并聚合 4 个分片：
 
 - `expectedWorldSubtypes.ts`：1 表 + 1 索引；
 - `expectedWorldviewSubtypes.ts`：6 表；
@@ -222,7 +229,7 @@ schema 目录下 18 个文件承载 46 张表；`settings` / `books` / `book_cov
 
 比对是**严格相等**（`diagnostics/structure.ts`）：表 / 列 / 索引缺失与多出**都**报问题（`structure.missingTable` / `extraTable` / `missingColumn` / `extraColumn` / `missingIndex` / `extraIndex`）。只比索引**名**集合，不比定义；`sqlite_%` 自动对象被过滤（`sqlite_sequence`、`sqlite_autoindex_*` 不算问题）。
 
-索引计数：静态清单 36 + 违禁词库 2 = 38，加 `world_subtypes` 1、`world_custom` 1、境界 0 = **40**。
+索引计数：基础清单 42 + 违禁词库 2 = 44，加 `world_subtypes` 1、`world_custom` 1、境界 0 = **46**。
 
 DDL 变更同步清单（缺一即被自检误报）：
 
@@ -238,13 +245,17 @@ DDL 变更同步清单（缺一即被自检误报）：
 | L0      | `settings`                                                           | `index.ts`                  | `settings.ts`                                                                                 |
 | L0      | `books`                                                              | `index.ts`                  | `books.ts`、`booksDropColumns.ts`（迁移）                                                     |
 | L0      | `book_covers`                                                        | `index.ts`                  | `covers.ts`                                                                                   |
+| L0      | `book_cover_thumbs`                                                  | `index.ts`                  | `covers.ts`                                                                                   |
 | L0      | `volumes`                                                            | `chapters.ts`               | `volumes.ts`、`chapterGroups.ts`、`chapterOrdering.ts`、`chapterReorder.ts`                   |
 | L0      | `chapters`                                                           | `chapters.ts`               | `chapters.ts`、`chapterStatus.ts`、`chapterTrash.ts`、`chapterSearch.ts`、`chapterMappers.ts` |
 | L0      | `paragraphs`                                                         | `paragraphs.ts`             | `paragraphs.ts`、`wordCount.ts`                                                               |
 | L0      | `outline_items`                                                      | `outlineItems.ts`           | `outline.ts`                                                                                  |
+| L0      | `foreshadows`                                                        | `foreshadows.ts`            | `foreshadows.ts`、`foreshadowsAnchor.ts`、`foreshadowsQuery.ts`、`foreshadowsClear.ts`        |
+| L0      | `inspirations`                                                       | `inspirations.ts`           | `inspirations.ts`                                                                             |
 | L0      | `daily_stats`                                                        | `dailyStats.ts`             | `stats.ts`                                                                                    |
 | L0      | `categories`                                                         | `categories.ts`             | `categories.ts`                                                                               |
 | L0      | `images`                                                             | `images.ts`                 | `images.ts`                                                                                   |
+| L0      | `image_thumbs`                                                       | `images.ts`                 | `images.ts`                                                                                   |
 | L0      | `chip_colors`                                                        | `chipColors.ts`             | `chipColors.ts`                                                                               |
 | L0      | `clean_word_list`                                                    | `cleanWords.ts`             | `cleanWords.ts`、`cleanWordSeed/`                                                             |
 | L1      | `world_entities`                                                     | `worldEntities.ts`          | `worldEntities.ts`、`worldEntityQueries.ts`、`worldEntityWrites.ts`、`worldEntityMeta.ts`     |
@@ -253,6 +264,7 @@ DDL 变更同步清单（缺一即被自检误报）：
 | L1      | `world_semantic_codes`                                               | `worldEntities.ts`          | `worldSemanticCodes.ts`、`worldEntitySeed.ts`（播种）                                         |
 | L1.5    | `world_custom`                                                       | `worldCustom.ts`            | `worldCustomKeyValue.ts`、`worldEntitySubtypeFields.ts`                                       |
 | L2      | `world_character`                                                    | `worldEntities.ts`          | `worldEntityWrites.ts`（`role`）                                                              |
+| L2      | `world_character_age`                                                | `worldEntities.ts`          | `worldCharacterAge.ts`                                                                        |
 | L2      | `world_power_system`                                                 | `worldPowers.ts`            | `worldPowerQueries.ts`、`worldPowerWrites.ts`                                                 |
 | L3      | 世界观 6 表                                                          | `worldWorldviewSubtypes.ts` | `worldEntityWrites.ts` / `worldEntityQueries.ts`（`WV_SUBTYPE_TABLE`）                        |
 | L3      | 物品 6 表                                                            | `worldItemSubtypes.ts`      | `worldEntitySubtypeFields.ts`、`worldItemGradeRank.ts`                                        |
@@ -271,6 +283,6 @@ DDL 变更同步清单（缺一即被自检误报）：
 4. **`world_character` 只有 `role` 一列，但角色确有 4 个预设子类。** 准确表述是「角色**无专属子表**」，不是「角色不拆子类」。这 4 条预设只体现在 `world_subtypes` 行与 `chip_colors` 配色上。
 5. **`subtype_id` 允许 NULL 是读侧兼容，不是写侧合法。** 读：未分类照常回显空子类名；写：IPC 拒绝 `null`（境界体系自动补默认分类），且未分类不接受任何子类字段。把「可空」直接读成「可以不选分类」是最常见的误解。
 6. **`books` 是 14 列且列为驼峰。** 无 `author` / `targetWords`（已由 `booksDropColumns.ts` 一次性 DROP）。粘贴列清单时不要归一化大小写。
-7. **统计表数别用正则。** `world_entities` 由 `worldEntitiesTableDdl()` 模板生成，按 `CREATE TABLE` 字面量扫只会得到 48。
+7. **统计表数别用正则。** `world_entities` 由 `worldEntitiesTableDdl()`、`foreshadows` 由 `foreshadowsTableDdl()` 模板生成，按 `CREATE TABLE` 字面量扫会漏表；统计一律以 `EXPECTED_TABLES` 为准。
 
-最后核对：2026-10-31
+最后核对：2026-11-20

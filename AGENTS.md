@@ -142,6 +142,7 @@ src/
 - **MUST** 例外仅限编辑头元信息行（`.doc-meta` 作用域）内的「最后编辑」「状态」胶囊使用 **22**（`--row-act`）；标题行的「复制全文」仍为 32，登记见 `docs/ui/design-language.md` §9 #35。
 - **MUST** chrome 尺寸域独立于控件档：状态栏控件 **24** / 活动栏按钮 **36** / 标题栏 **42**（px）。chrome 是界面框架，不受控件 32 约束；新增 chrome 控件必须落在对应域内。
 - **MUST** 标题栏内的大控件（分段控件、筛选行控件等）可使用 **28px** 独立档：作为已登记例外，仅允许在 `.titlebar` 作用域内直接写 28px 并注释（`styles/titlebar.css`），42px 标题栏内上下各留 7px；其它位置的分段控件 / 搜索框 / 下拉仍为 32px，登记见 `docs/ui/design-language.md` §9 #33。
+- **MUST** 中栏 `.editor-scroll` 的四边 20px 属内容留白，不是栏内衬 8px；栏内衬仍只指栏容器自身内衬，不得据此把栏内衬改成 20px。
 - **MUST** 禁止再写局部控件高度魔法值（如 `--cw-control-h`、`--ai-ctl-h`）；统一由组件尺寸档位或 `--wf-*` 共享变量提供。
 - **MUST** 间距以 4px 为基准网格，默认节奏 8px；允许的既有半档仅限分区内衬 6、列表行 10、卡片内衬 14×16；新增间距优先 4 / 8 / 12 / 16 / 20 / 24 / 32。
 
@@ -176,7 +177,7 @@ src/
 - **MUST** 卡片 hover 的 `transition` 只过渡 `box-shadow` / `border-color` / `background` / `color` 等属性，不得包含 `transform`。
 - **MUST** 新增代码的动效时长必须引用 `--dur-fast` / `--dur-slow`（反馈 / 位移与进场），缓动只用 `--ease` / `--ease-out`；不得写新的 `0.1s` / `0.15s` / `0.18s` / `0.2s` / `180ms` 等字面量。
 - **已知债务**：存量约 140 处为字面量（`0.1s` / `0.15s` / `0.18s` / `0.2s` 等），实际 hover 多为 150–180ms，与 `--dur-fast`（120ms）不一致。收敛前，修改既有规则时**沿用该规则原本的时长**，不要顺手换成令牌（会改变观感）。
-- **MUST** 功能性 `transform`（Modal 进出场、折叠箭头、Switch 滑块、按钮按压）允许，但必须包在 `@media (prefers-reduced-motion: reduce)` 的关闭分支内。
+- **MUST** 功能性 `transform`（Modal 进出场、折叠箭头、Switch 滑块、按钮按压、卡片网格列数变化 FLIP）允许，但必须包在 `@media (prefers-reduced-motion: reduce)` 的关闭分支内。
 - **SHOULD** 入场位移统一 8px（`wf-enter-up` / `wf-exit-down`），不得另造 6px / 10px 等位移量。
 
 ### 8.9 分隔线与装饰

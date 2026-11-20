@@ -52,7 +52,7 @@
 
 | 变量                        | 值 / 含义                                  | 用途                                                                                    |
 | --------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------- |
-| `--page-width`              | `620px`                                    | 正文栏最大宽度                                                                          |
+| `--page-width`              | `620px`                                    | 中栏版心最大宽度（仅章节 / 大纲；右栏由 `.rp-view` 归为 `100%`）                        |
 | `--doc-font`                | 系统默认字体栈                             | 文档正文，与 `typographyContext.ts` 的 `DEFAULT_DOC_FONT` 逐字一致                      |
 | `--doc-line`                | `2`                                        | 正文行高倍数                                                                            |
 | `--doc-zoom`                | `1`                                        | 正文缩放，`calc(18px * var(--doc-zoom))`                                                |
@@ -97,6 +97,8 @@
 | `--selection-bg`            | `brand 22%` + transparent                  | 全局 `::selection` 底色，随当前主题 `--brand` 变化                                      |
 
 > CSS 会把 `border-radius` 钳制到 `min(宽, 高) / 2`：≤16px 元素设 8px 后渲染为正圆（16px 复选框 / 分组箭头），18×20 回收站箭头约 89% 半径（近圆），22px Tag / Badge 约 73% 半径。这是两档统一的必然结果，不是刻意设计（详见 [`design-language.md`](./design-language.md) §1.2 / §9 #20）。Tag 与胶囊层（`.chip-pill` / `.dossier-card__chip` / `.dossier-card__type`）叠加时圆角固定取 `--r-pill`，由 `chip-pill.css` 的双类规则保证，与加载顺序无关。
+
+> `--page-width` 只作用于中栏版心（章节 / 大纲，状态栏「页宽」档 520 / 620 / 760 / 100%）。右栏根 `.rp-view` 在 `writer-editor-doc.css` 中把该令牌归为 `100%`，剧情 / 设定 / 伏笔 / 灵感右栏正文始终全宽，不随页宽设置收口。
 
 分组计数：排版 5、字号 5、圆角 2、控件高度 4、字体 3、动效 8、层级 5、光斑 3、材质 4（`--desk-solid-alpha` / `--pane-surface-alpha` / `--surface-pane-float` / `--surface-pane-float-ring`）、chrome 7、选区 1，共 **47** 条。层级令牌覆盖 970–972 三档（悬停卡 < 浮窗 < 嵌套卡）、1105（主题切换覆盖层）与行内抬升 1；970–972 仅 `entity-highlight.css` / `writer-right-panels.css` 引用，`--z-row-raised` 仅用于行内拖拽；其余层级仍是字面量：60（下拉 / 主题面板）、100 / 101（活动栏）、900（状态栏弹窗）、940（格式工具条）、990（tooltip）、1000（Modal）、1040（Select / Combobox）、1100（Toast），另有 1–20 的局部层叠。目标档位与收敛计划见 `design-language.md` §6.2。注释明确本组光斑仅 light / sage / honey 生效——dark 由 `shell.css` 的 `[data-theme='dark'] .shell` 整体替换为无光斑的斜切色带，**四主题块均不覆写** `--desk-spot-*`。
 
@@ -330,4 +332,4 @@ system 档：
 8. **兼容层已删除**：`--bg` / `--fg` 已从四套主题移除，`body` 改用 `--desk-1` / `--text`；同组原 `--accent` / `--border` 已随更早批次清理删除。
 9. 改令牌后核对四套主题的正文 / 次要文字 / 控件描边 / 选区对比度，并在窗口材质（亚克力 / 云母）开、关两种状态下各看一遍；若涉及主题或外观描述，同步教学书种子（`seedGuideBook/`）。
 
-最后核对：2026-11-17
+最后核对：2026-11-20

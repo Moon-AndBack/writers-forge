@@ -127,6 +127,7 @@ instance.pragma('foreign_keys = ON')
 | 域                                    | 守卫键                               | 实现文件                            | 作用                                                                                   |
 | ------------------------------------- | ------------------------------------ | ----------------------------------- | -------------------------------------------------------------------------------------- |
 | 书籍                                  | `books:dropAuthorTargetWords:v1`     | `booksDropColumns.ts`               | 删除 `books.author` / `books.targetWords` 两列                                         |
+| 章节                                  | `chapters:wordCount:v1`              | `chapterWordCountMigration.ts`      | 回填 `chapters.word_count`（全章含软删，按 `countEffectiveChars` 口径）                |
 | 教学书（跨章节 / 大纲 / 剧情 / 实体） | `chapterData:v170:migrated`          | `chapterSeed.ts`                    | 教学书全量重灌（详见 §6）                                                              |
 | 剧情                                  | `plot:dropCharacters:v1`             | `plotMigrations.ts`                 | 删除 `plot_scenes.characters`                                                          |
 | 剧情                                  | `plot:descriptionRich:v1`            | `plotMigrations.ts`                 | 纯文本 `description` 包成富文本写入 `description_json`                                 |
@@ -290,4 +291,4 @@ ON CONFLICT(id) DO NOTHING
 
 云备份入口：设置弹窗「云备份」页（普通设置键 `cloudBackupProvider`，当前唯一已接入服务商为 OneDrive；`onedrive:backup` / `onedrive:listBackups` / `onedrive:restoreBackup` IPC）。备份流程为 `getDb().backup()` 生成一致性快照 → 上传到 OneDrive app folder（approot）根路径；app folder 是应用专属目录，无需再套子目录，Graph 在首次访问 special 命名空间时自动 provision。快照生成在 WAL 模式下是安全的，**不要**用文件复制替代。云端恢复会先下载到系统临时目录、校验后复用本地恢复流程替换数据库，恢复前自动创建 `pre-restore` 安全副本，成功后自动重启。
 
-最后核对：2026-11-17
+最后核对：2026-11-20

@@ -1325,6 +1325,18 @@ const { anchorRef, anchorProps, tooltip } = useTooltip<HTMLButtonElement>({
   组件层无 TSX 调用点；清理计划见 `design-language.md` §10。
 - Stepper 的 CSS 已删除（2026-11-13）；`common` 命名空间的 `stepper*` 键为历史遗留，待清理。
 
+### 6.2 库外通用件（不计入 25 项）
+
+以下实现不在 `components/ui/` 的 25 项口径内，但已被多处复用，选型时应先查：
+
+| 实现              | 位置                                                                    | 说明                                                                                                                                                                               |
+| ----------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VirtualCardGrid` | `components/VirtualCardGrid.tsx`                                        | 卡片网格 + 行级虚拟滚动，共 5 处调用：书架（`.book-grid`），以及设定档案 / 右栏实体总览 / 伏笔 / 灵感（`.wf-card-grid`）；列轨道实测与换列 FLIP 在 `components/cardGridMetrics.ts` |
+| `PopupSelect`     | `shell/statusBarWidgets/PopupSelect.tsx`                                | 状态栏胶囊的通用弹层选择器（排版控件消费），props 见源码                                                                                                                           |
+| `WritingSession*` | `shell/statusBarWidgets/WritingSession*.tsx`、`shell/writingSession.ts` | 写作会话统计 / 详情与计时模型，状态栏消费                                                                                                                                          |
+
+网格的两个 CSS 自定义属性定义在 `styles/components/card-grid.css`，由 `VirtualCardGrid` 读取，调用方一般无需覆写：`--wf-card-grid-max-columns`（列数上限，默认 5）、`--wf-card-grid-sparse-max`（不足 3 张时的卡宽上限，默认 280px）。
+
 ---
 
-最后核对：2026-11-17
+最后核对：2026-11-20
