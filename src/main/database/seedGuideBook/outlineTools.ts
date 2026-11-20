@@ -175,10 +175,10 @@ export const OUTLINE_TOOLS_GROUPS: readonly SeedOutlineGroup[] = [
         doc: seedOutlineDoc([
           seedHeading('要点'),
           seedParagraph(
-            '状态栏的排版按钮管五组：字体 7 档、行距 6 档、字距 5 档、页宽 4 档、缩放 9 档（80%–200%）。'
+            '状态栏的排版胶囊管五组：字体 7 档、行距 6 档、字距 5 档、页宽 4 档、缩放 9 档（80%–200%）。'
           ),
           seedBulletList([
-            '页宽只在章节与大纲显示；剧情与五个设定域没有这一项。',
+            '除章节 / 大纲外，其余模块都不显示页宽。',
             '设置对所有书生效，不按书区分。',
             '改完立即作用到正文，没有额外保存按钮。'
           ])
@@ -188,9 +188,7 @@ export const OUTLINE_TOOLS_GROUPS: readonly SeedOutlineGroup[] = [
         title: '本次码字与时速',
         doc: seedOutlineDoc([
           seedHeading('要点'),
-          seedParagraph(
-            '状态栏的「本次」胶囊只统计本次程序打开后的章节正文净增字数，首次码字后才出现。'
-          ),
+          seedParagraph('状态栏的「本次」胶囊只统计本次程序打开后的章节正文净增字数，启动即显示。'),
           seedBulletList([
             '只算章节正文；大纲、剧情、设定、伏笔、灵感与 AI 回插都不计入。',
             '粘贴与拖拽插入不计入；剪切与删除一样回退，显示不低于 0。',
@@ -203,12 +201,14 @@ export const OUTLINE_TOOLS_GROUPS: readonly SeedOutlineGroup[] = [
         title: '本次码字与详情',
         doc: seedOutlineDoc([
           seedHeading('要点'),
-          seedParagraph('胶囊可展开详情：四项读数固定在状态栏上方，锁定后能拖到窗口内任意位置。'),
+          seedParagraph(
+            '胶囊可展开详情：四项读数固定在状态栏上方，锁定后只能在内容区（标题栏以下、状态栏以上）拖动，越界会被拉回。'
+          ),
           seedBulletList([
             '悬停约 260ms 展开、移出约 120ms 收起；点击转粘住，点外部或 Esc 关闭。',
             '四行：本次码字 / 打字速度 / 码字时间 / 空闲时间；空闲时间 = 首次码字至今减去码字时间。',
             '右上角锁图标锁定常驻：移出、点外部、Esc 都不关闭，只能点锁图标解锁。',
-            '锁定后拖标题区（横线以上）可移动，界外位置会被拉回；解锁带过渡复位。',
+            '锁定后拖标题区（横线以上）可移动，界外位置会被拉回；解锁带约 240ms 过渡复位，复位结束约 500ms 后自动收起，期间移入可取消。',
             '无论是否开启材质，该浮层都不透明，与其它浮层一致。'
           ])
         ])
