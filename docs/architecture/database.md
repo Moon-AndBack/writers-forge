@@ -3,7 +3,7 @@
 Writer's Forge 的全部书稿、设定与配置都落在一个本地 SQLite 文件里，由主进程通过 better-sqlite3 同步访问。本文说明连接方式、建表装配、结构真源、一次性迁移、种子、教学书重灌与自检机制。
 
 - 数据层入口：`src/main/database/index.ts`（单例连接 + 装配）
-- 结构定义：`src/main/database/schema/`（20 个文件）与 `index.ts` 内联的 3 张表
+- 结构定义：`src/main/database/schema/`（20 个文件）与 `index.ts` 内联的 4 张表
 - 设计清单：`src/main/database/diagnostics/expected.ts`（含 4 个分片文件）
 - 表分层规范：`docs/specs/database/table-layers.md`
 
@@ -47,11 +47,11 @@ instance.pragma('foreign_keys = ON')
 
 ## 2. 建表装配顺序
 
-`getDb()` 内按固定顺序完成全部装配：`settings` / `books` / `book_covers` 的首次 DDL 在 `try` 之前执行，其余建表、迁移与种子在 `try` 内执行。顺序不是随意的：子表依赖父表、迁移依赖新列/新表、种子依赖表与分类，错序会触发外键失败或让迁移读到旧结构。
+`getDb()` 内按固定顺序完成全部装配：`settings` / `books` / `book_covers` / `book_cover_thumbs` 的首次 DDL 在 `try` 之前执行，其余建表、迁移与种子在 `try` 内执行。顺序不是随意的：子表依赖父表、迁移依赖新列/新表、种子依赖表与分类，错序会触发外键失败或让迁移读到旧结构。
 
 | #   | 调用                                 | 作用与依赖                                                                                                                                                            |
 | --- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | 内联 DDL + `migrateBooksDropColumns` | 建 `settings` / `books` / `book_covers`；随后老库删除 `books.author` / `books.targetWords`                                                                            |
+| 1   | 内联 DDL + `migrateBooksDropColumns` | 建 `settings` / `books` / `book_covers` / `book_cover_thumbs`；随后老库删除 `books.author` / `books.targetWords`                                                      |
 | 2   | `seedBooksIfEmpty`                   | 空实现（样例书已下线），首启书籍由教学书重灌负责                                                                                                                      |
 | 3   | `createChapterSchema`                | `volumes` / `chapters`，引用 `books`，必须在其后                                                                                                                      |
 | 4   | `createAiChatSchema`                 | `ai_chat_sessions` → `ai_chat_messages`，引用 `books` / `chapters`                                                                                                    |
