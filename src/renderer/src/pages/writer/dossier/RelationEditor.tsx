@@ -3,6 +3,7 @@ import { Combobox, Select, Textarea } from '../../../components/ui'
 import RelationList from './RelationList'
 import { RELATION_TARGET_MODULES } from './dossierTree'
 import type { DossierRelationPatch, RelationTargetModule, WorldRefRow } from './dossierTree'
+import type { KinPerson } from './relationKin'
 import type { RelationDraftState } from './useRelationDraft'
 
 export interface RelationEditorProps {
@@ -19,6 +20,10 @@ export interface RelationEditorProps {
   onUpdate: (refId: number, patch: DossierRelationPatch) => void
   /** 删除关系。 */
   onRemove: (refId: number) => void
+  /** 当前条目自身（性别 / 出生年），供亲缘称谓计算。 */
+  self: KinPerson
+  /** 按对端 id 取性别 / 出生年（数据源 `useRelationTargets`）。 */
+  personOf: (peerId: number) => KinPerson | null
 }
 
 /**
@@ -30,8 +35,10 @@ export interface RelationEditorProps {
  *   模块 → 类别 → 项目三级联动（候选为本书世界观 / 角色 / 势力 / 境界体系 / 物品功法的
  *   实体，可跨模块选取目标），改上级清空下级；
  * - **已有关联紧跟备注下方**：表单与出边胶囊列表同处一个分区，不再被标题 / 按钮行隔开；
- * - **关系类型按模块组合过滤**（`relationCodesForPair`）：势力之间只给
- *   「上级 / 下级 / 平级」，其余组合只给「属于」；目标模块变更时自动切到该组合首项；
+ * - **关系类型按模块组合过滤**（`relationCodesForPair`）：人物 ↔ 人物给人物关系十四码
+ *   （亲缘 / 师承 / 上下级 / 友好 / 敌对，不自动默认具体码）；势力与世界观之间只给
+ *   「上级 / 下级 / 平级」；其余组合只给「属于」；目标模块变更时自动切到该组合首项
+ *   （人物组合保持未选）；
  * - **自动反向**：当前实体是角色、目标是物品时，提示「将记录为：物品属于角色」，
  *   提交带 `reverse: true`，由装配层写成 `from = 物品`、`to = 角色`；
  * - 出边关系以**胶囊列表**展示「关系类型 目标名」（平级只显示目标名；`belongs_to` 一律
@@ -56,7 +63,9 @@ export default function RelationEditor({
   relations,
   incoming,
   onUpdate,
-  onRemove
+  onRemove,
+  self,
+  personOf
 }: RelationEditorProps) {
   const { t } = useTranslation('dossier')
   const { t: tModule } = useTranslation('module')
@@ -155,6 +164,8 @@ export default function RelationEditor({
           pillClassOf={(rel) => pillColorClass(rel, 'out')}
           onUpdate={onUpdate}
           onRemove={onRemove}
+          self={self}
+          personOf={personOf}
         />
       )}
 
@@ -169,6 +180,8 @@ export default function RelationEditor({
             pillClassOf={(rel) => pillColorClass(rel, 'in')}
             onUpdate={onUpdate}
             onRemove={onRemove}
+            self={self}
+            personOf={personOf}
           />
         </div>
       ) : null}

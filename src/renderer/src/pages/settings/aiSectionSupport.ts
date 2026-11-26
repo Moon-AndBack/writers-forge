@@ -15,7 +15,7 @@ import { notifyAiConfigChanged } from '../writer/right/ai/aiConfigSync'
 type AiErrorCode = AiError['code']
 
 /**
- * 错误码 → 文案 key 的静态映射：`satisfies` 强制覆盖 `AiErrorCode` 全部 14 个值，
+ * 错误码 → 文案 key 的静态映射：`satisfies` 强制覆盖 `AiErrorCode` 全部 15 个值，
  * 新增错误码时类型检查会失败，避免漏译。
  */
 export const ERROR_KEYS = {
@@ -25,6 +25,7 @@ export const ERROR_KEYS = {
   rate_limit: 'error.rate_limit',
   invalid_request: 'error.invalid_request',
   upstream: 'error.upstream',
+  invalid_response: 'error.invalid_response',
   aborted: 'error.aborted',
   unknown: 'error.unknown',
   plan_restricted: 'error.plan_restricted',

@@ -16,14 +16,16 @@ import { ensureCustomSubtypeByName, ensurePresetSubtypes, listWorldSubtypes } fr
  * - 世界观：砚境（世界）、文心城（地点）；两者之间以「上级」示范世界观参与关联关系；
  * - 境界体系：**3 个示例**（文心九境 / 百艺殊途 / 果位与闰位），每个只落「体系」表
  *   的 `kind`；第 6 批起渠道 / 层级 / 晋升边 / 角色境界已下线；
- * - 角色：砚秋（主角）、笔灵（配角）；
+ * - 角色：砚秋（主角）、笔灵（配角）、墨守拙（配角）、律无咎 / 简不孤 / 墨童（龙套）、
+ *   焦尾生（反派）；墨童无任何关系，用于关系图「未连线角色」演示；
  * - 物品功法：锻笔剑（武器）、过目成诵（天赋）走预设子表；
  *   墨玉砚（自定义类型「法器」）走 `world_custom`；
- * - 势力：抄书阁（宗门）、砚京（王朝）、墨阁（商会）分别走
- *   `world_sect` / `world_dynasty` / `world_guild`。
+ * - 势力：抄书阁 / 文心分阁 / 京畿分阁（宗门）、砚京（王朝）、墨阁（商会）、
+ *   砚律家（家族）、断简盟（散修联盟）、墨蚀教 / 焦墨坛 / 残卷堂（魔教），
+ *   分别走对应势力子表。
  *
- * 另播种：关系类型字典（上级 / 下级 / 平级 / 属于）、实体间引用（世界观 / 势力层级与
- * 归属语义示范）、**教学书剧情场景的关联设定**
+ * 另播种：关系类型字典（组织四码 + 人物关系十四码）、实体间引用（世界观 / 势力层级与
+ * 归属语义示范 + 6 条人物关系示范）、**教学书剧情场景的关联设定**
  * （`plot_scene_world_entities`，按 `seedGuideBook/plot.ts` 的 `entityKeys` 回填）。
  *
  * 子类（第 4 批）：种子只声明子类**名称**；`seedEntities` 经 `world_subtypes` 解析 id，
@@ -37,24 +39,38 @@ import { ensureCustomSubtypeByName, ensurePresetSubtypes, listWorldSubtypes } fr
  * 使演示实体与教学书文案同步刷新。
  */
 
-/** 实体间引用：源 key / 目标 key / 语义码 / 补充说明。 */
+/** 实体间引用：源 key / 目标 key / 语义码 / 补充说明 / 备注 / 排序。 */
 interface DemoRef {
   from: string
   to: string
   code: string
-  role: string
+  /** 老关系的补充说明（`role`）；新关系改用 `note`，不再写本字段。 */
+  role?: string
+  /** 关系备注（胶囊悬停展示；人物关系示范统一写这里）。 */
+  note?: string
+  /** 关系行 `sort_order`；缺省 0（数值小的先展示，架构图取主父 / 根排序也用它）。 */
+  sortOrder?: number
 }
 
 /**
- * 关系示范（世界观与其它四域一样可参与关联关系）：
- * - 砚境 → 文心城「上级」：世界观条目之间也可表达层级；
- * - 砚京 → 抄书阁「上级」：王朝是宗门的上级；
- * - 抄书阁 → 砚京「下级」：宗门受王朝辖制；
- * - 抄书阁 → 墨阁「平级」：同列势力，互不统属；
+ * 关系示范（世界观与其它四域一样可参与关联关系，但世界观层级边不进势力架构图）：
+ * - 砚境 → 文心城「上级」：世界观条目之间也可表达层级，只显示在卡片与关系弹窗；
+ * - 砚京 → 抄书阁「上级」、抄书阁 → 砚京「下级」：同一逻辑边双向存储，
+ *   架构图归一后按方向去重，用来示范既有脏数据的收口；
+ * - 砚京 → 砚律家、抄书阁 → 文心分阁 / 京畿分阁、文心城 → 断简盟「上级」：
+ *   同一上级的多条下级分支（文心城是世界观，该边不进架构图，断简盟为根）；
+ * - 墨蚀教 → 焦墨坛 → 残卷堂「上级」：三层魔教分支；
+ * - 抄书阁 → 墨阁「平级」：同列势力，互不统属（墨阁因此是孤立节点）；
  * - 锻笔剑 → 砚秋「属于」：物品属于角色（角色 → 物品由界面自动反向写成此方向）；
- * - 砚秋 → 抄书阁「属于」：角色属于势力。
+ * - 砚秋 / 笔灵 / 墨守拙 / 律无咎 / 简不孤 / 焦尾生 → 各自势力「属于」：角色属于势力；
+ * - 焦尾生 → 砚秋「父母」、简不孤 → 砚秋「师父」、砚秋 → 笔灵「朋友」、
+ *   焦尾生 → 简不孤「敌人」、墨守拙 → 砚秋「上司」、律无咎 → 砚秋「兄弟姐妹」：
+ *   人物关系十四码中的六种示范；同一对人物只有一条，人物关系不进架构图。
  *
- * 四条码（上级 / 下级 / 平级 / 属于）各至少一条。
+ * 四条组织码（上级 / 下级 / 平级 / 属于）各至少一条；新增层级边统一用 `superior`
+ * （父 → 子），只有前两条存量示范保留一组 `superior` / `subordinate` 双向存储。
+ * 人物关系示范另加 6 条（父母 / 师父 / 朋友 / 敌人 / 上司 / 兄弟姐妹），全部写 `note`
+ * 不写 `role`，且同一对人物只保留一条。人物关系不进架构图。
  */
 const DEMO_REFS: readonly DemoRef[] = [
   { from: 'world', to: 'city', code: 'superior', role: '砚境腹地' },
@@ -62,7 +78,97 @@ const DEMO_REFS: readonly DemoRef[] = [
   { from: 'faction', to: 'dynasty', code: 'subordinate', role: '受砚京辖制' },
   { from: 'faction', to: 'guild', code: 'peer', role: '同为势力' },
   { from: 'sword', to: 'hero', code: 'belongs_to', role: '砚秋的佩剑' },
-  { from: 'hero', to: 'faction', code: 'belongs_to', role: '抄书阁的抄书人' }
+  { from: 'hero', to: 'faction', code: 'belongs_to', role: '抄书阁的抄书人' },
+  { from: 'dynasty', to: 'family-law', code: 'superior', role: '砚京御用律族', sortOrder: 10 },
+  { from: 'faction', to: 'branch-wx', code: 'superior', role: '抄书阁文心分阁', sortOrder: 10 },
+  { from: 'faction', to: 'branch-jj', code: 'superior', role: '抄书阁京畿分阁', sortOrder: 20 },
+  {
+    from: 'city',
+    to: 'alliance-duanjian',
+    code: 'superior',
+    role: '文心城散修结盟',
+    sortOrder: 10
+  },
+  { from: 'demon-mo', to: 'demon-altar', code: 'superior', role: '墨蚀教西境分坛', sortOrder: 10 },
+  {
+    from: 'demon-altar',
+    to: 'demon-hall',
+    code: 'superior',
+    role: '焦墨坛地下书窟',
+    sortOrder: 10
+  },
+  {
+    from: 'spirit',
+    to: 'branch-wx',
+    code: 'belongs_to',
+    role: '文心分阁的寄居器灵',
+    sortOrder: 10
+  },
+  {
+    from: 'scholar-mo',
+    to: 'branch-jj',
+    code: 'belongs_to',
+    role: '京畿分阁的抄书人',
+    sortOrder: 10
+  },
+  {
+    from: 'law-wujiu',
+    to: 'family-law',
+    code: 'belongs_to',
+    role: '砚律家的律修士',
+    sortOrder: 10
+  },
+  {
+    from: 'jian-bugu',
+    to: 'alliance-duanjian',
+    code: 'belongs_to',
+    role: '断简盟的发起人',
+    sortOrder: 10
+  },
+  { from: 'jiao-weisheng', to: 'demon-mo', code: 'belongs_to', role: '墨蚀教教主', sortOrder: 10 },
+  // 人物关系示范（note 记录背景；同一对人物只存一条，人物关系不进架构图）。
+  {
+    from: 'jiao-weisheng',
+    to: 'hero',
+    code: 'parent_of',
+    note: '生父，早年失散，此事尚未公开',
+    sortOrder: 10
+  },
+  {
+    from: 'jian-bugu',
+    to: 'hero',
+    code: 'mentor_of',
+    note: '少年时受其指点抄书与律法',
+    sortOrder: 10
+  },
+  {
+    from: 'hero',
+    to: 'spirit',
+    code: 'friend_of',
+    note: '剑主与器灵，相伴多年',
+    sortOrder: 10
+  },
+  {
+    from: 'jiao-weisheng',
+    to: 'jian-bugu',
+    code: 'enemy_of',
+    note: '墨蚀教与断简盟多年对峙',
+    sortOrder: 10
+  },
+  {
+    from: 'scholar-mo',
+    to: 'hero',
+    code: 'leader_of',
+    note: '曾任总阁教习，是砚秋的旧上司',
+    sortOrder: 10
+  },
+  {
+    from: 'law-wujiu',
+    to: 'hero',
+    code: 'sibling_of',
+    note: '同父异母的兄弟，年长七岁',
+    sortOrder: 10
+  }
 ]
 
 /** 已播种标记的 settings key（按书隔离）。 */
@@ -85,15 +191,15 @@ export function clearWorldEntitySeedMarker(bookId: string): void {
 /**
  * 写入关系类型字典（全局，幂等）。
  *
- * 字典真源为 `worldSemanticCodes.ts` 的 `HIERARCHY_SEMANTIC_CODES`（上级 / 下级 / 平级
- * 三级 + 属于，`from_type` / `to_type` 均为空 = 全模块通用）；本函数只在每次启动时补齐，
- * `ON CONFLICT(code) DO NOTHING` 保证不覆盖已有展示名。旧语义码由
- * `worldRefsHierarchyMigration.ts` 一次性清理。
+ * 字典真源为 `worldSemanticCodes.ts` 的 `HIERARCHY_SEMANTIC_CODES`（组织四码 +
+ * 人物关系十四码；人物码 `from_type` / `to_type` 均为 `character`）；本函数只在每次启动时
+ * 补齐，`ON CONFLICT(code)` 仅回填类型约束、不覆盖既有 `note`（保留未知 / 自定义码兜底名）。
+ * 旧语义码由 `worldRefsHierarchyMigration.ts` 一次性清理。
  */
 export function seedSemanticCodeDictionary(): void {
   const insert = getDb().prepare(
     `INSERT INTO world_semantic_codes (code, from_type, to_type, note) VALUES (?, ?, ?, ?)
-     ON CONFLICT(code) DO NOTHING`
+     ON CONFLICT(code) DO UPDATE SET from_type = excluded.from_type, to_type = excluded.to_type`
   )
   for (const code of HIERARCHY_SEMANTIC_CODES) {
     insert.run(code.code, code.fromType, code.toType, code.note)
@@ -130,7 +236,7 @@ function createSubtypeResolver(
 function seedEntities(bookId: string): Map<string, number> {
   const idByKey = new Map<string, number>()
   const resolveSubtypeId = createSubtypeResolver(bookId)
-  // 示范锚点声明为默认时间线；老库若已切换激活时间线，改挂到当前激活线，保证演示可见。
+  // 示范出生年声明为默认时间线；老库若已切换激活时间线，改挂到当前激活线，保证演示可见。
   const activeTimelineId = getSetting(`timeline:active:${bookId}`) || 'default'
   for (const demo of DEMO_ENTITIES) {
     const created = createWorldEntity({
@@ -138,9 +244,9 @@ function seedEntities(bookId: string): Map<string, number> {
       entityType: demo.entityType,
       subtypeId: resolveSubtypeId(demo.entityType, demo.subTypeName),
       name: demo.name,
-      role: demo.role,
-      characterAges: demo.characterAges?.map((anchor) =>
-        anchor.timelineId === 'default' ? { ...anchor, timelineId: activeTimelineId } : anchor
+      gender: demo.gender,
+      characterBirths: demo.characterBirths?.map((birth) =>
+        birth.timelineId === 'default' ? { ...birth, timelineId: activeTimelineId } : birth
       ),
       grade: demo.grade,
       rank: demo.rank,
@@ -187,7 +293,9 @@ function seedRefs(bookId: string, idByKey: ReadonlyMap<string, number>): void {
       fromId,
       toId,
       semanticCode: ref.code,
-      role: ref.role
+      role: ref.role ?? '',
+      note: ref.note ?? '',
+      sortOrder: ref.sortOrder
     })
   }
 }

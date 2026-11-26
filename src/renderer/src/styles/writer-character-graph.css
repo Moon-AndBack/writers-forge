@@ -1,0 +1,206 @@
+/* ============================================================
+   角色人物关系图（characterGraph）
+   ------------------------------------------------------------------
+   贴边全屏：画布外壳复用 `.wf-canvas`（点阵底 / 平移光标 / 缩放控件），
+   本文件只保留关系图内容层（坐标画布 / 边 / 节点 / 图例 / 画布内未连线区）。
+   节点尺寸与 characterGraphLayout.ts 的 260×96 假设一致；连线用 --text-mute
+   的 78% 派生，焦点关联边抬到 --brand，其余弱化透明度；边标签 --text-dim。
+   画布层不设 will-change：常驻合成层会在缩放时按 1x 纹理拉伸发虚。
+   ============================================================ */
+
+.wf-character-graph-view {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* 三态（loading / error / empty）容器：仅无画布时渲染，纵向居中。 */
+.wf-character-graph-view__stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+
+.wf-character-graph-view__stage > .placeholder-view {
+  flex: 1 1 auto;
+}
+
+.wf-character-graph-view__stage > .dossier-detail__empty {
+  padding: 20px 0;
+}
+
+/* ---------- 坐标画布 ---------- */
+/* 布局坐标已含 48px 内容留白，画布不再加 padding，否则 fit / 拖拽会二次偏移。 */
+.wf-character-graph__canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.wf-character-graph__edges {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* ---------- 边 ---------- */
+.wf-character-graph__edge-group {
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.wf-character-graph__edge-group.is-dim {
+  opacity: 0.24;
+}
+
+.wf-character-graph__edge {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text-mute) 78%, transparent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  transition: stroke var(--dur-fast) var(--ease);
+}
+
+.wf-character-graph__edge-group.is-focus .wf-character-graph__edge {
+  stroke: var(--brand);
+  stroke-width: 2;
+}
+
+.wf-character-graph__arrow {
+  fill: color-mix(in srgb, var(--text-mute) 78%, transparent);
+  transition: fill var(--dur-fast) var(--ease);
+}
+
+.wf-character-graph__edge-group.is-focus .wf-character-graph__arrow {
+  fill: var(--brand);
+}
+
+/* 标签描边取面板底色，压在线段上仍可读。 */
+.wf-character-graph__edge-label {
+  fill: var(--text-dim);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  paint-order: stroke;
+  stroke: var(--surface-pane);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.wf-character-graph__edge-group.is-focus .wf-character-graph__edge-label {
+  fill: var(--text);
+}
+
+/* ---------- 节点 ---------- */
+/* 260×96 卡面、拖拽光标与进场动画由共享 `graph-node-card.css` 提供。 */
+
+/* ---------- 图例 / 信息层（左上角浮层，不参与画布缩放） ---------- */
+.wf-character-graph__legend {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(320px, calc(100% - 24px));
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  background: var(--pane);
+  box-shadow: var(--sh-sm), var(--panel-ring);
+  pointer-events: none;
+}
+
+.wf-character-graph__summary {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.wf-character-graph__hint {
+  margin: 0;
+  color: var(--text-mute);
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+}
+
+.wf-character-graph__directions,
+.wf-character-graph__groups,
+.wf-character-graph__shapes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--text-dim);
+  font-size: var(--fs-micro);
+}
+
+.wf-character-graph__direction {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wf-character-graph__sample {
+  flex: none;
+  color: var(--text-dim);
+}
+
+.wf-character-graph__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 图例色块：角色圆点取人物 chip 模块色，未连线为空心圈，关系组为短横线。 */
+.wf-character-graph__node-swatch,
+.wf-character-graph__unlinked-swatch,
+.wf-character-graph__group-swatch {
+  flex: none;
+  border-radius: var(--r-pill);
+}
+
+.wf-character-graph__node-swatch {
+  width: 10px;
+  height: 10px;
+  background: var(--chip-base, var(--entity-character));
+}
+
+.wf-character-graph__unlinked-swatch {
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--text-mute);
+}
+
+.wf-character-graph__group-swatch {
+  width: 18px;
+  height: 2px;
+  background: var(--wf-character-graph-group-color, var(--text-mute));
+}
+
+.wf-character-graph__group-count {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.wf-character-graph__warning {
+  margin: 0;
+  color: var(--warn);
+  font-size: var(--fs-micro);
+}
+
+.wf-character-graph__legend-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.wf-character-graph__legend-actions .wf-btn {
+  pointer-events: auto;
+}
+
+/* ---------- 画布内未连线区：标题带与卡片由共享 `graph-unlinked.css` 提供 ---------- */

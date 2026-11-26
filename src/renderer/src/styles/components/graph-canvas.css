@@ -1,0 +1,147 @@
+/* ============================================================
+   CanvasGraph 共享关系图画布（components/graph-canvas/，B1）
+   ------------------------------------------------------------------
+   外层 `.wf-canvas-graph` 与旧 `.wf-canvas` 一样贴满父容器：不设圆角 / 边框，
+   底为 `--pane`；材质态（acrylic / mica）只把背景色置透明，点阵由 Canvas 2D
+   按主题令牌绘制，节点保持不透明实色。缩放控件复用 `.wf-canvas__zoom` 浮层
+   （24px 按钮为 design-language.md §9 #21 已登记例外）。
+   graph 图例 / 控件属浮层，始终不透明 `--pane`，不参与材质透明。
+   画布节点形状尺寸（120×48 / 56 / 96×40）为图形几何，已登记于 §9 #47。
+   ============================================================ */
+
+.wf-canvas-graph {
+  position: relative;
+  flex: 1 1 auto;
+  /* 非 flex 父级兜底：没有可分配高度时仍按父容器满高绘制。 */
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background-color: var(--pane);
+  color: var(--text);
+  touch-action: none;
+  user-select: none;
+  isolation: isolate;
+}
+
+.wf-canvas-graph__viewport {
+  position: absolute;
+  inset: 0;
+  outline: none;
+  cursor: grab;
+}
+
+.wf-canvas-graph__viewport.is-panning {
+  cursor: grabbing;
+}
+
+.wf-canvas-graph__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 无障碍 option 列表：保持可被辅助技术读取，但不占布局、不进 Tab 序。 */
+.wf-canvas-graph__options {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.wf-canvas-graph__hint,
+.wf-canvas-graph__option {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- 材质态：画布透明，点阵 / 节点仍由 Canvas 绘制 ---------- */
+:root:is([data-material='acrylic'], [data-material='mica']) .wf-canvas-graph {
+  background-color: transparent;
+}
+
+/* ---------- 图例（B1 基础版，左上角浮层） ---------- */
+.wf-canvas-graph-legend {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 240px;
+  padding: 8px;
+  border-radius: var(--r-lg);
+  background: var(--pane);
+  box-shadow: var(--sh-sm), var(--panel-ring);
+  color: var(--text-dim);
+  pointer-events: none;
+}
+
+.wf-canvas-graph-legend__section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wf-canvas-graph-legend__title {
+  color: var(--text-mute);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+}
+
+.wf-canvas-graph-legend__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wf-canvas-graph-legend__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim);
+  font-size: var(--fs-body);
+}
+
+/* 图例形状是纯装饰色块，尺寸固定 18×10；颜色由行内 --graph-legend-color 提供。 */
+.wf-canvas-graph-legend__shape {
+  flex: none;
+  width: 18px;
+  height: 10px;
+  background: var(--graph-legend-color);
+}
+
+.wf-canvas-graph-legend__shape.is-circle {
+  width: 10px;
+  border-radius: var(--r-pill);
+}
+
+.wf-canvas-graph-legend__shape.is-roundRect {
+  border-radius: var(--r-lg);
+}
+
+.wf-canvas-graph-legend__shape.is-hexagon,
+.wf-canvas-graph-legend__shape.is-itemHexagon {
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+}
+
+.wf-canvas-graph-legend__shape.is-diamond {
+  width: 12px;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.wf-canvas-graph-legend__line {
+  flex: none;
+  width: 18px;
+  height: 2px;
+  border-radius: var(--r-pill);
+  background: var(--graph-legend-color);
+}

@@ -1,0 +1,397 @@
+/* ============================================================
+   世界观 · 关系大图（写作页原生三栏插槽）
+   ------------------------------------------------------------------
+   结构：三栏末尾各挂一个常驻插槽（`.wf-map-slot`），`?map=1` 时
+   `.workspace.is-map` 显示插槽、把原位内容仅设为 `visibility: hidden`；
+   DOM / 编辑器 / 草稿 / 滚动位置不卸载。`WorldMapPage` 经 `createPortal`
+   把筛选 / 画布 / 详情分发到左 / 中 / 右插槽。
+   左栏插槽复用 `.pane-body`、右栏复用 `.rp-body` 的内衬与滚动；中栏插槽
+   贴满栏并保留点阵底。本文件前半段定义插槽与分隔，后半段承载中栏四类图
+   画布、簇背景、节点、边、未连线托盘与右侧基础详情占位。
+   ============================================================ */
+
+/* 打开地图期间保留三栏 DOM：原位内容只隐藏可见性，不卸载编辑器 / Tiptap / 草稿。
+   `visibility` 不改变布局，关闭后滚动位置与宽度偏好原样恢复。 */
+.workspace.is-map .sidepane > :not(.wf-map-slot),
+.workspace.is-map .editor-pane > .ep-view,
+.workspace.is-map .rightpane > .rp-view {
+  visibility: hidden;
+}
+
+/* 插槽常驻、默认不占位；只在 `is-map` 时铺满所在栏（栏容器的定位包含块见 writer.css）。 */
+.wf-map-slot {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--pane);
+}
+
+.workspace.is-map .wf-map-slot {
+  display: flex;
+  /* 打开关系大图：三栏插槽纯淡入；reduced-motion 由 base.css 全局兜底。
+     关闭时 `is-map` 立即移除、插槽随之隐藏，暂不播放退场动画。 */
+  animation: wf-enter-fade var(--dur-slow) var(--ease-out) both;
+}
+
+/* 左栏筛选沿用插槽滚动；右栏详情改为固定高度 flex 列：前面分区卡自然高度，
+   正文卡吃满剩余高度并在卡内滚动（外层插槽不再整栏滚动）。 */
+.wf-map-slot--filters {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* 复合类提高特异性：`.rp-body`（writer.css，后加载）同样声明 overflow-y，
+   必须用 (0,2,0) 覆盖为 hidden。 */
+.wf-map-slot--details.rp-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 筛选作为滚动内容保持自然高度；详情根 / 空态撑满插槽内高。 */
+.wf-map-slot--filters > * {
+  flex: none;
+}
+
+.wf-map-slot--details > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* 中栏画布容器：贴满插槽；点阵底留给三态占位，画布挂载后由 `.wf-canvas` 自身铺满。
+   24px / `--text` 4.5% 与 `.wf-canvas` 对齐，避免插槽点阵与画布点阵错位。 */
+.wf-map-slot--canvas {
+  overflow: hidden;
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--text) 4.5%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
+}
+
+/* 实测容器（`useWorldMapGraph` 的 `containerRef`）撑满插槽，画布 / 占位在其中排布。 */
+.wf-map-slot__canvas {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 三态占位（loading / error / empty）：仅无画布时渲染，纵向居中。 */
+.wf-map-slot__stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+
+.wf-map-slot__loading {
+  color: var(--text-mute);
+  font-size: var(--fs-body);
+}
+
+/* ---------- 坐标画布 ---------- */
+/* 布局坐标已含 48px 内容留白，坐标层不再加 padding，否则 fit / 拖拽会二次偏移。 */
+.wf-world-map__canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.wf-world-map__edges {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* ---------- 簇 zone（底层装饰，不参与点击；`data-canvas-zone` 供 fit 测量） ---------- */
+/* 统一 zone 语言（与未连线区同口径）：`--text` 2.5% 薄雾 + 7% 1px 环，透明派生，
+   材质态可直接透出桌面；卡片保持实体卡底，不再与深色软底叠在一起。
+   内衬 32 由布局 `clusterPadding` 提供，标题占 top 10，不与卡片 / 连线抢位。 */
+.wf-world-map__cluster {
+  position: absolute;
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent);
+  pointer-events: none;
+}
+
+.wf-world-map__cluster-head {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 14px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-mute);
+  font-size: var(--fs-micro);
+  line-height: 1.2;
+}
+
+.wf-world-map__cluster-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.wf-world-map__cluster-count {
+  flex: none;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 节点 ---------- */
+/* 260×96 卡面、类型胶囊、拖拽光标与进场动画由共享 `graph-node-card.css` 提供；
+   LOD 也由共享 `.is-lod-compact` / `.is-lod-block` 承担：画布把类挂在每张卡根，
+   本域不再写后代选择器。选中卡在色块档降为 compact，让共享 `.is-active` 的
+   品牌底 + 品牌标题继续可见（选中信号优先于类型色块）。 */
+
+/* ---------- 边 ---------- */
+.wf-world-map__edge-group {
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+/* 例外：弱化透明度沿用人物关系图 `is-dim` 的 0.24，不新增第二套弱化值。 */
+.wf-world-map__edge-group.is-dim {
+  opacity: 0.24;
+}
+
+.wf-world-map__edge {
+  fill: none;
+  stroke: var(--text-mute);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  transition: stroke var(--dur-fast) var(--ease);
+}
+
+/* 层级：1.75 实线，箭头由几何层按 directed 绘制（peer 无箭头）。 */
+.wf-world-map__edge-group.is-hierarchy .wf-world-map__edge {
+  stroke-width: 1.75;
+}
+
+/* 归属：5 3 虚线；语义方向仅供布局 / 详情，按图例口径不画箭头
+   （`WorldMapEdge` 对该组强制 undirected，几何层不改）。 */
+.wf-world-map__edge-group.is-belonging .wf-world-map__edge {
+  stroke-dasharray: 5 3;
+}
+
+/* 人物：1.5 实线；有向码由几何层绘箭头，对称码无箭头。 */
+.wf-world-map__edge-group.is-character .wf-world-map__edge {
+  stroke-width: 1.5;
+}
+
+/* 其他：1.5 3.5 点线，颜色在基础灰上再淡 10%。 */
+.wf-world-map__edge-group.is-other .wf-world-map__edge {
+  stroke: color-mix(in srgb, var(--text-mute) 90%, transparent);
+  stroke-dasharray: 1.5 3.5;
+}
+
+/* 焦点边：品牌色（其余边存在焦点时由 .is-dim 弱化）。 */
+.wf-world-map__edge-group.is-focus .wf-world-map__edge {
+  stroke: var(--brand);
+  stroke-width: 2;
+}
+
+.wf-world-map__arrow {
+  fill: var(--text-mute);
+  transition: fill var(--dur-fast) var(--ease);
+}
+
+.wf-world-map__edge-group.is-focus .wf-world-map__arrow {
+  fill: var(--brand);
+}
+
+/* 标签 10px `--text-dim`，4px 面板底描边，压在线段 / zone 上仍可读。 */
+.wf-world-map__edge-label {
+  fill: var(--text-dim);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  paint-order: stroke;
+  stroke: var(--surface-pane);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.wf-world-map__edge-group.is-focus .wf-world-map__edge-label {
+  fill: var(--text);
+}
+
+/* ---------- 未连线托盘：标题带 / 分组标题 / 卡片样式由共享 `graph-unlinked.css` 提供 ---------- */
+
+/* ---------- 右栏只读详情（程序分区卡） ---------- */
+/* 插槽固定高度内的纵向 flex 列：前面分区卡 flex:none，正文卡吃满剩余高度。 */
+.wf-world-map-details {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+}
+
+.wf-world-map-details > * {
+  flex: none;
+}
+
+.wf-world-map-details__empty.placeholder-view.is-compact {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 20px 0;
+}
+
+/* 分区卡用共享 `DetailSection`（`pane-region` 软底 + 统一标题）；内容落
+   `.wf-readonly-block` 值块，不再复用编辑字段块 `.wf-edit-block`。 */
+
+/* 关系卡过长时卡内滚动（上限为详情列高的 30% / 240px），避免把正文卡挤成 0。
+   卡内子项不参与收缩，内容超出即滚动。 */
+.wf-world-map-details__card--relations {
+  max-height: min(30%, 240px);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.wf-world-map-details__card--relations > * {
+  flex: none;
+}
+
+/* 正文卡：占满前面分区卡之外的全部剩余高度；正文区独立滚动，只读提示固定在卡底。 */
+.wf-world-map-details__card--body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 正文卡高度链：滚动区改为竖排 flex（自身高度已由 `card--body` 剩余空间确定），
+   内容外壳 / 值块 / 文档逐层 `flex: 1 0 auto` 吃满：
+   - 内容不足：各层 grow 到滚动区底部，值块底色与圆角延伸到底；
+   - 内容超长：shrink=0 保持自然高度，统一由 `__body-scroll` 滚动，不在值块内二次滚动。
+   上一版只给内容根 `min-height: 100%`，但滚动区是块布局、富文本外壳高度为 auto，
+   百分比高度解析为 0，链在 `.rp-read` 处断开；且 `.rp-read` 不是滚动区直接子级，
+   原双类选择器未命中。此处按既有正文撑满范式（见 writer-editor-doc.css）整链用 flex。 */
+.wf-world-map-details__body-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* 直接内容根（实体富文本外壳 / 纯文本回退 / 加载占位）：至少占满滚动区；
+   内容更高时不收缩，交给外层滚动。外壳用复合选择器，避免与共享规则的
+   同特异性竞态（加载顺序不同时仍保证 shrink=0）。 */
+.wf-world-map-details__body-scroll > *,
+.wf-world-map-details__body-scroll > .entity-rich-text-shell {
+  flex: 1 0 auto;
+  min-height: 100%;
+}
+
+/* 富文本值块（`.rp-read`）：外壳是纵向 flex，值块覆盖基础规则的 `flex: 1`
+   （basis: 0）继续吃满；超长时不收缩，避免值块内出现第二层滚动。 */
+.wf-world-map-details__body-scroll .rp-read {
+  flex: 1 0 auto;
+  min-height: 100%;
+}
+
+/* 文档层与 ProseMirror 根节点继续向下撑满，正文容器底边与值块底边一致。 */
+.wf-world-map-details__body-scroll .rp-read__doc {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+}
+
+.wf-world-map-details__body-scroll .rp-read__doc > .ProseMirror {
+  flex: 1 0 auto;
+}
+
+/* 关系胶囊组：只读值块内按组纵向排列，组间 12px 呼吸。 */
+.wf-world-map-details__relations-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wf-world-map-details__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wf-world-map-details__head > .wf-tag {
+  flex: none;
+  padding: 1px 8px;
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+.wf-world-map-details__type,
+.wf-world-map-details__subtype {
+  max-width: 100%;
+}
+
+.wf-world-map-details__name {
+  flex: 1 1 120px;
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-title);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.wf-world-map-details__notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-lg);
+  background: var(--soft-solid);
+  color: var(--danger);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+}
+
+.wf-world-map-details__notice.is-muted {
+  padding: 0;
+  background: none;
+  color: var(--text-mute);
+}
+
+.wf-world-map-details__muted {
+  margin: 0;
+  color: var(--text-mute);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+}
+
+.wf-world-map-details__hint {
+  flex: none;
+  margin: 0;
+  padding: 0 6px 2px;
+  color: var(--text-mute);
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+}

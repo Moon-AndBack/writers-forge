@@ -3,7 +3,7 @@
 Writer's Forge 有两个「离开本机」的集成面：AI 服务商（OpenAI 兼容协议）与云备份（当前唯一服务商为 OneDrive，使用 Microsoft Graph）。云备份页的选择配置写入普通设置键 `cloudBackupProvider`，未知或空值安全回落到 `onedrive`；目前没有其它已接入云服务商。两者都由主进程独占网络与密钥，渲染层只拿非敏感视图与结构化错误码。
 
 - AI 能力层：`src/main/ai/`（6 文件，1,172 行）
-- AI 接入层：`src/main/ipc/ai.ts` + `aiValidate.ts` + `aiChat.ts`
+- AI 接入层：`src/main/ipc/ai.ts` + `aiValidate.ts` + `aiChat.ts` + `aiProofread.ts`
 - OneDrive 模块：`src/main/onedrive/`（15 文件，2,835 行）
 - OneDrive 接入层：`src/main/ipc/onedrive.ts`
 - 持久化：`src/main/database/schema/aiChat.ts`、`src/main/database/aiChat.ts`
@@ -20,6 +20,7 @@ Writer's Forge 有两个「离开本机」的集成面：AI 服务商（OpenAI �
 src/main/ipc/ai.ts              通道注册 · 超时注入 · 结果整形
         ├── aiValidate.ts      入参校验纯函数（零 electron 依赖）
         ├── aiChat.ts          在途表 activeChats · 中止 · 单向事件下发
+        └── aiProofread.ts     在途表 activeProofreads · 90 s 超时 · 非流式校对
         ▼
 src/main/ai/index.ts           按 provider 分发 · 生成 requestId · 异常兜底
         ├── config.ts          settings 键 · safeStorage 加解密 · 掩码
@@ -107,22 +108,44 @@ ai:chat:start(input)
 
 ### 3.5 超时与重试（实测值）
 
-| 场景                  | 超时                                | 重试                        | 出处                       |
-| --------------------- | ----------------------------------- | --------------------------- | -------------------------- |
-| 模型列表 / 连通性测试 | **15 s**（`PROBE_TIMEOUT_MS`）      | 无                          | `ipc/ai.ts:42`             |
-| 流式对话（默认）      | **60 s**（`AI_DEFAULT_TIMEOUT_MS`） | **0 次**（`maxRetries: 0`） | `ai/http.ts:21`、`209`     |
-| 超时下限              | **1 s**（`MIN_TIMEOUT_MS`）         | —                           | `ai/http.ts:24`、`112-115` |
+| 场景                  | 超时                                | 重试                                     | 出处                       |
+| --------------------- | ----------------------------------- | ---------------------------------------- | -------------------------- |
+| 模型列表 / 连通性测试 | **15 s**（`PROBE_TIMEOUT_MS`）      | 无                                       | `ipc/ai.ts:42`             |
+| 流式对话（默认）      | **60 s**（`AI_DEFAULT_TIMEOUT_MS`） | **0 次**（`maxRetries: 0`）              | `ai/http.ts:21`、`209`     |
+| 章节校对（每次尝试）  | **90 s**（`PROOFREAD_TIMEOUT_MS`）  | **1 次**（单段失败自动重试，渲染层编排） | `ipc/aiProofread.ts:27`    |
+| 超时下限              | **1 s**（`MIN_TIMEOUT_MS`）         | —                                        | `ai/http.ts:24`、`112-115` |
 
-两个细节必须按代码理解：
+三个细节必须按代码理解：
 
 1. **显式关闭 SDK 自动重试**。注释写明原因：默认 2 次重试会把 60 s 超时放大成数分钟（`ai/http.ts:15`）。
 2. 超时由 `createRequestSignal` 的本地定时器与外部 signal 合并，**定时器在整段流式期间不重置**（`ai/http.ts:143-147`）；即一次对话的完整输出共享 60 s 预算，到点即 abort 并归一化为 `timeout`。
+3. 校对同样是「一次尝试一份 90 s 预算」：单段失败自动重试 1 次时，重试重新计时；两次都失败才把该段标为失败。
+
+### 3.6 章节校对（非流式）
+
+`ai:proofread:run(input)` 服务章节右栏 AI 面板的「校对」视图，链路：
+
+```
+ai:proofread:run(input)
+  → readProofreadRunInput   校验 requestId / messages（1–4 条）/ provider / model
+  → claimProofread          同 sender 同 requestId 视为重启：先 abort 旧请求
+  → streamChat              温度 0.2、maxTokens 4096、90 s 超时，收 delta 拼串
+  → invoke 返回 { ok, text?, usage?, error? }
+```
+
+- **不推送事件**：校对不经过 `sendStreamEvent`，不发 `ai:chat:*`；结果只随 invoke 返回。
+- **独立在途表**：`activeProofreads` 键同为 `${senderId}:${requestId}`，但与 `aiChat.ts` 的 `activeChats` 不共享条目；`ai:chat:abort` 打不到校对，`ai:proofread:abort` 也中止不了聊天；窗口 `destroyed` 时只清理本域请求。
+- **90 s 硬超时**：`PROOFREAD_TIMEOUT_MS = 90_000` 同时作为本地定时器与能力层 `timeoutMs`；到点 abort，失败码归一化为 `timeout`。温度与输出上限由主进程固定，不开放给渲染层。
+- **分段与并发**：由渲染层编排——单请求按整段累计约 5000 字，不设每请求段数上限；单个超过 5000 字的段落不切分、独占一次请求；并发 2。本章超过 5 万字或按此切出超过 10 个请求时开始前二次确认。可重试错误（`network` / `timeout` / `upstream` / `invalid_response`）自动重试 **1 次**，仍失败则在 `review` 顶部保留「失败 N 段 + 重试失败段」行。
+- **中止**：`ai:proofread:abort({ requestId })` → `abortProofread(sender.id, requestId)`；命中则 abort 并从表内删除、返回 `true`，否则 `false`。停止后不再发新段，已返回的结果保留。
+- **JSON 协议**：模型输出由渲染层解析为 `{ issues: [{ paragraph, original, replacement, type, reason, severity }] }`（`paragraph` 为消息内 0-based 段号，解析后内部映射为全局 `paragraphIndex`；`replacement` 空串表示删除）。解析失败或结构不合格记 `invalid_response`。空文本：主进程先把空输出归为 `upstream`；渲染层 runner 另有 `ok=true` 且正文为空的防御性 `invalid_response` 分支（主进程当前不会返回该组合，通常不可达）。完整 schema、定位与应用规则见 [`specs/ai-proofread.md`](../specs/ai-proofread.md)。
+- **不落库**：结果只存在渲染层内存，切章 / 关面板清空；应用正文走编辑器事务，一次批量应用可用一次撤销整体退回。
 
 ## 4. 错误契约
 
-`AiError { code, status?, message }`（`ai/types.ts:52-59`）是跨进程唯一错误形状。上游响应体、请求头、密钥一律不进错误对象。
+`AiError { code, status?, message }`（`ai/types.ts:54-61`）是跨进程唯一错误形状。上游响应体、请求头、密钥一律不进错误对象。
 
-`AiErrorCode` 共 **14 个**（`ai/types.ts:35-49`）。状态码 → code 的通用映射只有一处真源 `codeFromStatus`（`ai/http.ts:66-75`），OpenCode 的原生 fetch 分支复用 `aiErrorFromStatus`（`ai/http.ts:83-85`）；opencode 适配器在回退通用映射前，先按状态码 + 响应关键字做上游分诊（`providers/opencode.ts:97-114`）。
+`AiErrorCode` 共 **15 个**（`ai/types.ts:36-51`）。状态码 → code 的通用映射只有一处真源 `codeFromStatus`（`ai/http.ts:67-76`），OpenCode 的原生 fetch 分支复用 `aiErrorFromStatus`（`ai/http.ts:84-86`）；opencode 适配器在回退通用映射前，先按状态码 + 响应关键字做上游分诊（`providers/opencode.ts:97-114`）。
 
 | code                 | 触发条件                                                                             | 用户可见文案（zh-CN 摘要）                                         |
 | -------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
@@ -132,6 +155,7 @@ ai:chat:start(input)
 | `rate_limit`         | 429（`codeFromStatus`）                                                              | 请求过于频繁，请稍后重试                                           |
 | `invalid_request`    | 其余 4xx（401/402/403/408/429 之外）、空消息、未选模型、Base URL 为空、未知 provider | 请求参数有误，请检查 Base URL 与模型 ID                            |
 | `upstream`           | ≥ 500、无 status 的 `APIError`（按 500 处理）、非 4xx 的其余状态                     | 服务商返回错误，请稍后重试                                         |
+| `invalid_response`   | 校对返回的 JSON 无法解析 / schema 不合格（由渲染层判定，主进程不产生）               | 模型返回的内容无法解析，请重试                                     |
 | `aborted`            | `APIUserAbortError`、`AbortError`、本地取消                                          | 请求已取消                                                         |
 | `unknown`            | 其余异常                                                                             | 未知错误，请稍后重试                                               |
 | `plan_restricted`    | **仅 opencode**：403（档位 / 套餐不支持所选模型）                                    | 当前档位不支持该模型，请更换模型或升级档位                         |
@@ -148,11 +172,11 @@ ai:chat:start(input)
 - `insufficient_quota` 对应 **402**：余额 / 配额不足，充值前重试无意义（与可重试的 `rate_limit`（429）刻意分开）。
 - 401 的三态已被拆开：`auth_missing`（未配置凭据）/ `auth_invalid`（凭据无效）/ `session_missing`（opencode 缺会话头，实为 400），不再靠单一 `auth` 笼统提示。
 
-**为什么 message 不渲染**：`message` 是**英文技术串**，仅供日志与诊断。`createAiError` 取自 `ERROR_MESSAGES`（`ai/http.ts:42-57`，完整覆盖 14 个 code），opencode 分诊用固定英文描述（`providers/opencode.ts:49-52`，不含上游原文，避免泄漏响应体）；类型注释亦明确「UI 禁止渲染」（`ai/types.ts:57-58`）。
+**为什么 message 不渲染**：`message` 是**英文技术串**，仅供日志与诊断。`createAiError` 取自 `ERROR_MESSAGES`（`ai/http.ts:42-58`，完整覆盖 15 个 code），opencode 分诊用固定英文描述（`providers/opencode.ts:49-52`，不含上游原文，避免泄漏响应体）；类型注释亦明确「UI 禁止渲染」（`ai/types.ts:59-60`）。
 
-渲染层一律按 `code` 取 i18n：设置页 `ERROR_KEYS`（`pages/settings/aiSectionSupport.ts:23-38`）与对话面板 `AI_ERROR_TEXT_KEYS`（`pages/writer/right/ai/aiErrorText.ts:13-28`）是同构的两张映射表，均以 `satisfies Record<AiErrorCode, string>` **编译期强制全覆盖**——新增错误码时类型检查直接失败，逼你同步 zh-CN / en 双端文案，避免漏译。
+渲染层一律按 `code` 取 i18n：设置页 `ERROR_KEYS`（`pages/settings/aiSectionSupport.ts:21-37`）与对话面板 `AI_ERROR_TEXT_KEYS`（`pages/writer/right/ai/aiErrorText.ts:13-29`）是同构的两张映射表，均以 `satisfies Record<AiErrorCode, string>` **编译期强制全覆盖**——新增错误码时类型检查直接失败，逼你同步 zh-CN / en 双端文案，避免漏译。
 
-preload 侧的白名单 `AI_ERROR_CODES` 已改为对象 + `satisfies Record<AiError['code'], true>`（`preload/api/ai.ts:52-67`）：漏加新 code 即编译失败，避免它被 `readAiError` 判为非法载荷而静默丢弃（表现为 UI 卡在「生成中」）。
+preload 侧的白名单 `AI_ERROR_CODES` 已改为对象 + `satisfies Record<AiError['code'], true>`（`preload/api/ai.ts:52-68`）：漏加新 code 即编译失败，避免它被 `readAiError` 判为非法载荷而静默丢弃（表现为 UI 卡在「生成中」）。
 
 ## 5. 对话持久化
 
@@ -172,6 +196,8 @@ preload 侧的白名单 `AI_ERROR_CODES` 已改为对象 + `satisfies Record<AiE
 3. **助手回复**：仅在 `done` 且 `content.trim() !== ''` 时落库，`usageJson` 随之写入；中断 / 失败 / 空回复**不落库**（`useAiConversation.ts:154-166`）。追加消息与刷新会话 `updated_at` 在同一事务内完成（`database/aiChat.ts:155-178`），因此会话排序能反映最近活跃。
 
 **切章清空内存错误**：错误只存在于 `AiConversationMessage.error`（内存态），从不写库。`active` / `bookId` / `chapterId` 变化时，effect 先同步执行 `stopActive(false)` → 丢弃 sessionId → `applyMessages([])`，再异步载入新章历史；历史全部来自数据库，`system` 行在载入时被过滤（`useAiConversation.ts:288-330`、`chatRuntime.ts:130-142`）。所以切回原章后，之前的错误气泡不会重现。
+
+**校对结果同样不落库**：`ai:proofread:run` 只回传模型文本，渲染层解析为建议列表后仅存内存；切章、关闭面板或重新校对即清空，不写会话 / 消息表，也不进备份。勾选应用时由编辑器事务批量替换，一次应用对应一步撤销。
 
 ## 6. OneDrive 模块分层
 
@@ -351,7 +377,7 @@ const SENSITIVE_KEY_PREFIXES = ['ai:', 'onedrive:credentials:'] as const
 | `safePath`  | 只保留 `basename`，绝不记目录                                             | `C:\Users\<name>\…\x.db` → `x.db`        |
 | `safeError` | 白名单 `code` / `status` / `message`，message 压缩空白并截断 **200** 字符 | 不序列化 `cause` 与自定义属性            |
 
-`logSafe` 只依赖 `node:path` 与纯类型模块，因此核心 `logger.ts` 也能安全引入而不产生循环依赖。AI 侧遵循同类约束：只记 `{ provider, model, code, status }`；配置写入日志带 `keyLength`（`ai/config.ts:233-237`），但 IPC 层**不再重复记录长度**以避免侧信道（`ipc/ai.ts:100-106`）。两域都保证：密钥明文、密文、上游响应体、用户正文不进入日志与错误对象。
+`logSafe` 只依赖 `node:path` 与纯类型模块，因此核心 `logger.ts` 也能安全引入而不产生循环依赖。AI 侧遵循同类约束：只记 `{ provider, model, code, status }`；配置写入日志带 `keyLength`（`ai/config.ts:233-237`），但 IPC 层**不再重复记录长度**以避免侧信道（`ipc/ai.ts:100-106`）。校对只记请求规模（`messages` 条数、返回字符数）与 `requestId`，不落 messages 正文。两域都保证：密钥明文、密文、上游响应体、用户正文不进入日志与错误对象。
 
 ## 10. 已知技术债
 
@@ -359,4 +385,4 @@ const SENSITIVE_KEY_PREFIXES = ['ai:', 'onedrive:credentials:'] as const
 - **`touchAiSession` 无调用方**：schema 注释称 `updated_at` 在「流式结束」刷新，但实际只有 `appendAiMessage` 事务内刷新；该导出函数目前是死代码，注释与实现需对齐。
 - **`unsupported_provider` 为历史值**：`AiKeyWriteError` 保留它仅为兼容旧 IPC 载荷，当前流程不会再产生（`ai/types.ts:88-94`）。
 
-最后核对：2026-11-14
+最后核对：2026-11-20

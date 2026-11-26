@@ -2,7 +2,7 @@
 
 本文描述 `src/renderer/src/styles/theme.css` 的令牌体系：单一真源的组织、主题标识与 `system` 解析、主题无关令牌、四套主题的分组与差异、不透明 / 半透明令牌与窗口材质的配合、系统强调色、主题切换过渡、样式导入顺序与使用规约。
 
-- 令牌定义：`src/renderer/src/styles/theme.css`（450 行，184 条声明）
+- 令牌定义：`src/renderer/src/styles/theme.css`（499 行，213 条声明）
 - 主题标识 / 解析：`theme/themes.ts`、`theme/ThemeProvider.tsx`；系统强调色：`theme/useSystemAccent.ts`、`theme/color.ts`、`src/main/theme.ts`、`src/main/ipc/theme.ts`
 - 切换过渡：`theme/themeReveal.ts`、`styles/components/motion.css`；材质 / 外壳：`styles/material.css`、`styles/shell.css`；入口：`styles/index.css`、`App.tsx`
 
@@ -12,16 +12,16 @@
 
 `theme.css` 是**主题 / 语义令牌**的单一真源（颜色、字号、圆角、字体、动效、层级、光斑）；其他样式一律 `var(--x)` 取用，组件样式不得重定义同名主题令牌。注意：领域色板 / 组件局部变量不在本文件范围内——`chip-pill-tokens.css`（28 条胶囊色板）、`entity-highlight-tokens.css`（8 条实体基色）、`theme-switcher.css`（28 条 `--mini-*` 预览镜像）各自定义领域令牌；`material.css` 另派生材质态专用的 `--surface-pane*` / `--surface-panel-shadow`；`shell.css`、`window.css`、`clean-words.css`、`writer-ai.css` 等另有局部变量。间距 / 控件高度 / 选中态等视觉规则不在本文件，见 [`design-language.md`](./design-language.md)。
 
-| 区块         | 选择器                        | 行号    | 声明数  | 作用                                                                            |
-| ------------ | ----------------------------- | ------- | ------- | ------------------------------------------------------------------------------- |
-| 主题无关     | `:root`                       | 9-149   | 47      | 排版、字号、圆角、控件高度、字体、动效、层级、光斑、材质透明度、chrome 组、选区 |
-| 亮色（默认） | `:root, [data-theme='light']` | 152-245 | 36      | 亮色主题，同时是全部主题的**基底**                                              |
-| 暗色         | `[data-theme='dark']`         | 248-319 | 34      | 暗色主题                                                                        |
-| 浅绿         | `[data-theme='sage']`         | 322-381 | 33      | 浅绿主题                                                                        |
-| 浅黄         | `[data-theme='honey']`        | 384-450 | 34      | 浅黄主题                                                                        |
-| **合计**     | —                             | —       | **184** | —                                                                               |
+| 区块         | 选择器                        | 行号    | 声明数  | 作用                                                                                         |
+| ------------ | ----------------------------- | ------- | ------- | -------------------------------------------------------------------------------------------- |
+| 主题无关     | `:root`                       | 9-182   | 68      | 排版、字号、圆角、控件高度、字体、动效、层级、光斑、材质透明度、chrome 组、选区、CanvasGraph |
+| 亮色（默认） | `:root, [data-theme='light']` | 186-282 | 38      | 亮色主题，同时是全部主题的**基底**                                                           |
+| 暗色         | `[data-theme='dark']`         | 285-360 | 36      | 暗色主题                                                                                     |
+| 浅绿         | `[data-theme='sage']`         | 363-426 | 35      | 浅绿主题                                                                                     |
+| 浅黄         | `[data-theme='honey']`        | 429-499 | 36      | 浅黄主题                                                                                     |
+| **合计**     | —                             | —       | **213** | —                                                                                            |
 
-- **亮色块与 `:root` 同挂 `<html>`**：选择器是 `:root, [data-theme='light']`，任何主题下都会命中。sage / honey 块同为 0,1,0 特异性且排在后面，只覆盖自己声明的属性，**未声明项回退到亮色块**——这正是它们分别为 33 / 34 条的原因（省略了 `--sh-xs`、`--sh-sm`、sage 的 `--overlay-mask` 等）。
+- **亮色块与 `:root` 同挂 `<html>`**：选择器是 `:root, [data-theme='light']`，任何主题下都会命中。sage / honey 块同为 0,1,0 特异性且排在后面，只覆盖自己声明的属性，**未声明项回退到亮色块**——这正是它们分别为 35 / 36 条的原因（省略了 `--sh-xs`、`--sh-sm`、sage 的 `--overlay-mask` 等）。
 - 每个主题块首行写 `color-scheme`（light / dark），驱动原生滚动条、表单控件与选区基线；块内分组顺序固定：桌面/窗口表面 → 交互底色 → 不透明交互底色 → 控件 on-soft → 文本 → 品牌/语义 → 正文 → 阴影/描边 → 遮罩 → 选区。变量名沿用原型命名，仅 `--desk-3` 大小写被规范为小写。
 
 > `theme.css` 顶部注释已改指 `docs/ui/design-language.md`。`template/` 已删除，**不得**再作为设计出处；以当前取值为准。
@@ -46,9 +46,9 @@
 
 ---
 
-## 3. 主题无关令牌（47 条）
+## 3. 主题无关令牌（68 条）
 
-`:root`（`theme.css:9-149`）中取值与主题无关的令牌：
+`:root`（`theme.css:9-182`）中取值与主题无关的令牌：
 
 | 变量                        | 值 / 含义                                  | 用途                                                                                    |
 | --------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------- |
@@ -100,7 +100,32 @@
 
 > `--page-width` 只作用于中栏版心（章节 / 大纲，状态栏「页宽」档 520 / 620 / 760 / 100%）。右栏根 `.rp-view` 在 `writer-editor-doc.css` 中把该令牌归为 `100%`，剧情 / 设定 / 伏笔 / 灵感右栏正文始终全宽，不随页宽设置收口。
 
-分组计数：排版 5、字号 5、圆角 2、控件高度 4、字体 3、动效 8、层级 5、光斑 3、材质 4（`--desk-solid-alpha` / `--pane-surface-alpha` / `--surface-pane-float` / `--surface-pane-float-ring`）、chrome 7、选区 1，共 **47** 条。层级令牌覆盖 970–972 三档（悬停卡 < 浮窗 < 嵌套卡）、1105（主题切换覆盖层）与行内抬升 1；970–972 仅 `entity-highlight.css` / `writer-right-panels.css` 引用，`--z-row-raised` 仅用于行内拖拽；其余层级仍是字面量：60（下拉 / 主题面板）、100 / 101（活动栏）、900（状态栏弹窗）、940（格式工具条）、990（tooltip）、1000（Modal）、1040（Select / Combobox）、1100（Toast），另有 1–20 的局部层叠。目标档位与收敛计划见 `design-language.md` §6.2。注释明确本组光斑仅 light / sage / honey 生效——dark 由 `shell.css` 的 `[data-theme='dark'] .shell` 整体替换为无光斑的斜切色带，**四主题块均不覆写** `--desk-spot-*`。
+### 3.1 CanvasGraph 画布令牌（`:root` 20 条 + 主题 2 条）
+
+> 共享 Canvas 关系图引擎（`components/graph-canvas/`，三图已接入，含 `force` / `layered` 两种布局）专用。几何 / LOD / 未连线托盘令牌放 `:root`，Canvas 与模拟层在启动 / 主题切换时读取；`--graph-dot-color` 与 `--graph-glow-strength` 是主题相关令牌，已按四套主题各自声明（light / sage / honey 发光 0.55、dark 1.0），不依赖 `:root` 继承。
+
+| 变量                                  | 值                                     | 用途                                                                 |
+| ------------------------------------- | -------------------------------------- | -------------------------------------------------------------------- |
+| `--graph-dot-gap`                     | `24px`                                 | Canvas 点阵间距（相机缩放下自动倍增，避免低缩放点阵过密）            |
+| `--graph-edge-width`                  | `1.25px`                               | 默认边线宽（屏幕等宽，绘制时按 scale 换算）                          |
+| `--graph-node-fill-mix`               | `18%`                                  | 节点淡色底中预设子类色的混入比例（其余为 `--pane`）                  |
+| `--graph-focus-opacity`               | `0.24`                                 | 悬停节点或边 / 选中节点聚焦时非焦点节点与边的弱化不透明度            |
+| `--graph-node-worldview-width/height` | `120px / 48px`                         | 世界观圆角矩形尺寸（旧 `hexagon` 兼容；现行 `roundRect` 与势力共用） |
+| `--graph-node-faction-width/height`   | `120px / 48px`                         | 势力圆角矩形尺寸                                                     |
+| `--graph-node-character-width/height` | `56px / 56px`                          | 人物圆形尺寸                                                         |
+| `--graph-node-item-width/height`      | `96px / 40px`                          | 物品六边形尺寸                                                       |
+| `--graph-lod-name-scale`              | `0.45`                                 | 低于此缩放隐藏节点名称，只保留形状与预设子类色                       |
+| `--graph-lod-dot-scale`               | `0.25`                                 | 低于此缩放退化为预设子类实色块 / 圆点                                |
+| `--graph-dot-color`                   | `--text` 4.5% / dark 5%（color-mix）   | 点阵颜色；主题相关，四主题各自声明                                   |
+| `--graph-glow-strength`               | light / sage / honey `0.55`；dark `1`  | 节点发光强度系数（暗色更强）                                         |
+| `--graph-unlinked-fill`               | `--text` 3% + transparent（color-mix） | 未连线托盘薄雾底；材质态直接叠在透明画布上                           |
+| `--graph-unlinked-ring`               | `--text` 8% + transparent（color-mix） | 未连线托盘 1px 描边环                                                |
+| `--graph-unlinked-title`              | `var(--text)`                          | 托盘标题文字                                                         |
+| `--graph-unlinked-hint`               | `var(--text-mute)`                     | 托盘说明文字                                                         |
+| `--graph-unlinked-group`              | `var(--text-dim)`                      | 类型组标题文字                                                       |
+| `--graph-unlinked-count`              | `var(--text-mute)`                     | 托盘总数 / 组计数                                                    |
+
+分组计数：排版 5、字号 5、圆角 2、控件高度 4、字体 3、动效 8、层级 5、光斑 3、材质 5（`--desk-solid-alpha` / `--pane-surface-alpha` / `--surface-pane` / `--surface-pane-float` / `--surface-pane-float-ring`）、chrome 7、选区 1、CanvasGraph 20，共 **68** 条。层级令牌覆盖 970–972 三档（悬停卡 < 浮窗 < 嵌套卡）、1105（主题切换覆盖层）与行内抬升 1；970–972 仅 `entity-highlight.css` / `writer-right-panels.css` 引用，`--z-row-raised` 仅用于行内拖拽；其余层级仍是字面量：60（下拉 / 主题面板）、100 / 101（活动栏）、900（状态栏弹窗）、940（格式工具条）、990（tooltip）、1000（Modal）、1040（Select / Combobox）、1100（Toast），另有 1–20 的局部层叠。目标档位与收敛计划见 `design-language.md` §6.2。注释明确本组光斑仅 light / sage / honey 生效——dark 由 `shell.css` 的 `[data-theme='dark'] .shell` 整体替换为无光斑的斜切色带，**四主题块均不覆写** `--desk-spot-*`。
 
 ---
 
@@ -125,7 +150,8 @@
 | 浮层遮罩        | 1      | 1      | 0      | 0      | sage / honey 继承亮色块                                 |
 | 文本选区        | 0      | 1      | 0      | 1      | light / sage 用 `:root` 的 22%                          |
 | 选中态混入      | 1      | 1      | 1      | 1      | `--select-tint`                                         |
-| **合计**        | **36** | **34** | **33** | **34** | —                                                       |
+| CanvasGraph     | 2      | 2      | 2      | 2      | `--graph-glow-strength` / `--graph-dot-color`           |
+| **合计**        | **38** | **36** | **35** | **36** | —                                                       |
 
 ### 4.2 桌面与窗口表面
 
@@ -196,7 +222,7 @@
 2. **交互底色方向**：light 用黑 α 压暗，dark 用白 α 提亮（`--soft` 3.7% → 5%，`--line` 8% → 10%）。
 3. **`--soft-solid` 基数**：light 6/6/9/5/8.5%，dark 5/8/11/7/12%（dark 无「容器卡加深到 6%」偏移）；控件 on-soft 亦相反（light 13/18/37，dark 14/19/22）。
 4. **阴影与描边**：light `--sh-xs` 5%、`--sh-sm` 6% + 4.5%；dark 30% / 30% + 25%，`--panel-ring` 由黑环变白环。
-5. **光标与选区**：`--caret` light 混 `--doc-text`、dark 直接 `--brand`；选区 22% vs 30%；条数 36 vs 34（dark 少 3 条光斑、多 1 条选区）。
+5. **光标与选区**：`--caret` light 混 `--doc-text`、dark 直接 `--brand`；选区 22% vs 30%；条数 38 vs 36（dark 少 3 条光斑、多 1 条选区）。
 
 ---
 
@@ -332,4 +358,4 @@ system 档：
 8. **兼容层已删除**：`--bg` / `--fg` 已从四套主题移除，`body` 改用 `--desk-1` / `--text`；同组原 `--accent` / `--border` 已随更早批次清理删除。
 9. 改令牌后核对四套主题的正文 / 次要文字 / 控件描边 / 选区对比度，并在窗口材质（亚克力 / 云母）开、关两种状态下各看一遍；若涉及主题或外观描述，同步教学书种子（`seedGuideBook/`）。
 
-最后核对：2026-11-20
+最后核对：2026-11-25

@@ -1,4 +1,5 @@
 import { useMemo, useRef } from 'react'
+import type { RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { WriterModule } from '../../shell/activityBar'
 import ChaptersPanel from './chapters/ChaptersPanel'
@@ -19,7 +20,9 @@ interface SidePaneProps {
   module: WriterModule
   /** 左栏元素引用（供分隔条读取起始宽）。 */
   paneRef: React.RefObject<HTMLElement | null>
-  /** 是否自动收起（无实体左栏的模块）。 */
+  /** 关系大图左栏插槽（常驻；`?map=1` 时显示筛选 / 图例）。 */
+  mapSlotRef: RefObject<HTMLDivElement | null>
+  /** 是否自动收起（无实体左栏的模块；关系大图打开时临时展开）。 */
   autoHidden: boolean
   /** 章节未删除卷（共享卷池；含自定义卷，后端顺序：自定义卷置顶）。 */
   volumes: VolumeRow[]
@@ -127,6 +130,7 @@ export function SidePane({
   bookId,
   module,
   paneRef,
+  mapSlotRef,
   autoHidden,
   volumes,
   chapters,
@@ -268,6 +272,8 @@ export function SidePane({
           plotLineCounts={plotLineCounts}
         />
       </div>
+
+      <div ref={mapSlotRef} className="wf-map-slot wf-map-slot--filters pane-body" />
     </aside>
   )
 }

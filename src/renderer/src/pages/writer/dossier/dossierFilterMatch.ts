@@ -10,22 +10,44 @@
 import type { DossierRow } from './dossierTree'
 import { FILTER_ALL } from './dossierFilterContext'
 
+/** 参与筛选判断的字段投影（卡片行共用）。 */
+export interface DossierFilterTarget {
+  subtypeId: number | null
+  name: string
+  aliases: readonly string[]
+}
+
+/** 是否存在有效筛选条件：子类非「全部」，或关键词去掉首尾空白后非空。 */
+export function isDossierFilterActive(subtype: string, query: string): boolean {
+  return subtype !== FILTER_ALL || query.trim() !== ''
+}
+
+/** 单行是否命中关键词：只匹配名称 + 别名，大小写不敏感；空关键词视为命中。 */
+export function matchesDossierKeyword(row: DossierFilterTarget, query: string): boolean {
+  const keyword = query.trim().toLowerCase()
+  if (keyword === '') return true
+  return (
+    row.name.toLowerCase().includes(keyword) ||
+    row.aliases.some((alias) => alias.toLowerCase().includes(keyword))
+  )
+}
+
+/** 单行是否命中筛选条件：子类与关键词须同时满足。 */
+export function matchesDossierFilter(
+  row: DossierFilterTarget,
+  subtype: string,
+  query: string
+): boolean {
+  if (subtype !== FILTER_ALL && String(row.subtypeId) !== subtype) return false
+  return matchesDossierKeyword(row, query)
+}
+
 /** 按子类筛选值 + 关键词派生可见行；无任何条件时原样返回 `rows`（保持引用）。 */
 export function filterDossierRows(
   rows: DossierRow[],
   subtype: string,
   query: string
 ): DossierRow[] {
-  const keyword = query.trim().toLowerCase()
-  if (subtype === FILTER_ALL && keyword === '') return rows
-  return rows.filter((row) => {
-    if (subtype !== FILTER_ALL && String(row.subtypeId) !== subtype) {
-      return false
-    }
-    if (keyword === '') return true
-    return (
-      row.name.toLowerCase().includes(keyword) ||
-      row.aliases.some((alias) => alias.toLowerCase().includes(keyword))
-    )
-  })
+  if (!isDossierFilterActive(subtype, query)) return rows
+  return rows.filter((row) => matchesDossierFilter(row, subtype, query))
 }

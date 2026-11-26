@@ -4,9 +4,9 @@ import { seedBulletList, seedParagraph, seedRichParagraph } from '../seedBlocks'
 /**
  * 卷五「设定档案」后半章节载体（独立文件，§3 单文件 ≤500 行）。
  *
- * 覆盖第 6–8 章：子类与专属字段 / 境界体系 / 首次登场与实体高亮。
+ * 覆盖第 8–10 章：子类与专属字段 / 境界体系 / 首次登场与实体高亮。
  * 由 `./volumesEntities.ts` 展开进 `VOLUME_ENTITIES.chapters`，拼接顺序在
- * 「五域总览 → 新建编辑 → 别名关系 → 年龄锚点 → 组织架构」之后。
+ * 「五域总览 → 新建编辑 → 别名关系 → 出生年 → 角色关系图 → 组织架构 → 全书关系大图」之后。
  *
  * 章节页只渲染纯段落：小节标题用加粗段落，要点用 `seedBulletList`，
  * 不用 `seedHeading`。教学数据维护约定见 `volumes.ts` 文件头（AGENTS §7.5）。
@@ -23,7 +23,7 @@ export const ENTITY_SUBTYPE_CHAPTERS: readonly SeedChapter[] = [
         '世界观六类：世界概况 / 地理环境 / 文化背景 / 种族生物 / 经济体系 / 世界规则',
         '势力六类：宗门 / 家族 / 王朝 / 商会 / 散修联盟 / 魔教',
         '物品功法六类：武器 / 功法 / 丹药 / 天赋 / 装备 / 材料',
-        '角色四类：主角 / 配角 / 龙套 / 反派；角色不挂子类字段，改用年龄锚点',
+        '角色四类：主角 / 配角 / 龙套 / 反派；角色不挂子类字段，右栏只有出生年',
         '境界体系只有默认的「境界体系」一类，没有选择器，详见下一章'
       ]),
       seedRichParagraph([{ text: '类别决定右栏字段', bold: true }]),
@@ -40,7 +40,7 @@ export const ENTITY_SUBTYPE_CHAPTERS: readonly SeedChapter[] = [
       seedBulletList([
         '单个条目最多 64 行；字段名不超过 64 字，字段值不超过 2000 字',
         '空字段名视为未填写，不落库；重复字段名只保留先出现的一条',
-        '预设类别只显示固定字段，不出现自由键值行；角色改用年龄锚点，世界观的自定义类别也没有键值字段'
+        '预设类别只显示固定字段，不出现自由键值行；角色右栏只有出生年，世界观的自定义类别也没有键值字段'
       ]),
       seedRichParagraph([{ text: '物品的品阶与档位', bold: true }]),
       seedParagraph(
@@ -124,7 +124,7 @@ export const ENTITY_SUBTYPE_CHAPTERS: readonly SeedChapter[] = [
       seedRichParagraph([{ text: '实体高亮', bold: true }]),
       seedBulletList([
         '章节正文、大纲、剧情正文与设定正文里，出现实体名或别名会自动高亮',
-        '鼠标悬停高亮文字显示实体信息卡，卡里也带首次登场位置',
+        '鼠标悬停高亮文字显示实体信息卡：角色有性别时名字后带性别标签，卡里也带首次登场位置',
         '高亮只读：点击不会跳转，也不会选中或打开对应条目',
         '纯文本输入框不参与匹配，例如标题输入框；代码块也不高亮',
         '高亮只加一层显示标记，不改写正文内容',

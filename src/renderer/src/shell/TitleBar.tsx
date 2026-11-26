@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { MorphIcon } from 'morphicons/react'
@@ -11,6 +11,7 @@ import { BrandIcon } from './brandIcon'
 import { useRightPaneVisibility } from './rightPaneVisibility'
 import ThemeSwitcherPopover from './ThemeSwitcherPopover'
 import { useTitleBarActions } from './titleBarActions'
+import { useWorldMapRoute } from './worldMap'
 import '../styles/titlebar.css'
 
 /**
@@ -26,13 +27,22 @@ const loadSettingsDialog = (): Promise<typeof import('../pages/settings/Settings
 const SettingsDialog = lazy(loadSettingsDialog)
 
 /**
+ * 帮助弹窗同样按需加载：`HelpDialog` 与 `help-dialog.css` 只在用户点问号时需要，
+ * 沿用设置弹窗的拆分方式；模块说明符只此一处，`lazy` 与 hover 预取共用。
+ */
+const loadHelpDialog = (): Promise<typeof import('../components/dialogs/HelpDialog')> =>
+  import('../components/dialogs/HelpDialog')
+
+const HelpDialog = lazy(loadHelpDialog)
+
+/**
  * 外壳标题栏（<header class="titlebar">）。
  *
  * 布局（左 → 右）：
  *   brand → [返回图标（仅写作页）] → [模块操作按钮组（仅写作页 · 有注册动作的模块）] →
  *   页面上下文操作插槽（.tb-page-actions，书籍页注册「新建书籍」加号；写作页无额外操作）
- *   → .tb-spacer → .tb-right-tools（设置 · 右栏开关 · 主题 · 帮助）→（系统窗口控制按钮由
- *   titleBarOverlay 绘制）。
+ *   → .tb-spacer → .tb-right-tools（关系大图（仅写作页）· 设置 · 右栏开关 · 主题 · 帮助）
+ *   →（系统窗口控制按钮由 titleBarOverlay 绘制）。
  *
  * - 返回图标由本组件按路由渲染（写作页才有），点击回到书架（`/`）；
  * - 模块操作按钮组（章节：新建卷 / 保存 / 撤销 / 重做 / 搜索 / 回收站；
@@ -40,7 +50,8 @@ const SettingsDialog = lazy(loadSettingsDialog)
  *   由各模块视图经模块级 action 插槽（`useActivityActions(active)`）注册，
  *   此处渲染在返回图标右侧（`.tb-module-actions`），仅写作页有注册动作的模块有值；
  * - 设置入口为**弹窗**（`SettingsDialog`）：齿轮点击打开，打开期间齿轮形变为 ×、
- *   再次点击关闭；品牌名不再随设置变化。帮助仍为**占位**入口（无路由/页面，点击无操作）。
+ *   再次点击关闭；品牌名不再随设置变化。帮助同为**弹窗**（`HelpDialog`），点击问号
+ *   打开，不随首启引导门控禁用。
  *   右栏面板开关全页面显示（active 高亮 = 右栏**实际**显示中；窄窗由 CSS 强制
  *   隐藏右栏时按钮同步为不可用，窗口变宽后按用户偏好恢复），
  *   主题入口沿用 `ThemeSwitcherPopover`（改为纯图标触发，弹窗内容见其实现）；
@@ -62,6 +73,13 @@ export default function TitleBar({ settingsLocked = false }: TitleBarProps) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const isWriter = pathname.startsWith('/write/')
+  // 关系大图（`?map=1`）：仅写作页生效；入口按钮与快捷键共用同一 URL 真源。
+  const {
+    open: worldMapParamOpen,
+    closeMap: closeWorldMap,
+    toggleMap: toggleWorldMap
+  } = useWorldMapRoute()
+  const worldMapOpen = isWriter && worldMapParamOpen
   const { active } = useActivityBar()
   const moduleLabel = useModuleLabel(active)
 
@@ -72,9 +90,13 @@ export default function TitleBar({ settingsLocked = false }: TitleBarProps) {
   // 动画并延迟卸载，与静态导入时的生命周期一致。
   const [settingsMounted, setSettingsMounted] = useState(false)
 
+  // 帮助弹窗开关：与设置弹窗同构，由标题栏问号持有；遮罩覆盖标题栏，关闭交给弹窗。
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [helpMounted, setHelpMounted] = useState(false)
+
   // 品牌名随上下文派生：写作页显示当前活动模块名（如「章节」，模块栏切换时随
-  // Provider 的 active 实时更新）；其余显示「书架」。
-  const brandName = isWriter ? moduleLabel : t('bookshelf')
+  // Provider 的 active 实时更新）；关系大图打开时显示「关系大图」；其余显示「书架」。
+  const brandName = worldMapOpen ? t('worldMapTitle') : isWriter ? moduleLabel : t('bookshelf')
 
   // 章节操作按钮组：由当前活动模块注册（写作页 · 章节模块才有值；其它模块 / 页面为 null）。
   const activityActions = useActivityActions(active)
@@ -92,8 +114,26 @@ export default function TitleBar({ settingsLocked = false }: TitleBarProps) {
   } = useRightPaneVisibility()
 
   const handleBack = useCallback((): void => {
+    // 关系大图打开时先关图再返回书架：地图态不残留到书架路由。
+    if (worldMapOpen) closeWorldMap()
     navigate('/')
-  }, [navigate])
+  }, [closeWorldMap, navigate, worldMapOpen])
+
+  // 打开关系大图：打开态由 `WorldMapPage` 接管 `Ctrl/Cmd + Shift + G`（关闭），
+  // 本组件只在未打开时响应，避免两个监听同时处理同一次按键。
+  useEffect(() => {
+    if (!isWriter || worldMapOpen) return undefined
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || event.isComposing) return
+      if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey) return
+      if (event.key.toLowerCase() !== 'g') return
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
+      event.preventDefault()
+      toggleWorldMap()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isWriter, toggleWorldMap, worldMapOpen])
 
   // 设置弹窗开关：引导未完成时不得打开（首启只有欢迎页，设置项依赖已落库的
   // 偏好）。打开期间齿轮形变为 ×，再次点击关闭；弹窗自带的遮罩 / Esc / 头部 ×
@@ -109,6 +149,17 @@ export default function TitleBar({ settingsLocked = false }: TitleBarProps) {
   // 预取失败不影响后续打开（`lazy` 会在真正渲染时重试并走自身的错误边界）。
   const preloadSettingsDialog = useCallback((): void => {
     void loadSettingsDialog().catch(() => undefined)
+  }, [])
+
+  // 帮助弹窗打开：不受 `settingsLocked` 门控，任何页面始终可用。
+  const handleOpenHelp = useCallback((): void => {
+    setHelpMounted(true)
+    setHelpOpen(true)
+  }, [])
+
+  // 帮助 chunk 预取：策略与设置弹窗一致，失败不阻塞真正打开时的重试。
+  const preloadHelpDialog = useCallback((): void => {
+    void loadHelpDialog().catch(() => undefined)
   }, [])
 
   // 右栏开关文案：窄窗优先提示不可用；否则随实际显隐切换「显示 / 隐藏」。
@@ -149,13 +200,38 @@ export default function TitleBar({ settingsLocked = false }: TitleBarProps) {
 
         {isWriter ? <span className="tb-brand-name">{brandName}</span> : null}
 
-        {isWriter ? <div className="tb-module-actions">{activityActions}</div> : null}
+        {isWriter && !worldMapOpen ? (
+          <div className="tb-module-actions">{activityActions}</div>
+        ) : null}
 
-        <div className="tb-page-actions">{actions}</div>
+        {worldMapOpen ? null : <div className="tb-page-actions">{actions}</div>}
 
         <div className="tb-spacer" />
 
         <div className="tb-right-tools">
+          {/* 关系大图入口（仅写作页）：点击切换 `?map=1`；打开时高亮，按钮仍可
+              再次点击关闭。设置 / 帮助 / 主题在地图打开期间保持可用。
+              专属 `.tb-map-toggle`：更强的按压缩放（0.94）+ --dur-fast 过渡；
+              图标在关系图谱与 × 之间形变（reducedMotion="user" 跟随系统）。 */}
+          {isWriter ? (
+            <IconButton
+              variant="ghost"
+              className={`tb-tool tb-map-toggle${worldMapOpen ? ' is-active' : ''}`}
+              label={worldMapOpen ? t('closeWorldMap') : t('worldMap')}
+              tooltip={worldMapOpen ? t('closeWorldMap') : t('worldMap')}
+              aria-pressed={worldMapOpen}
+              onClick={toggleWorldMap}
+            >
+              <MorphIcon
+                icon={worldMapOpen ? TITLEBAR_ICONS.worldMapClose : TITLEBAR_ICONS.worldMap}
+                size={16}
+                strokeWidth={1.9}
+                spring="smooth"
+                reducedMotion="user"
+              />
+            </IconButton>
+          ) : null}
+
           {/* 设置：齿轮点击打开弹窗；打开期间同一按钮形变为 ×，再次点击关闭。
               引导未完成（首启）时禁用——设置项依赖已落库的偏好。 */}
           <IconButton
@@ -208,12 +284,15 @@ export default function TitleBar({ settingsLocked = false }: TitleBarProps) {
 
           <ThemeSwitcherPopover />
 
-          {/* 帮助：占位入口（无页面/路由，点击无操作） */}
+          {/* 帮助：点击打开帮助弹窗（快捷键 / 关于）。 */}
           <IconButton
             variant="ghost"
             className="tb-tool"
             label={t('help')}
-            tooltip={t('helpComingSoon')}
+            tooltip={t('help')}
+            onClick={handleOpenHelp}
+            onMouseEnter={preloadHelpDialog}
+            onFocus={preloadHelpDialog}
           >
             {/* 静态 Lucide 图标（问号圆）。 */}
             <MorphIcon
@@ -232,6 +311,13 @@ export default function TitleBar({ settingsLocked = false }: TitleBarProps) {
       {settingsMounted ? (
         <Suspense fallback={null}>
           <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+        </Suspense>
+      ) : null}
+
+      {/* 帮助弹窗：与设置弹窗同为 portal + 懒加载；首次打开才挂载。 */}
+      {helpMounted ? (
+        <Suspense fallback={null}>
+          <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
         </Suspense>
       ) : null}
     </>

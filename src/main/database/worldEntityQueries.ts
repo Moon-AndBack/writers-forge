@@ -1,6 +1,7 @@
 import { getDb } from './index'
 import { listEntityTags, listWorldAliases } from './worldEntityMeta'
 import type {
+  CharacterBirthAnchor,
   WorldEntityDetail,
   WorldEntityRelationSummary,
   WorldEntityRow,
@@ -10,7 +11,7 @@ import type {
 import { WORLD_ENTITY_TYPES, WORLDVIEW_SUBTYPE_FIELDS } from './worldEntityTypes'
 import { loadCustomFields, loadFactionFields, loadItemFields } from './worldEntitySubtypeFields'
 import { loadGradeRank, loadGradeRankMap } from './worldItemGradeRank'
-import { loadCharacterAges } from './worldCharacterAge'
+import { loadCharacterBirths, loadCharacterBirthsMap } from './worldCharacterAge'
 import type { ItemGradeRank } from './worldItemGradeRank'
 import { loadRelationSummaryMap } from './worldRefs'
 import { WV_SUBTYPE_TABLE } from './worldEntityShared'
@@ -22,10 +23,11 @@ import { WV_SUBTYPE_TABLE } from './worldEntityShared'
  * 约定：读路径默认过滤 `deleted_at IS NULL`；子类名 / 路由键由 `world_subtypes` JOIN 提供。
  */
 
-/** 主表读列清单（子类名 / 路由键由 `world_subtypes` JOIN 提供；正文由 `world_texts` JOIN 提供）。 */
+/** 主表读列清单（子类名 / 路由键由 `world_subtypes` JOIN 提供；正文由 `world_texts`、角色性别由 `world_character` JOIN 提供）。 */
 const SELECT_COLUMNS = `e.id, e.uuid, e.book_id AS bookId, e.entity_type AS entityType,
   COALESCE(st.name, '') AS subType, e.subtype_id AS subtypeId,
   COALESCE(st.preset_key, '') AS presetKey, e.name, COALESCE(t.body, '') AS body,
+  CASE WHEN e.entity_type = 'character' THEN COALESCE(c.gender, '') ELSE '' END AS gender,
   e.revision, e.created_at AS createdAt, e.updated_at AS updatedAt, e.deleted_at AS deletedAt`
 
 /**
@@ -34,9 +36,11 @@ const SELECT_COLUMNS = `e.id, e.uuid, e.book_id AS bookId, e.entity_type AS enti
  * 子类 JOIN 必须带 `st.deleted_at IS NULL`：历史脏数据里 `subtype_id` 可能仍指向已软删
  * 子类，过滤后此类实体回显为空分类（未分类），而不是显示已删分类名。必须是 LEFT JOIN，
  * 否则未分类实体（`subtype_id IS NULL`）会被整行丢弃。
+ *
+ * `world_character` LEFT JOIN 供 `gender` 列（非角色无子行，COALESCE 回空串）。
  */
 const SELECT_FROM =
-  'FROM world_entities e LEFT JOIN world_subtypes st ON st.id = e.subtype_id AND st.deleted_at IS NULL LEFT JOIN world_texts t ON t.entity_id = e.id'
+  'FROM world_entities e LEFT JOIN world_subtypes st ON st.id = e.subtype_id AND st.deleted_at IS NULL LEFT JOIN world_texts t ON t.entity_id = e.id LEFT JOIN world_character c ON c.entity_id = e.id'
 
 interface WorldEntityDbRow {
   id: number
@@ -48,6 +52,7 @@ interface WorldEntityDbRow {
   presetKey: string
   name: string
   body: string
+  gender: string
   revision: number
   createdAt: string
   updatedAt: string
@@ -59,7 +64,8 @@ function toEntityRow(
   row: WorldEntityDbRow,
   gradeRank?: ItemGradeRank,
   aliases: string[] = [],
-  relations: WorldEntityRelationSummary[] = []
+  relations: WorldEntityRelationSummary[] = [],
+  characterBirths: CharacterBirthAnchor[] = []
 ): WorldEntityRow {
   return {
     id: row.id,
@@ -72,7 +78,10 @@ function toEntityRow(
     subtypeId: row.subtypeId,
     presetKey: row.presetKey,
     name: row.name,
+    gender: row.gender,
     body: row.body,
+    // 角色出生年由调用方按角色批量补齐（列表一条 IN，详情单实体查询），非角色恒为空。
+    characterBirths,
     aliases,
     relations,
     // 物品品阶由子分类表读出（第 3 批起 `world_item` 已下线），其余实体为空串 + 0。
@@ -147,12 +156,18 @@ export function listWorldEntities(
   )
   const aliasMap = loadAliasMap(rows.map((row) => row.id))
   const relationMap = loadRelationSummaryMap(rows.map((row) => row.id))
+  // 角色出生年：只对角色批量读（一条 IN），供卡片亲缘称谓按共同时间线比较年龄。
+  const birthsMap = loadCharacterBirthsMap(
+    getDb(),
+    rows.filter((row) => row.entityType === 'character').map((row) => row.id)
+  )
   return rows.map((row) =>
     toEntityRow(
       row,
       gradeRanks.get(row.id),
       aliasMap.get(row.id) ?? [],
-      relationMap.get(row.id) ?? []
+      relationMap.get(row.id) ?? [],
+      birthsMap.get(row.id) ?? []
     )
   )
 }
@@ -183,19 +198,23 @@ export function getWorldEntity(id: number): WorldEntityDetail | null {
   const row = getDb()
     .prepare(
       `SELECT ${SELECT_COLUMNS},
-              COALESCE(c.role, '') AS role,
               COALESCE(t.body_json, '') AS bodyJson,
               COALESCE(ps.kind, '') AS powerKind
        ${SELECT_FROM}
-       LEFT JOIN world_character c ON c.entity_id = e.id
        LEFT JOIN world_power_system ps ON ps.entity_id = e.id
        WHERE e.id = ? AND e.deleted_at IS NULL`
     )
     .get(id) as
-    (WorldEntityDbRow & { role: string; bodyJson: string; powerKind: string }) | undefined
+    | (WorldEntityDbRow & {
+        bodyJson: string
+        powerKind: string
+      })
+    | undefined
   if (!row) return null
   const subtype: WorldEntitySubtypeRef = { subtypeId: row.subtypeId, presetKey: row.presetKey }
   const aliases = listWorldAliases(id).map((alias) => alias.alias)
+  // 角色出生年（按时间线独立）：仅角色读取，其余类型（含类型迁移后的残留行）恒为空。
+  const characterBirths = row.entityType === 'character' ? loadCharacterBirths(getDb(), id) : []
   return {
     ...toEntityRow(
       row,
@@ -203,11 +222,9 @@ export function getWorldEntity(id: number): WorldEntityDetail | null {
       aliases,
       // 详情也填充关系摘要：悬停卡需要「关联关系」行，且摘要自带对端模块 / 预设键，
       // 可直接用于关系胶囊着色（与列表路径同一结构，避免渲染层再按 peerId 回查）。
-      loadRelationSummaryMap([id]).get(id) ?? []
+      loadRelationSummaryMap([id]).get(id) ?? [],
+      characterBirths
     ),
-    role: row.role,
-    // 角色年龄锚点（按时间线独立）：仅角色读取，其余类型（含类型迁移后的残留行）恒为空。
-    characterAges: row.entityType === 'character' ? loadCharacterAges(getDb(), id) : [],
     // 详情独占：富文本正文 JSON（列表不返回，避免传输膨胀）。
     bodyJson: row.bodyJson,
     // 批 L1：`kind` 已废弃，恒返回空串（子类真源为 `subtypeId`），仅保留字段避免类型破坏。

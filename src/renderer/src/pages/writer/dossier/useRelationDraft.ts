@@ -8,12 +8,19 @@
  * 重复实现 `canAdd` / 候选过滤。
  *
  * 联动规则保持不变：模块 → 类别 → 项目三级联动（改上级清空下级）；模块变更时把关系
- * 类型切到「当前实体 + 目标模块」组合首项；角色 → 物品自动反向（写库恒记「物品属于角色」）。
+ * 类型切到「当前实体 + 目标模块」组合首项（人物 ↔ 人物除外：保持未选，不自动默认某个
+ * 具体人物码）；角色 → 物品自动反向（写库恒记「物品属于角色」）。
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { ComboboxOption } from '../../../components/ui'
 import type { RelationDirection, RelationTypeOption } from './RelationList'
-import { MODULE_ENTITY_TYPE, isReverseRelation, relationCodesForPair } from './dossierTree'
+import {
+  MODULE_ENTITY_TYPE,
+  isCharacterRelationPair,
+  isReverseRelation,
+  relationCodesForPair
+} from './dossierTree'
 import type {
   DossierRelationInput,
   RelationTargetModule,
@@ -22,6 +29,7 @@ import type {
   WorldSemanticCodeRow
 } from './dossierTree'
 import { entityChipClass } from './relationChip'
+import type { KinPerson } from './relationKin'
 import { useRelationLabels } from './useRelationLabels'
 import { useRelationTargets } from './useRelationTargets'
 import { useRelationCategories } from './useRelationCategories'
@@ -37,9 +45,9 @@ export interface RelationDraftOptions {
   entityType: WorldEntityType
   /** 当前书籍 id（拉取本书全部实体作为跨模块候选）。 */
   bookId: string
-  /** 出边关系（用于排除已关联目标）。 */
+  /** 出边关系（用于标记已关联目标）。 */
   relations: WorldRefRow[]
-  /** 入边关系（角色 → 物品反向写时一并排除）。 */
+  /** 入边关系（角色 → 物品反向写时一并标记）。 */
   incoming: WorldRefRow[]
   /** 语义码字典（全局）。 */
   semanticCodes: WorldSemanticCodeRow[]
@@ -75,8 +83,8 @@ export interface RelationDraftState {
   addRelation: () => void
   /** 类别下拉选项（本书分类表中本模块的分类 + 全部 + 未分类）。 */
   categoryOptions: RelationTypeOption[]
-  /** 具体项目组合框选项。 */
-  targetOptions: RelationTypeOption[]
+  /** 具体项目组合框选项（已关联项仍保留，置灰并标「已关联」）。 */
+  targetOptions: ComboboxOption[]
   /** 新增关系的类型候选（组合首项为默认值）。 */
   typeOptions: RelationTypeOption[]
   /** 目标候选加载中（组合框空态文案）。 */
@@ -88,6 +96,11 @@ export interface RelationDraftState {
    * 候选尚未就绪时返回空串，由胶囊按默认模块色兜底。
    */
   pillColorClass: (rel: WorldRefRow, direction: RelationDirection) => string
+  /**
+   * 按对端 id 取称谓所需行（性别 / 出生年）。候选表尚未加载完时返回 `null`，
+   * 调用方回退中性对端标签。
+   */
+  personOf: (peerId: number) => KinPerson | null
 }
 
 export function useRelationDraft({
@@ -121,10 +134,19 @@ export function useRelationDraft({
   const reverse = isReverseRelation(entityType, targetType)
 
   /**
-   * 已关联目标：出边目标恒排除；角色 → 物品反向写（物品 → 角色），已指向当前角色的
-   * 物品落在入边，同样排除以免重复建边。
+   * 已关联目标：出边目标；角色 → 物品反向写（物品 → 角色），已指向当前角色的物品
+   * 落在入边；人物 ↔ 人物只允许一条关系，入边里的角色对端（正 / 反向、有向 / 对称均
+   * 算同一对）。这些目标**仍保留在候选里**，由 `targetOptions` 置灰并标「已关联」，
+   * 避免候选看起来缺项；提交侧由 `targetValid` / `canAdd` 拦截。
    */
   const relatedIds = new Set(relations.map((rel) => rel.toId))
+  if (entityType === 'character') {
+    for (const rel of incoming) {
+      if (targets.find((row) => row.id === rel.fromId)?.entityType === 'character') {
+        relatedIds.add(rel.fromId)
+      }
+    }
+  }
   if (reverse) {
     for (const rel of incoming) {
       if (targets.find((row) => row.id === rel.fromId)?.entityType === 'item') {
@@ -132,9 +154,12 @@ export function useRelationDraft({
       }
     }
   }
-  const candidates = targets.filter((row) => row.id !== entityId && !relatedIds.has(row.id))
-  /** 当前「当前实体 + 目标模块」组合的可选关系码（未选模块时为全部四码）。 */
+  /** 候选只排除自身；已关联项保留给组合框置灰展示。 */
+  const candidates = targets.filter((row) => row.id !== entityId)
+  /** 当前「当前实体 + 目标模块」组合的可选关系码（未选模块时为全部码）。 */
   const relationCodes = relationCodesForPair(entityType, targetType)
+  /** 当前组合是否人物 ↔ 人物：该组合不自动默认具体人物码，需用户选择。 */
+  const characterPair = isCharacterRelationPair(entityType, targetType)
 
   const allOptions = semanticCodes.map((code) => {
     const note = code.note.trim()
@@ -147,17 +172,17 @@ export function useRelationDraft({
       value: code,
       label: typeName(code) || code
     }
-  /** 新增关系的类型候选（顺序即规则表顺序，首项为默认值）。 */
+  /** 新增关系的类型候选（顺序即规则表顺序，人物组合需用户显式选择）。 */
   const typeOptions = relationCodes.map(optionFor)
-  /** 组合默认类型：目标模块变更 / 连续添加后回落到首项。 */
-  const defaultTypeCode = typeOptions[0]?.value ?? ''
+  /** 组合默认类型：人物 ↔ 人物保持未选（不自动默认具体人物码），其余回落首项。 */
+  const defaultTypeCode = characterPair ? '' : (typeOptions[0]?.value ?? '')
 
   /**
    * 编辑既有关系时的类型候选：按「该行两端模块」过滤，并保留该行自身的码
    * （历史组合 / 字典缺项）。
    *
    * 端点在方向间对调：出边 `from = 当前实体`、`to = 对端`；入边 `from = 对端`、
-   * `to = 当前实体`。对端类型查不到时回退「未选目标」的宽松候选（全部四码）。
+   * `to = 当前实体`。对端类型查不到时回退「未选目标」的宽松候选（全部码）。
    * 选项文案统一取类型名（`typeName`），方向说明由列表内的 `incomingTypeHint` 承担，
    * 不再拼接「正向 · 反向」双读法。
    */
@@ -191,6 +216,14 @@ export function useRelationDraft({
     return entityChipClass(peer.entityType, peer.presetKey)
   }
 
+  /** 既有关系胶囊的亲缘称谓数据源：按对端 id 从候选表取性别 / 出生年。 */
+  const personOf = (peerId: number): KinPerson | null => {
+    const peer = targets.find((row) => row.id === peerId)
+    return peer === undefined
+      ? null
+      : { gender: peer.gender, characterBirths: peer.characterBirths }
+  }
+
   const moduleCandidates =
     targetType === null ? [] : candidates.filter((row) => row.entityType === targetType)
 
@@ -222,17 +255,26 @@ export function useRelationDraft({
         ? moduleCandidates.filter((row) => row.subType === '')
         : moduleCandidates.filter((row) => row.subType === targetCategory)
 
-  // 「全部」视图下同名条目可能分属不同类别，标签补类别名以便区分。
-  const targetOptions: RelationTypeOption[] = categoryCandidates.map((row) => ({
-    value: String(row.id),
-    label:
+  // 「全部」视图下同名条目可能分属不同类别，标签补类别名以便区分；已关联项保留并标
+  // 「已关联」，由 Combobox 置灰、跳过键盘与点击选择。搜索词额外带别名。
+  const targetOptions: ComboboxOption[] = categoryCandidates.map((row) => {
+    const related = relatedIds.has(row.id)
+    const label =
       targetCategory === CATEGORY_ALL && row.subType !== ''
         ? `${displayName(row.name)} · ${row.subType}`
         : displayName(row.name)
-  }))
+    return {
+      value: String(row.id),
+      label: related ? `${label} · ${t('detail.relation.alreadyRelated')}` : label,
+      disabled: related,
+      keywords: [row.name, ...row.aliases].join(' ')
+    }
+  })
 
-  // 目标可能因关系刷新（已建边）从候选中消失：只有仍在当前候选内才允许添加。
-  const targetValid = categoryCandidates.some((row) => String(row.id) === targetId)
+  // 目标可能因关系刷新（已建边）而成为已关联项：只有仍在当前候选内且未关联才允许添加。
+  const targetValid = categoryCandidates.some(
+    (row) => String(row.id) === targetId && !relatedIds.has(row.id)
+  )
   const canAdd = targetValid && typeCode !== ''
 
   /**
@@ -244,9 +286,13 @@ export function useRelationDraft({
     setTargetModuleState(next)
     setTargetCategoryState(next === '' ? '' : CATEGORY_ALL)
     setTargetId('')
-    // 组合变更即重选类型：切到新组合首项（如角色 → 物品自动落到「属于」）。
+    // 组合变更即重选类型：人物 ↔ 人物保持未选，其余切到新组合首项
+    //（如角色 → 物品自动落到「属于」）。
+    const nextType = next === '' ? null : MODULE_ENTITY_TYPE[next]
     setTypeCode(
-      relationCodesForPair(entityType, next === '' ? null : MODULE_ENTITY_TYPE[next])[0] ?? ''
+      isCharacterRelationPair(entityType, nextType)
+        ? ''
+        : (relationCodesForPair(entityType, nextType)[0] ?? '')
     )
   }
 
@@ -289,6 +335,7 @@ export function useRelationDraft({
     typeOptions,
     targetsLoading,
     optionsFor,
-    pillColorClass
+    pillColorClass,
+    personOf
   }
 }

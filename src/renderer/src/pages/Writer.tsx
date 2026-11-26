@@ -7,6 +7,9 @@ import type { WriterModule } from '../shell/activityBarModules'
 import { useRegisterUnsavedSwitchGuard } from '../shell/unsavedSwitchGuard'
 import { useRegisterBeforeCloseFlush } from '../shell/beforeCloseFlush'
 import { useRightPaneVisibility } from '../shell/rightPaneVisibility'
+import { useWorldMapRoute } from '../shell/worldMap'
+import WorldMapLayer from './writer/worldMap/WorldMapLayer'
+import { useWorldMapSlots } from './writer/worldMap/worldMapSlots'
 import EditorPane from './writer/EditorPane'
 import { ConfirmDialog } from '@renderer/components/ui/ConfirmDialog'
 import RightPane from './writer/RightPane'
@@ -47,13 +50,10 @@ export interface WriterProps {
 
 /**
  * 写作页外壳：三栏布局（左栏章节 / 中栏编辑 / 右栏大纲）+ 两个可拖拽分隔条。
- *
- * - 当前模块由外壳活动栏上下文 `useActivityBar().active` 决定；
- * - 三栏宽度由 `WorkspaceLayout` 持有（拖拽逐帧只重渲染该组件，本页不参与），切换模块不重置；
- * - 无实体左栏的模块（设定档案四域 / 时间线 / 伏笔 / 灵感）收起左栏并隐藏左分隔条；
- * - 章节树 / 正文接真实数据库（`chapters:*` + `documents:*`，见 `writer/chapters/`）；
- * - 章节页专属：标题栏按钮组（新建卷弹窗 / 保存 / 撤销 / 重做 / 搜索 / 回收站）、
- *   中栏回收站视图（`ChaptersTrashView`）、卷 / 章的创建与 hover 操作（v2）。
+ * 当前模块由 `useActivityBar().active` 决定；三栏宽度由 `WorkspaceLayout` 持有，
+ * 拖拽逐帧只重渲染该组件；无实体左栏的模块收起左栏并隐藏左分隔条。
+ * 章节树 / 正文接真实数据库；章节页另有标题栏按钮组、回收站视图与卷 / 章 hover 操作。
+ * 关系大图（`?map=1`）经三栏常驻插槽原位渲染，不清空编辑器状态。
  */
 export default function Writer({ bookId, initialModule }: WriterProps) {
   // 声明本页需要外壳活动栏（挂载注册、卸载注销）
@@ -69,13 +69,13 @@ export default function Writer({ bookId, initialModule }: WriterProps) {
     setActive(target)
   }, [setActive])
 
-  // 三栏宽度 state 下沉到 `WorkspaceLayout`（拖拽逐帧只重渲染布局壳，本页与三栏子树不参与）；
-  // 本页只持有两栏元素引用，供分隔条在按下时实测起始宽。
+  // 宽度 state 在 `WorkspaceLayout`；本页只持有两栏引用供分隔条实测起始宽。
   const sideRef = useRef<HTMLElement | null>(null)
   const rightRef = useRef<HTMLElement | null>(null)
+  // 三栏插槽 ref 稳定，避免页面重渲染击穿 `memo(EditorPane)`。
+  const mapSlots = useWorldMapSlots()
 
-  // 共享卷源：章节 / 大纲两域唯一卷读写入口（两页同源渲染，写后同步可见）。
-  // 读章节页可见卷（`normal`+`custom`）；大纲页另经 `useOutlineVolumes` 取（含 `group`、排除 `custom`）。
+  // 共享卷源：章节 / 大纲两域唯一卷读写入口（章节取 normal+custom；大纲另经 useOutlineVolumes）。
   const {
     volumes,
     loading: volumesLoading,
@@ -142,9 +142,7 @@ export default function Writer({ bookId, initialModule }: WriterProps) {
   // 剧情正文聚焦编辑 → 状态栏右下角排版组（无页宽）；未编辑时不注册，外壳回退全局组。
   usePlotStatusBar(plot.editing)
 
-  // 章节模块状态栏（「第X章 共Y章」→ 状态栏 left 插槽）：位置派生 + 模块级注册
-  // 集中于 useChapterStatusBar；外壳按当前活动模块选区（`modules[active] ?? page`），
-  // 本页无需再自行判断 active。
+  // 章节模块状态栏（「第X章 共Y章」）：位置派生 + 模块级注册集中于 useChapterStatusBar。
   useChapterStatusBar({ volumes, chapters, activeChapterId })
 
   // 右栏大纲主下拉的「当前正在编辑的卷」：
@@ -188,9 +186,7 @@ export default function Writer({ bookId, initialModule }: WriterProps) {
     [renameVolume]
   )
 
-  // 章节状态切换（中栏编辑头两态按钮）：包一层以稳定引用——`memo(EditorPane)` 的浅比较
-  // 依赖每个回调 prop 的引用稳定，内联箭头函数会让 memo 在每次页面重渲染（数据刷新、
-  // 模块切换等）时失效。
+  // 章节状态切换：包一层以稳定引用——内联箭头函数会让 `memo(EditorPane)` 在页面重渲染时失效。
   const handleStatusChange = useCallback(
     (id: number, status: ChapterStatus): void => {
       void setStatus(id, status)
@@ -235,8 +231,7 @@ export default function Writer({ bookId, initialModule }: WriterProps) {
   )
 
   /* ---------- 关闭前统一 flush（外壳调用） ----------
-     各模块未落库内容统一在此聚合落库：章节 / 大纲由中栏常驻视图经 ref 写入落盘入口，
-     剧情用右栏表单保存入口，设定档案 / 伏笔 / 灵感用 `saveDraft`；任一失败不阻断其它。 */
+     章节 / 大纲经中栏 ref，剧情 / 设定档案 / 伏笔 / 灵感经右栏保存入口；任一失败不阻断其它。 */
   const chapterFlushRef = useRef<(() => Promise<void>) | null>(null)
   const outlineFlushRef = useRef<(() => Promise<void>) | null>(null)
   // 时间线起点描述：右栏选中起点（起点卡挂载）时写入补存入口（关窗前统一 flush）。
@@ -252,10 +247,8 @@ export default function Writer({ bookId, initialModule }: WriterProps) {
   })
   useRegisterBeforeCloseFlush(flushAll)
 
-  /* 时间线切换 / 新建 / 删除都会改 `activeTimelineId`，右栏起点卡随之重建、未提交草稿丢失：
-     统一「先补存（`flushModule('timeline')`，内部已记日志、失败不阻断）再过剧情守卫」，
-     补存必须先于 `setActiveId`（`updateOrigin` 按闭包捕获的旧 `activeId` 定位目标条目）。
-     动作实现集中在 `useTimelinePageActions`，本页只装配依赖。 */
+  /* 时间线切换 / 新建 / 删除会重建右栏起点卡：先补存（flushModule('timeline')）再过剧情守卫，
+     补存必须先于 setActiveId；动作实现集中在 useTimelinePageActions。 */
   const { handleSelectTimeline, handleCreateTimeline, handleRenameTimeline, handleDeleteTimeline } =
     useTimelinePageActions(
       timeline,
@@ -288,7 +281,9 @@ export default function Writer({ bookId, initialModule }: WriterProps) {
     flushModule,
     onSaveFailed: () => showSaveFailed(tCommon('saveFailed'))
   })
-  useRegisterUnsavedSwitchGuard(switchGuard.handleSwitch)
+  const worldMap = useWorldMapRoute(switchGuard.handleSwitch) // 活动栏切模块先关图
+  const leftAutoHidden = sideHidden && !worldMap.open
+  useRegisterUnsavedSwitchGuard(worldMap.requestModuleSwitch)
 
   const { handleSwitch: handleModuleSwitch } = switchGuard
   // AI 跨章来源提示跳转：回到章节模块（同模块为 no-op，其它模块走同一守卫）后选中来源章。
@@ -305,7 +300,8 @@ export default function Writer({ bookId, initialModule }: WriterProps) {
   useWriterShortcuts({
     active,
     switchModule: switchGuard.handleSwitch,
-    saveModule: flushModule
+    saveModule: flushModule,
+    disabled: worldMap.open
   })
 
   return (
@@ -320,7 +316,8 @@ export default function Writer({ bookId, initialModule }: WriterProps) {
               bookId={bookId}
               module={active}
               paneRef={sideRef}
-              autoHidden={sideHidden}
+              mapSlotRef={mapSlots.filters}
+              autoHidden={leftAutoHidden}
               volumes={volumes}
               chapters={chapters}
               chaptersLoading={chaptersLoading || volumesLoading}
@@ -373,6 +370,7 @@ export default function Writer({ bookId, initialModule }: WriterProps) {
           center={
             <EditorPane
               module={active}
+              mapSlotRef={mapSlots.canvas}
               bookId={bookId}
               chapter={activeChapter}
               chapters={chapters}
@@ -429,6 +427,7 @@ export default function Writer({ bookId, initialModule }: WriterProps) {
             <RightPane
               module={active}
               paneRef={rightRef}
+              mapSlotRef={mapSlots.details}
               hidden={rightPaneHidden}
               bookId={bookId}
               chapterId={activeChapterId}
@@ -462,12 +461,21 @@ export default function Writer({ bookId, initialModule }: WriterProps) {
               inspiration={inspirationBundle}
             />
           }
-          leftHidden={sideHidden}
+          leftHidden={leftAutoHidden}
           rightHidden={rightPaneHidden}
           sideRef={sideRef}
           rightRef={rightRef}
+          mapOpen={worldMap.open}
         />
       </RichTextEditorProvider>
+
+      {/* 关系大图三栏插槽：打开期间三栏原位内容仅隐藏可见性，保留编辑器状态。 */}
+      <WorldMapLayer
+        open={worldMap.open}
+        bookId={bookId}
+        onClose={worldMap.closeMap}
+        slots={mapSlots}
+      />
 
       {/* 模块切换未保存守卫确认框（两态：保存并切换 / 放弃并切换）；Esc / 遮罩 = 放弃并切换。
           与右栏域内 `switchPending`（切条目）是两个独立场景，不合并、不互相干扰。 */}

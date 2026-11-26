@@ -6,8 +6,8 @@
  * - **类型镜像**：渲染层与主进程分离、无法 `import` 主进程模块，此处镜像
  *   `src/main/database/plot.ts` 的行类型（对齐 `outline/outlineTree.ts` 的镜像约定）；
  * - **共享常量**：线类型 / 色板 / time origin 解析直接引用 `src/shared/plot.ts`（单一真源）；
- * - **分组排序**：`scenesOfLine` 按 `lineId` 归拢场景（绝对年优先、未定年沉底，
- *   同年 `sortOrder, id` 升序）；`groupScenesByYear` 全书跨线按绝对年聚合
+ * - **分组排序**：`scenesOfLine` 按 `lineId` 归拢场景（带符号年份优先、未定年沉底，
+ *   同年 `sortOrder, id` 升序）；`groupScenesByYear` 全书跨线按年份聚合
  *   （同年一排，未定年组沉底）；
  * - **展示名**：空名回退占位（仅展示层，不改数据）。
  *
@@ -17,8 +17,8 @@
  * （见 `usePlotBodyEntities`），故本模块无 `characters` 字段 / 解析函数。
  */
 
-import type { TFunction } from 'i18next'
-import { PLOT_LINE_COLORS, PLOT_TIME_ERAS } from '../../../../../shared/plot'
+import { PLOT_LINE_COLORS } from '../../../../../shared/plot'
+import { plotEraLabels, plotYearLabel, type PlotEraLabels } from '../../../utils/yearLabel'
 
 /** 剧情线行（镜像主进程 `PlotLineRow`）。`deletedAt` 非 null 表示已软删除；
  * `lineType` 为 8 型 key（默认 `'main'`），`lineColor` 为 16 色 key（默认首 key）。 */
@@ -58,8 +58,8 @@ export function getPlotLineColorValue(key: string): string {
 
 /**
  * 场景节点行（镜像主进程 `PlotSceneRow`）。
- * 时间结构化三列：`timeEra`（''/bc/zero/ad，空 = 未设置）+ `timeYear`（null = 未设置）
- * + `timeDesc`（补充说明）；`timeText` 保留原文，结构化为空时回退展示 `timeText`。
+ * 时间结构化两列：`timeYear`（**带符号整数**，负 = 纪前 / 0 = 元年 / 正 = 纪后；
+ * null = 未定年）+ `timeDesc`（补充说明）；`timeText` 保留原文，未定年时回退展示。
  *
  * 正文富文本化（与大纲正文同口径）：`descriptionJson` 为**整条块级 Tiptap JSON**
  * （`null` = 空正文）；`description` 为**派生纯文本摘要**（卡片摘要 / 搜索真源，恒与 JSON 同步），
@@ -73,7 +73,6 @@ export interface PlotSceneRow {
   bookId: string
   lineId: number
   timeText: string
-  timeEra: string
   timeYear: number | null
   timeDesc: string
   title: string
@@ -91,7 +90,6 @@ export interface PlotSceneRow {
  * `descriptionJson` 缺省时按纯文本 `description` 包成合法富文本文档（两列恒同步）。 */
 export interface CreatePlotSceneInput {
   timeText?: string
-  timeEra?: string
   timeYear?: number | null
   timeDesc?: string
   title?: string
@@ -103,7 +101,6 @@ export interface CreatePlotSceneInput {
  * `descriptionJson` 显式传 null = 清空正文；仅传 `description`（纯文本）时按行包成富文本文档。 */
 export interface UpdatePlotScenePatch {
   timeText?: string
-  timeEra?: string
   timeYear?: number | null
   timeDesc?: string
   title?: string
@@ -141,53 +138,26 @@ export function plotSceneTitle(scene: Pick<PlotSceneRow, 'title'>, emptyLabel: s
   return title !== '' ? scene.title : emptyLabel
 }
 
-/** 结构化纪元标签（调用方经 `t('timeEra.*')` / `t('timeYearUnit')` 提供，避免本模块硬编码用户可见文案）。 */
-export interface PlotEraLabels {
-  bc: string
-  zero: string
-  ad: string
-  /** 年份单位（如 zh-CN「年」；en 为空串）。 */
-  yearUnit: string
-}
-
 /**
- * 纪元标签构造器：四个展示文案统一经 `plot` ns 取用，消费方一次拿到 `PlotEraLabels`，
- * 无需各自重复拼装同一组 key（文案真源仍为 `plot` ns）。
+ * 纪元标签 / 年份格式化的**单一真源**已抽到 `src/renderer/src/utils/yearLabel.ts`
+ * （剧情场景 / 时间线 / 角色出生年共用）。此处按本模块既有公开面重导出，页面导入路径零改动。
  */
-export function plotEraLabels(t: TFunction<'plot'>): PlotEraLabels {
-  return {
-    bc: t('timeEra.bc'),
-    zero: t('timeEra.zero'),
-    ad: t('timeEra.ad'),
-    yearUnit: t('timeYearUnit')
-  }
-}
+export { plotEraLabels, plotYearLabel }
+export type { PlotEraLabels }
 
 /**
- * 场景时间显示名：结构化（纪元 / 年 + 描述）优先，皆空时回退 `timeText` 原文，再空回占位。
- * 纪元标签由调用方传入（`PlotEraLabels`）；未传入时纪元段回退原始 era 码（仅兜底，不作展示承诺）。
+ * 场景时间显示名：带符号年份（格式化）+ 描述优先，皆空时回退 `timeText` 原文，再空回占位。
+ * 年份统一经 `plotYearLabel` 格式化为「纪前 N 年 / 元年 / 纪后 N 年」，不在此处另拼纪元文案。
  */
 export function plotSceneTime(
-  scene: Pick<PlotSceneRow, 'timeText' | 'timeEra' | 'timeYear' | 'timeDesc'>,
+  scene: Pick<PlotSceneRow, 'timeText' | 'timeYear' | 'timeDesc'>,
   emptyLabel: string,
-  eraLabels?: PlotEraLabels
+  eraLabels: PlotEraLabels
 ): string {
-  const era = PLOT_TIME_ERAS.includes(scene.timeEra) ? scene.timeEra : ''
   const desc = scene.timeDesc.trim()
   let head = ''
-  if (era !== '') {
-    const label = eraLabels
-      ? era === 'bc'
-        ? eraLabels.bc
-        : era === 'zero'
-          ? eraLabels.zero
-          : eraLabels.ad
-      : era
-    head = label
-    // 元年无年份（编辑器在 zero 下禁用年份框并清空）；纪前 / 纪后有整数年才拼年份。
-    if (era !== 'zero' && typeof scene.timeYear === 'number' && Number.isInteger(scene.timeYear)) {
-      head = `${label} ${Math.abs(scene.timeYear)}${eraLabels ? eraLabels.yearUnit : ''}`
-    }
+  if (typeof scene.timeYear === 'number' && Number.isInteger(scene.timeYear)) {
+    head = plotYearLabel(scene.timeYear, eraLabels, '')
   }
   const structured = head !== '' && desc !== '' ? `${head} · ${desc}` : head !== '' ? head : desc
   if (structured !== '') return structured
@@ -196,7 +166,7 @@ export function plotSceneTime(
 }
 
 /**
- * 取某条剧情线下的场景（绝对年优先、未定年沉底；同年按 `sortOrder, id` 升序）。
+ * 取某条剧情线下的场景（带符号年份优先、未定年沉底；同年按 `sortOrder, id` 升序）。
  * 数据源为全书场景列表；仅按 `lineId` 过滤，不改其它线。
  */
 export function scenesOfLine(scenes: readonly PlotSceneRow[], lineId: number): PlotSceneRow[] {
@@ -207,25 +177,16 @@ export function scenesOfLine(scenes: readonly PlotSceneRow[], lineId: number): P
 }
 
 /**
- * 场景绝对年换算（`timeEra` / `timeYear` → 可排序键）：
- * bc 纪前 → `-abs(year)` / zero 元年 → `0`（年份恒忽略，编辑器已清空）/ ad 纪后 → `+abs(year)`；
- * 未设置（纪元 '' 或纪前 / 纪后缺整数年）回 `null`（= 未定年组，沉底）。
- * 年份取绝对值：兜底老数据里的负年份（写入侧已禁止负数）。
+ * 场景年份（带符号整数 → 可排序键）：
+ * 负 = 纪前 / 0 = 元年 / 正 = 纪后；未定年（null 或非整数）回 `null`（沉底）。
  */
-export function plotAbsoluteYear(scene: Pick<PlotSceneRow, 'timeEra' | 'timeYear'>): number | null {
-  if (scene.timeEra === 'zero') return 0
-  if (
-    (scene.timeEra === 'bc' || scene.timeEra === 'ad') &&
-    typeof scene.timeYear === 'number' &&
-    Number.isInteger(scene.timeYear)
-  ) {
-    return scene.timeEra === 'bc' ? -Math.abs(scene.timeYear) : Math.abs(scene.timeYear)
-  }
+export function plotAbsoluteYear(scene: Pick<PlotSceneRow, 'timeYear'>): number | null {
+  if (typeof scene.timeYear === 'number' && Number.isInteger(scene.timeYear)) return scene.timeYear
   return null
 }
 
 /**
- * 场景时间排序比较器：绝对年优先（纪前负年 → 元年 0 → 纪后正年），
+ * 场景时间排序比较器：带符号年份优先（纪前负年 → 元年 0 → 纪后正年），
  * 未定年沉底；同年 / 未定年组内按 `sortOrder, id` 兜底。
  * 与主进程 `listPlotScenes` 的 SQL 排序、`groupScenesByYear` 同口径。
  */
@@ -241,20 +202,20 @@ export function comparePlotScenesByTime(a: PlotSceneRow, b: PlotSceneRow): numbe
 }
 
 /**
- * 年组行：全书跨线按绝对年聚合，同年一排（组内多卡）。
+ * 年组行：全书跨线按带符号年份聚合，同年一排（组内多卡）。
  * `absoluteYear` 为 null = 未定年组（沉底）；组内按 `sortOrder, id` 升序。
  */
 export interface PlotYearGroup {
-  /** 绝对年（null = 未定年组）。 */
+  /** 带符号年份（负 = 纪前 / 0 = 元年 / 正 = 纪后；null = 未定年组）。 */
   absoluteYear: number | null
-  /** 分组键（`y:<绝对年>` / `undated`，供 React key）。 */
+  /** 分组键（`y:<年份>` / `undated`，供 React key）。 */
   key: string
   /** 组内场景（已按 `sortOrder, id` 升序）。 */
   scenes: PlotSceneRow[]
 }
 
 /**
- * 全书按绝对年分组：已定年升序，未定年组沉底；同年按 `sortOrder, id` 升序。
+ * 全书按带符号年份分组：已定年升序，未定年组沉底；同年按 `sortOrder, id` 升序。
  * 跨线合并：不按 `lineId` 过滤，同年多线场景同组一排。
  */
 export function groupScenesByYear(scenes: readonly PlotSceneRow[]): PlotYearGroup[] {
@@ -273,19 +234,4 @@ export function groupScenesByYear(scenes: readonly PlotSceneRow[]): PlotYearGrou
     group.scenes.push(scene)
   }
   return groups
-}
-
-/**
- * 年组时间列标签：绝对年 → 纪元文案（调用方经 `PlotEraLabels` 提供），
- * null（未定年组）回 `undatedLabel`（调用方经 `t('undatedScene')` 提供，不硬编码）。
- */
-export function plotYearLabel(
-  absoluteYear: number | null,
-  eraLabels: PlotEraLabels,
-  undatedLabel: string
-): string {
-  if (absoluteYear === null) return undatedLabel
-  if (absoluteYear === 0) return eraLabels.zero
-  if (absoluteYear < 0) return `${eraLabels.bc} ${-absoluteYear}${eraLabels.yearUnit}`
-  return `${eraLabels.ad} ${absoluteYear}${eraLabels.yearUnit}`
 }

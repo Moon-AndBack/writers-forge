@@ -89,8 +89,10 @@ const api = {
     electron: process.versions.electron
   },
   ping: (): string => 'pong',
-  /** 应用关闭流程：主进程关窗前先通知渲染层统一落盘，收到回执后才真正关闭窗口 */
+  /** 应用级通道：版本号读取与关闭前落盘流程 */
   app: {
+    /** 应用版本号（主进程 `app.getVersion()`，不硬编码） */
+    getVersion: (): Promise<string> => ipcRenderer.invoke('app:getVersion'),
     /** 订阅「即将关闭」通知，返回取消订阅函数（内部 removeListener，不暴露 ipcRenderer） */
     onBeforeClose: (callback: () => void): (() => void) => {
       const listener = (): void => callback()

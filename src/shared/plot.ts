@@ -6,7 +6,7 @@
  * 也不得依赖 React——渲染层会直接打包它。
  *
  * 承接：剧情线类型 8 项 key、颜色 16 色板（稳定 key + 色值）、二者的归一化函数、
- * 结构化时间纪元白名单与时间线 origin 自由文本解析。
+ * 时间线 origin 自由文本解析（输出**带符号整数年份**：负 = 纪前 / 0 = 元年 / 正 = 纪后）。
  *
  * 颜色名（紫罗兰 / 天青 …）**不在此处**：界面文案统一由 `plot` ns 的 `lineColors.*` 提供，
  * 本模块只保留持久化 key 与色值，避免中文字面量散落在两端数据层。
@@ -76,12 +76,12 @@ export function normalizePlotLineColor(value: unknown): string {
     : DEFAULT_PLOT_LINE_COLOR
 }
 
-/** 结构化时间纪元白名单（'' = 未设置；bc 纪前 / zero 元年 / ad 纪后）。 */
-export const PLOT_TIME_ERAS: readonly string[] = ['bc', 'zero', 'ad']
-
-/** 解析时间线 origin 自由文本 → 结构化时间四字段。 */
+/**
+ * 解析时间线 origin 自由文本 → 结构化时间三字段。
+ *
+ * 年份为**带符号整数**：负 = 纪前 / 0 = 元年 / 正 = 纪后；无法识别方向时为 null（未定年）。
+ */
 export function parseTimelineOrigin(origin: unknown): {
-  timeEra: string
   timeYear: number | null
   timeDesc: string
   timeText: string
@@ -89,12 +89,11 @@ export function parseTimelineOrigin(origin: unknown): {
   const raw = typeof origin === 'string' ? origin.trim() : ''
   // 回填输出留空：展示层经 i18n 兜底（元年 / 时间未定）；
   // 下方判据中的 '元年' / '时间未定' 为存量数据格式，保持原样。
-  if (raw === '' || raw === '元年')
-    return { timeEra: 'zero', timeYear: null, timeDesc: '', timeText: '' }
-  if (raw === '时间未定') return { timeEra: '', timeYear: null, timeDesc: '', timeText: '' }
+  if (raw === '' || raw === '元年') return { timeYear: 0, timeDesc: '', timeText: '' }
+  if (raw === '时间未定') return { timeYear: null, timeDesc: '', timeText: '' }
   const bcMatch = raw.match(/^纪前\s*(\d+)\s*年?$/)
-  if (bcMatch) return { timeEra: 'bc', timeYear: Number(bcMatch[1]), timeDesc: '', timeText: raw }
+  if (bcMatch) return { timeYear: -Number(bcMatch[1]), timeDesc: '', timeText: raw }
   const adMatch = raw.match(/^纪后\s*(\d+)\s*年?$/)
-  if (adMatch) return { timeEra: 'ad', timeYear: Number(adMatch[1]), timeDesc: '', timeText: raw }
-  return { timeEra: '', timeYear: null, timeDesc: raw, timeText: raw }
+  if (adMatch) return { timeYear: Number(adMatch[1]), timeDesc: '', timeText: raw }
+  return { timeYear: null, timeDesc: raw, timeText: raw }
 }

@@ -338,3 +338,25 @@
   background: var(--soft-solid);
   border-radius: var(--r-lg);
 }
+
+/* ---------- 右栏只读详情 · 分区（共享 `DetailSection`） ----------
+   底座由通用 `.pane-region` 提供（--soft-solid + 6 内衬 + --r-lg）；标题统一在本类，
+   内容由调用方以 `.wf-readonly-block`（--control-on-soft + 10/12 内衬）承载，
+   形成「分区软底 → 只读值块」两层，不复用编辑字段块 `.wf-edit-block`。
+   全书关系大图详情与 `SubtypeFieldsReadonly` 共用；正文分区由域内类追加 flex 拉伸。 */
+.wf-detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wf-detail-section__title {
+  flex: none;
+  margin: 0;
+  padding: 2px 6px 0;
+  color: var(--text);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  line-height: 1.4;
+}

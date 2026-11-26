@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 // 跨域复用档案域的胶囊纯函数（entities → dossier）：别名胶囊按模块 + 分类取色
 // （函数级依赖，不引入 dossier 组件；上提到共享层时此处随之改路径即可）。
 import { entityChipClass } from '../dossier/relationChip'
+import { characterGenderLabel } from '../dossier/characterGender'
 import { FirstAppearanceLine } from '../dossier/FirstAppearanceLine'
 import { useFirstAppearances } from '../dossier/useFirstAppearances'
 import { useRichTextEditor } from '../../../components/editor/richTextEditorContext'
@@ -79,6 +80,8 @@ export function HoverCard({
 }: HoverCardProps) {
   const { t } = useTranslation('entities')
   const { t: tCommon } = useTranslation('common')
+  // 性别文案复用档案域 key（与设定库卡片共用同一 code → 文案映射）。
+  const { t: tDossier } = useTranslation('dossier')
   // 当前写作书（Provider 级 bookId，与设定库工具栏同源）：首次登场映射按书缓存。
   const { bookId } = useRichTextEditor('chapter')
   const firstAppearances = useFirstAppearances(bookId)
@@ -243,6 +246,8 @@ export function HoverCard({
 
   // 正文逐段渲染：bodyJson 优先，未富文本化时回退单段 body（解析见 entityCardBody）。
   const bodyParagraphs = detail !== null ? resolveBodyParagraphs(detail) : []
+  // 角色性别：预设 code 走 i18n，自定义原文原样展示；空串 / 非角色 = 不渲染 chip。
+  const genderLabel = detail !== null ? characterGenderLabel(detail.gender, tDossier) : null
 
   // 经 HoverPopupShell portal 挂到 body：脱离 `.ep-view` 的 transform / overflow 链后按视口坐标定位。
   const cardNode = (
@@ -263,9 +268,14 @@ export function HoverCard({
     >
       {detail ? (
         <>
-          {/* 名字在前、模块胶囊贴右：名字是卡片主标题，DOM 顺序同步屏幕阅读器朗读顺序。 */}
+          {/* 名字 + 性别靠左、模块胶囊贴右：名字是卡片主标题，DOM 顺序同步屏幕阅读器朗读顺序。 */}
           <div className="entity-card-head">
-            <span className="entity-card-name">{detail.name}</span>
+            <span className="entity-card-head-main">
+              <span className="entity-card-name">{detail.name}</span>
+              {genderLabel !== null ? (
+                <span className="entity-card-chip entity-card-gender">{genderLabel}</span>
+              ) : null}
+            </span>
             {/* `chip-m-*` 让徽标跟随数据库模块色（--chip-bg / --chip-fg），与胶囊、正文高亮同口径。 */}
             <span
               className={`entity-card-type entity-card-${detail.entityType} chip-m-${detail.entityType}`}
@@ -307,6 +317,7 @@ export function HoverCard({
           {detail.relations.length > 0 && (
             <EntityCardRelations
               relations={detail.relations}
+              self={detail}
               layoutKey={contentWidth}
               expandable={relationsExpandable}
               onChipEnter={handleChipEnter}

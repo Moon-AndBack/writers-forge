@@ -6,8 +6,8 @@
  * - 剧情线示范类型色：主线 `main` + 品牌首色 `purple`，支线 `branch` + 次色 `blue`
  *   （`chapterSeed.ts` 的 `seedGuidePlot` 透传本结构时须同步转发 `lineType` / `lineColor`）；
  * - 场景字段全中文示范：`timeText` 时间原文（过渡保留）/ `timeDesc` 时间描述
- *   （结构化值：纪前 / 元年 / 纪后 + 年份 + 描述，`chapterSeed.ts` 的
- *   `seedGuidePlot` 透传本结构时须同步转发三字段）/
+ *   （结构化值：**带符号整数年份**，负 = 纪前 / 0 = 元年 / 正 = 纪后；`chapterSeed.ts` 的
+ *   `seedGuidePlot` 透传本结构时须同步转发 `timeYear`）/
  *   `title` 标题 / `description` 描述；
  * - **无出场人物字段**：剧情页的实体胶囊由正文**自动匹配实体**生成（停笔约 0.5 秒后自动刷新、不落库），
  *   显示在场景卡内部、描述下方（卡内胶囊区），故种子只写描述；匹配词表取统一设定库（`worldEntitySeed.ts` 的五大类示范实体，
@@ -19,18 +19,17 @@
  * 生效范围：仅新库首启与教学书重灌（`chapterSeed.ts` 的 `seedGuidePlot` 经正式写入口灌入）；
  * 守卫键见 `chapterSeed.ts` 的 `MIGRATION_KEY`，不在本文件内，由该文件统一管理。
  *
- * 时间对照意图（与右栏纪元下拉 / 主时间线聚合口径一致）：
- * - 「初入文心城」纪前 2 年（`bc` + 2）；
- * - 「试炼静心诀」元年（`zero`，年份恒空）；
- * - 「剑心初成」与「城中传闻」同为纪后 2 年（`ad` + 2，跨线同年，主时间线同排）；
- * - 「静心阁夜话」「风云暂歇」不设纪元年份（未定年对照，沉底）；
- * - `timeDesc` 保留原文说明（展示为「纪前 2年 · 清晨」一类），`timeText` 留原文兜底。
+ * 时间对照意图（与右栏带符号年份输入 / 主时间线聚合口径一致）：
+ * - 「初入文心城」纪前 2 年（`timeYear: -2`）；
+ * - 「试炼静心诀」元年（`timeYear: 0`）；
+ * - 「剑心初成」与「城中传闻」同为纪后 2 年（`timeYear: 2`，跨线同年，主时间线同排）；
+ * - 「静心阁夜话」「风云暂歇」不设年份（未定年对照，沉底）；
+ * - `timeDesc` 保留原文说明（展示为「纪前 2 年 · 清晨」一类），`timeText` 留原文兜底。
  */
 
-/** 单场景种子：时间原文 + 结构化时间 / 标题 / 描述 + 关联设定。 */
+/** 单场景种子：时间原文 + 带符号年份 / 标题 / 描述 + 关联设定。 */
 export interface SeedPlotScene {
   timeText: string
-  timeEra?: string
   timeYear?: number | null
   timeDesc?: string
   title: string
@@ -64,8 +63,7 @@ export const GUIDE_PLOT_LINES: readonly SeedPlotLine[] = [
     scenes: [
       {
         timeText: '清晨',
-        timeEra: 'bc',
-        timeYear: 2,
+        timeYear: -2,
         timeDesc: '清晨',
         title: '初入文心城',
         description:
@@ -74,8 +72,7 @@ export const GUIDE_PLOT_LINES: readonly SeedPlotLine[] = [
       },
       {
         timeText: '正午',
-        timeEra: 'zero',
-        timeYear: null,
+        timeYear: 0,
         timeDesc: '正午',
         title: '试炼静心诀',
         description: "Writer's Forge 在城中老宅闭门修炼静心诀，第一次体会到心静则笔稳的道理。",
@@ -83,7 +80,6 @@ export const GUIDE_PLOT_LINES: readonly SeedPlotLine[] = [
       },
       {
         timeText: '夜晚',
-        timeEra: 'ad',
         timeYear: 2,
         timeDesc: '夜晚',
         title: '剑心初成',
@@ -102,7 +98,6 @@ export const GUIDE_PLOT_LINES: readonly SeedPlotLine[] = [
     scenes: [
       {
         timeText: '三日前',
-        timeEra: 'ad',
         timeYear: 2,
         timeDesc: '三日前',
         title: '城中传闻',

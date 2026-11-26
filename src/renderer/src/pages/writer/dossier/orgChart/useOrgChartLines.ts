@@ -2,9 +2,12 @@ import { useLayoutEffect, useState } from 'react'
 import type { RefObject } from 'react'
 import type { OrgChartNode } from '../orgChart'
 
-/** 一条连接父卡底部中心与子卡顶部中心的 elbow 折线。 */
+/** 一条连接父卡底部中心与子卡顶部中心的圆角 elbow 折线。 */
 export interface OrgChartLine {
   key: string
+  /** 父 / 子实体 id：画布层据此判定选中势力的直连焦点线。 */
+  parentId: number
+  childId: number
   d: string
 }
 
@@ -33,14 +36,40 @@ function collectEdges(
   }
 }
 
-/** 生成 elbow：父卡底 → 上下中线下行 → 水平到子卡中心线 → 子卡顶。 */
+/** 折线圆角半径（画布坐标；`vector-effect` 只影响线宽，不影响几何）。 */
+const ELBOW_RADIUS = 8
+
+/**
+ * 生成圆角 elbow：父卡底 → 上下中线下行 → 水平到子卡中心线 → 子卡顶。
+ * 半径按相邻线段长度钳制，路径只改变圆角处几何，不改布局测量。
+ */
 function buildPath(parent: NodeRect, child: NodeRect): string {
   const startX = parent.left + parent.width / 2
   const startY = parent.top + parent.height
   const endX = child.left + child.width / 2
   const endY = child.top
   const midY = startY + (endY - startY) / 2
-  return `M ${startX} ${startY} V ${midY} H ${endX} V ${endY}`
+
+  // 单子节点正下方：没有水平段，保持直线。
+  if (Math.abs(endX - startX) < 0.5) return `M ${startX} ${startY} V ${endY}`
+
+  const direction = endX > startX ? 1 : -1
+  const radius = Math.min(
+    ELBOW_RADIUS,
+    Math.abs(midY - startY),
+    Math.abs(endY - midY),
+    Math.abs(endX - startX) / 2
+  )
+  if (radius < 0.5) return `M ${startX} ${startY} V ${midY} H ${endX} V ${endY}`
+
+  return [
+    `M ${startX} ${startY}`,
+    `V ${midY - radius}`,
+    `Q ${startX} ${midY} ${startX + direction * radius} ${midY}`,
+    `H ${endX - direction * radius}`,
+    `Q ${endX} ${midY} ${endX} ${midY + radius}`,
+    `V ${endY}`
+  ].join(' ')
 }
 
 function sameLines(left: readonly OrgChartLine[], right: readonly OrgChartLine[]): boolean {
@@ -96,6 +125,8 @@ export function useOrgChartLines(
         if (!parent || !child) continue
         next.push({
           key: `${edge.parentId}-${edge.childId}`,
+          parentId: edge.parentId,
+          childId: edge.childId,
           d: buildPath(parent, child)
         })
       }

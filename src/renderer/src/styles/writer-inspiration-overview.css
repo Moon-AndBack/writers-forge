@@ -46,8 +46,8 @@
     var(--panel-ring);
 }
 
-/* 紧凑变体：右栏窄栏下收窄内衬 / 字号，正文摘要由 3 行降为 2 行——
-   总览是浏览态，3 行会把右栏卡抬得比中栏卡更高。壳的紧凑钩子是
+/* 紧凑变体：右栏窄栏下收窄内衬 / 字号，正文摘要由 4 行降为 2 行——
+   总览是浏览态，4 行会把右栏卡抬得比中栏卡更高。壳的紧凑钩子是
    `wf-entity-card--compact`；`.inspiration-card` 前缀把特异性提到 (0,2,0)。 */
 .inspiration-card.wf-entity-card--compact {
   gap: 6px;
@@ -63,6 +63,8 @@
 .inspiration-card.wf-entity-card--compact .inspiration-card__desc {
   -webkit-line-clamp: 2;
   line-clamp: 2;
+  /* 封顶 2 行（2 × 1.6 行高），同中栏：挡住 flex 拉伸导致的裁切点变大。 */
+  max-height: calc(2 * 1.6em);
   font-size: var(--fs-body);
   line-height: 1.6;
 }

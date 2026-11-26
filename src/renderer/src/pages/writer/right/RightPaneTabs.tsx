@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Segmented } from '../../../components/ui'
 import { CHAPTER_RIGHT_PANE_TABS, type RightPaneTab } from './rightPaneTabSets'
@@ -22,12 +22,18 @@ export interface RightPaneTabsProps {
   onChange: (value: RightPaneTab) => void
   /** 要渲染的页签子集与顺序；缺省 = 章节模块全量六项（向后兼容）。 */
   tabs?: readonly RightPaneTab[]
+  /**
+   * 单项文案覆盖（如进入校对视图时把 AI 项显示为「校对」）；未覆盖的项仍走
+   * `rightTabs.*`。值 / 点击行为 / 项数不变。
+   */
+  labelOverrides?: Partial<Record<RightPaneTab, ReactNode>>
 }
 
 /**
  * 右栏页签条（章节模块六项 / 大纲模块四项）：复用通用 `Segmented`（§9 不另造分段控件）。
  *
- * 渲染项由 `tabs` 决定（缺省 `CHAPTER_RIGHT_PANE_TABS`），文案仍走 `rightTabs.*`：
+ * 渲染项由 `tabs` 决定（缺省 `CHAPTER_RIGHT_PANE_TABS`），文案默认走 `rightTabs.*`，
+ * 可用 `labelOverrides` 单项覆盖（校对视图把 AI 项显示为「校对」，值 / 点击不变）：
  * - 章节模块：大纲 / 剧情 / 伏笔 / 灵感 / 实体 / AI，挂载 `OutlineRightPanel` /
  *   `PlotFilterPanel` / `ForeshadowOverviewPanel` / `InspirationOverviewPanel` /
  *   `EntitiesOverviewPanel` / `AiPanel`；
@@ -41,7 +47,8 @@ export interface RightPaneTabsProps {
 export function RightPaneTabs({
   value,
   onChange,
-  tabs = CHAPTER_RIGHT_PANE_TABS
+  tabs = CHAPTER_RIGHT_PANE_TABS,
+  labelOverrides
 }: RightPaneTabsProps): ReactElement {
   const { t } = useTranslation('writer')
   return (
@@ -51,7 +58,10 @@ export function RightPaneTabs({
         value={value}
         onChange={onChange}
         aria-label={t('rightTabs.aria')}
-        options={tabs.map((tab) => ({ value: tab, label: t(TAB_LABEL_KEYS[tab]) }))}
+        options={tabs.map((tab) => ({
+          value: tab,
+          label: labelOverrides?.[tab] ?? t(TAB_LABEL_KEYS[tab])
+        }))}
       />
     </div>
   )

@@ -8,9 +8,9 @@ import type Database from 'better-sqlite3'
  *   名称、修订号、软删除），`book_id` 外键 ON DELETE CASCADE；
  *   子类真源为 `subtype_id` → `world_subtypes(id)`，展示名 / 预设路由键经 JOIN 取得；
  * - **模块子表只剩 2 张**（一对一，主键 = 主表 id，FK CASCADE 随主行物理删除）：
- *   `world_character`（`role`）/ `world_power_system`（`schema/worldPowers.ts` 的
- *   `kind`）。世界观 / 物品功法 / 势力三类**不再有模块级子表**（第 3 批下线
- *   `world_worldview` / `world_item` / `world_faction`），其子类字段全部落在 L3 子分类表
+ *   `world_character`（仅 `gender`）/ `world_power_system`
+ *   （`schema/worldPowers.ts` 的 `kind`）。世界观 / 物品功法 / 势力三类**不再有模块级
+ *   子表**（第 3 批下线 `world_worldview` / `world_item` / `world_faction`），其子类字段全部落在 L3 子分类表
  *   （`schema/worldWorldviewSubtypes.ts` / `schema/worldItemSubtypes.ts` /
  *   `schema/worldFactionSubtypes.ts`），未命中预设时落 `world_custom`；
  *   物品品阶 `grade`（显示标签）/ `rank`（可比较档位）随之下沉到物品 5 张预设子分类表
@@ -106,21 +106,24 @@ export function createWorldEntitiesSchema(db: Database.Database): void {
   // 2. 模块子表（一对一；主键 = 主表 id；FK CASCADE 随主行物理删除）
   //    第 3 批起只剩 character / power_system 两张：世界观 / 物品功法 / 势力三类不再有
   //    模块级子表（空壳或字段已废弃 / 下沉），子类字段全部落在 L3 子分类表。
+  // 角色专属字段：性别（预设 code `male` / `female`，允许自定义原文，空串 = 未设定）。
+  // 应用层校验长度，不设枚举 CHECK。历史 `identity` 列由
+  // `worldCharacterIdentityDrop.ts` 一次性删除（守卫键 `worldCharacter:dropIdentity:v1`）。
   db.exec(`
     CREATE TABLE IF NOT EXISTS world_character (
       entity_id INTEGER PRIMARY KEY REFERENCES world_entities(id) ON DELETE CASCADE,
-      role TEXT NOT NULL DEFAULT ''
+      gender TEXT NOT NULL DEFAULT ''
     )
   `)
-  // 角色年龄锚点：每条时间线独立一个「绝对年 → 年龄」锚点（不存出生年）。
-  // 绝对年口径与剧情场景一致：纪前为负、元年 0、纪后为正；年龄为周岁（非负）。
-  // 新表无需补列：老库启动时本函数幂等执行到此处即自动建表。
+  // 角色出生年：每条时间线独立存一个「带符号出生年」（不再存年龄锚点）。
+  // 口径与剧情场景一致：纪前为负、元年 0、纪后为正；展示层统一格式化为
+  // 「纪前 N 年 / 元年 / 纪后 N 年」。老库结构由 `worldCharacterBirthYear.ts` 一次性收敛
+  //（守卫键 `worldCharacter:birthYear:v1`）。
   db.exec(`
     CREATE TABLE IF NOT EXISTS world_character_age (
       entity_id INTEGER NOT NULL REFERENCES world_entities(id) ON DELETE CASCADE,
       timeline_id TEXT NOT NULL DEFAULT 'default',
-      anchor_year INTEGER NOT NULL,
-      age INTEGER NOT NULL,
+      birth_year INTEGER NOT NULL,
       PRIMARY KEY (entity_id, timeline_id)
     )
   `)
@@ -208,6 +211,7 @@ export function createWorldEntitiesSchema(db: Database.Database): void {
   // 5. 触发器：插入主行时按 entity_type 自动补建对应子表行（`OR IGNORE` 幂等）。
   //    触发器定义不随 `CREATE TRIGGER IF NOT EXISTS` 更新，故统一「DROP + CREATE」保证老库同步。
   //    第 3 批起只保留 character / power_system 两个分支（其余模块子表已下线）；
+  //    只按 `entity_id` 补行，`gender` 由表默认值置空，不引用业务列。
   //    触发器名保持不变，避免既有迁移判定 / 诊断按名匹配失效。
   db.exec('DROP TRIGGER IF EXISTS trg_world_entities_subtype_insert')
   db.exec(`

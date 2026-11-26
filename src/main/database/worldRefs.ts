@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import { getDb } from './index'
+import { loadCharacterBirthsMap } from './worldCharacterAge'
 import type {
   UpdateWorldRefPatch,
   WorldEntityRelationSummary,
@@ -24,10 +25,16 @@ import type {
  * 一次性清空；读取侧仍保留 `semantic_code IS NULL` 的空码兜底（仅防御绕过写入路径的
  * 残留，界面按「自定义关系」展示）。
  *
+ * 人物关系码批起字典在组织四码之外新增 14 个人物关系码（`CHARACTER_SEMANTIC_CODES`）：
+ * 两端均 `character`，有向码成反向对、对称码只存一条；同一对人物只允许一条关系
+ * （正 / 反向 / 对称镜像均算同一对），同组合的历史 `belongs_to` 存量行仍可展示与改码。
+ *
  * 第 9 批起卡片关系摘要补入边（`to_id` 方向），见 `loadRelationSummaryMap`。
  *
  * 世界观（`entity_type = 'worldview'`）与其它四域一样可参与关联关系：
- * 数据层不对端点类型做限制，仅校验两端同书、未软删、非自指。
+ * 数据层按语义码声明的 `from_type` / `to_type` 校验端点类型（非 NULL 时必须匹配）；
+ * 人物关系码两端均为角色，且同一对人物只允许一条关系（正 / 反向、有向 / 对称均算同一对）。
+ * 其余码仍不限端点类型，仅校验两端同书、未软删、非自指。
  */
 
 const SELECT_REF = `SELECT r.id, r.book_id AS bookId, r.from_id AS fromId, f.name AS fromName,
@@ -129,10 +136,12 @@ export function loadRelationSummaryMap(
       `SELECT r.from_id AS entityId, COALESCE(r.semantic_code, '') AS semanticCode,
               r.to_id AS peerId, t.name AS targetName,
               t.entity_type AS peerEntityType, t.subtype_id AS peerSubtypeId,
-              COALESCE(st.name, '') AS peerSubType, COALESCE(st.preset_key, '') AS peerPresetKey
+              COALESCE(st.name, '') AS peerSubType, COALESCE(st.preset_key, '') AS peerPresetKey,
+              COALESCE(c.gender, '') AS peerGender
        FROM world_refs r
        JOIN world_entities t ON t.id = r.to_id
        LEFT JOIN world_subtypes st ON st.id = t.subtype_id
+       LEFT JOIN world_character c ON c.entity_id = t.id
        WHERE r.from_id IN (${placeholders}) AND t.deleted_at IS NULL
        ORDER BY r.sort_order, r.id`
     )
@@ -142,16 +151,19 @@ export function loadRelationSummaryMap(
       `SELECT r.to_id AS entityId, COALESCE(r.semantic_code, '') AS semanticCode,
               r.from_id AS peerId, f.name AS targetName,
               f.entity_type AS peerEntityType, f.subtype_id AS peerSubtypeId,
-              COALESCE(st.name, '') AS peerSubType, COALESCE(st.preset_key, '') AS peerPresetKey
+              COALESCE(st.name, '') AS peerSubType, COALESCE(st.preset_key, '') AS peerPresetKey,
+              COALESCE(c.gender, '') AS peerGender
        FROM world_refs r
        JOIN world_entities f ON f.id = r.from_id
        LEFT JOIN world_subtypes st ON st.id = f.subtype_id
+       LEFT JOIN world_character c ON c.entity_id = f.id
        WHERE r.to_id IN (${placeholders}) AND f.deleted_at IS NULL
        ORDER BY r.sort_order, r.id`
     )
     .all(...ids) as RelationSummaryRow[]
   appendSummaries(result, outRows, 'out')
   appendSummaries(result, inRows, 'in')
+  fillPeerBirths(db, result)
   for (const id of ids) {
     if (!result.has(id)) result.set(id, [])
   }
@@ -173,6 +185,32 @@ interface RelationSummaryRow {
   peerSubType: string
   /** 对端子类预设路由键（自定义 / 未分类为空串）。 */
   peerPresetKey: string
+  /** 对端角色性别（非角色为空串）。 */
+  peerGender: string
+}
+
+/**
+ * 批量补对端出生年：仅 `peerEntityType === 'character'` 的对端读一次 IN 查询，
+ * 其余对端保持空数组，避免逐卡 N+1。
+ */
+function fillPeerBirths(
+  db: Database.Database,
+  target: Map<number, WorldEntityRelationSummary[]>
+): void {
+  const peerIds = new Set<number>()
+  for (const summaries of target.values()) {
+    for (const summary of summaries) {
+      if (summary.peerEntityType === 'character') peerIds.add(summary.peerId)
+    }
+  }
+  if (peerIds.size === 0) return
+  const birthsMap = loadCharacterBirthsMap(db, [...peerIds])
+  for (const summaries of target.values()) {
+    for (const summary of summaries) {
+      if (summary.peerEntityType !== 'character') continue
+      summary.peerBirths = birthsMap.get(summary.peerId) ?? []
+    }
+  }
 }
 
 /** 把一批同方向的摘要行追加到对应实体（保持查询顺序）。 */
@@ -190,7 +228,9 @@ function appendSummaries(
       peerEntityType: row.peerEntityType,
       peerSubtypeId: row.peerSubtypeId,
       peerSubType: row.peerSubType,
-      peerPresetKey: row.peerPresetKey
+      peerPresetKey: row.peerPresetKey,
+      peerGender: row.peerGender,
+      peerBirths: []
     }
     const list = target.get(row.entityId)
     if (list) list.push(summary)
@@ -208,9 +248,51 @@ export function listSemanticCodes(): WorldSemanticCodeRow[] {
     .all() as WorldSemanticCodeRow[]
 }
 
-/** 语义码是否存在于字典。 */
-function semanticCodeExists(code: string): boolean {
-  return Boolean(getDb().prepare('SELECT 1 FROM world_semantic_codes WHERE code = ?').get(code))
+/** 语义码定义（写入校验用：`from_type` / `to_type` 非 NULL 时两端实体类型必须匹配）。 */
+interface SemanticCodeDefRow {
+  fromType: string | null
+  toType: string | null
+}
+
+/** 读取语义码定义；不存在返回 null。 */
+function readSemanticCodeDef(code: string): SemanticCodeDefRow | null {
+  return (
+    (getDb()
+      .prepare(
+        'SELECT from_type AS fromType, to_type AS toType FROM world_semantic_codes WHERE code = ?'
+      )
+      .get(code) as SemanticCodeDefRow | undefined) ?? null
+  )
+}
+
+/** 语义码声明的端点类型是否与两端实体类型匹配（`NULL` = 不限）。 */
+function matchesEndpointTypes(
+  def: SemanticCodeDefRow,
+  fromEntityType: string,
+  toEntityType: string
+): boolean {
+  return (
+    (def.fromType === null || def.fromType === fromEntityType) &&
+    (def.toType === null || def.toType === toEntityType)
+  )
+}
+
+/**
+ * 同一对人物是否已有关系（正 / 反向、有向 / 对称均算同一对）。
+ * `excludeRefId` 供改码时排除当前行。
+ */
+function characterPairHasRef(fromId: number, toId: number, excludeRefId?: number): boolean {
+  return Boolean(
+    getDb()
+      .prepare(
+        `SELECT 1 FROM world_refs
+         WHERE ((from_id = @fromId AND to_id = @toId)
+             OR (from_id = @toId AND to_id = @fromId))
+           AND id <> COALESCE(@excludeId, -1)
+         LIMIT 1`
+      )
+      .get({ fromId, toId, excludeId: excludeRefId ?? null })
+  )
 }
 
 /** 读取单条引用；不存在返回 null。 */
@@ -221,23 +303,40 @@ function readRef(id: number): WorldRefRow | null {
 }
 
 /**
- * 新增通用引用；两端须同书、未软删、非自指，语义码须存在，否则返回 null。
+ * 新增通用引用；两端须同书、未软删、非自指，语义码须存在且端点类型匹配，否则返回 null。
+ * 两端均为角色时另做「同一对人物只允许一条关系」校验（正 / 反向 / 对称镜像都算已存在）。
  */
 export function addWorldRef(input: WorldRefInput): WorldRefRow | null {
   const db = getDb()
   if (input.fromId === input.toId) return null
   const code = input.semanticCode
   if (typeof code !== 'string' || code.trim() === '') return null
-  if (!semanticCodeExists(code)) return null
+  const codeDef = readSemanticCodeDef(code)
+  if (!codeDef) return null
 
   const endpoints = db
     .prepare(
       `SELECT id, book_id AS bookId, entity_type AS entityType FROM world_entities
        WHERE id IN (?, ?) AND deleted_at IS NULL`
     )
-    .all(input.fromId, input.toId) as Array<{ id: number; bookId: string; entityType: string }>
+    .all(input.fromId, input.toId) as Array<{
+    id: number
+    bookId: string
+    entityType: WorldEntityType
+  }>
   if (endpoints.length !== 2) return null
   if (endpoints.some((row) => row.bookId !== input.bookId)) return null
+  const from = endpoints.find((row) => row.id === input.fromId)
+  const to = endpoints.find((row) => row.id === input.toId)
+  if (!from || !to) return null
+  if (!matchesEndpointTypes(codeDef, from.entityType, to.entityType)) return null
+  if (
+    from.entityType === 'character' &&
+    to.entityType === 'character' &&
+    characterPairHasRef(input.fromId, input.toId)
+  ) {
+    return null
+  }
 
   const insert = db.prepare(
     `INSERT INTO world_refs
@@ -261,9 +360,10 @@ export function addWorldRef(input: WorldRefInput): WorldRefRow | null {
 
 /**
  * 更新通用引用（字段缺省保持不变）。
- * 语义码须存在，引用不存在时返回 null。
+ * 语义码须存在；改码时按新码的 `from_type` / `to_type` 复核端点类型，两端均为角色时
+ * 还须通过「同一对人物只允许一条关系」校验（排除当前行自身）。引用不存在时返回 null。
  *
- * 补丁不含 `fromId` / `toId`（端点不可改），端点类型不做限制。
+ * 补丁不含 `fromId` / `toId`（端点不可改）。
  */
 export function updateWorldRef(id: number, patch: UpdateWorldRefPatch): WorldRefRow | null {
   const db = getDb()
@@ -272,7 +372,27 @@ export function updateWorldRef(id: number, patch: UpdateWorldRefPatch): WorldRef
 
   if (patch.semanticCode !== undefined) {
     const code = patch.semanticCode
-    if (typeof code !== 'string' || code.trim() === '' || !semanticCodeExists(code)) return null
+    if (typeof code !== 'string' || code.trim() === '') return null
+    const codeDef = readSemanticCodeDef(code)
+    if (!codeDef) return null
+    const endpoints = db
+      .prepare(
+        `SELECT id, entity_type AS entityType FROM world_entities
+         WHERE id IN (?, ?) AND deleted_at IS NULL`
+      )
+      .all(existing.fromId, existing.toId) as Array<{ id: number; entityType: WorldEntityType }>
+    if (endpoints.length !== 2) return null
+    const from = endpoints.find((row) => row.id === existing.fromId)
+    const to = endpoints.find((row) => row.id === existing.toId)
+    if (!from || !to) return null
+    if (!matchesEndpointTypes(codeDef, from.entityType, to.entityType)) return null
+    if (
+      from.entityType === 'character' &&
+      to.entityType === 'character' &&
+      characterPairHasRef(existing.fromId, existing.toId, id)
+    ) {
+      return null
+    }
   }
 
   const assignments: string[] = []

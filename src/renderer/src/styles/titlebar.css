@@ -20,13 +20,15 @@
    位于「返回书架」图标右侧、`.tb-page-actions` 之前，横排渲染：
    章节模块为「新建卷 ｜ 保存 · 撤销 · 重做 ｜ 搜索 ｜ 回收站」，
    大纲模块为「添加 ｜ 保存 · 撤销 · 重做 ｜ 搜索 ｜ 回收站」，
-   势力模块首位为「卡片 / 架构」视图切换（后接竖分隔线与「新建」/ 工具栏）。
+   势力模块非编辑态为「新建 ｜ 卡片 / 架构切换 ｜ 分类 + 搜索」，编辑态为
+   「工具栏 ｜ 卡片 / 架构切换」；切换器由 `trailing` 注入、筛选行在其后。
    由各模块视图（经模块级 action 插槽）注册，节点在模块视图内构造，
    故保存禁用态 / 撤销重做可用态 / 搜索 · 回收站激活态等 editor 状态照常获取。
    `min-width: 0` + `overflow: hidden`：窄窗时随 `.tb-spacer` 之后收缩，避免溢出
    （按钮 flex: none 保持图标完整；极端窄窗时才裁切，属降级保护）。
    右侧 14px 渐隐**只落在内边距上**：`padding-right: 14px` 让 mask 的
-   `calc(100% - 14px)` 终点避开最后一个按钮（回收站），常驻启用也不再切到按钮本体。 */
+   `calc(100% - 14px)` 终点避开最后一个筛选控件，常驻启用也不再切到控件本体。
+   窄窗优先裁搜索框右缘，切换器在筛选行之前，始终可达。 */
 .tb-module-actions {
   display: inline-flex;
   align-items: center;
@@ -43,14 +45,14 @@
   display: none;
 }
 
-/* 组首视图切换器（势力模块「卡片 / 架构」）：分段控件使用标题栏独立 28px 档
+/* 视图切换器（势力模块「卡片 / 架构」）：分段控件使用标题栏独立 28px 档
    （见下方 #33 例外），`flex: none` 防止窄窗下被 `.tb-module-actions` 的收缩压扁；
-   标题栏整体可拖拽，控件本体需显式 no-drag（按钮另由 `.titlebar button` 兜底）。 */
+   标题栏整体可拖拽，控件本体需显式 no-drag（按钮另由 `.titlebar button` 兜底）。
+   切换器在筛选行之前，筛选槽收起时其位置不变。 */
 .tb-view-switch {
   display: inline-flex;
   align-items: center;
   flex: none;
-  padding-right: 4px;
   -webkit-app-region: no-drag;
 }
 
@@ -102,15 +104,17 @@
 
 /* 章节操作按钮：沿用 IconButton ghost 基座（md 档圆形，同 .tb-back / .tb-tool），
    布局与图标尺寸引用 `.wf-iconbtn` 默认值，不额外覆盖；此处仅补激活态。
+   关系大图入口 `.tb-tool.is-active` 复用同一激活态语义（品牌色字 + chrome 底）。
    激活态底色取 `--chrome-active`：非材质态 = 品牌色 18% 混入 --pane 的**不透明全底**
    （口径同 .act-btn.is-active，与改前逐字一致）；材质态由 material.css 覆写为
    品牌色 20% 透明薄雾，透出窗口材质而不铺实标题栏。 */
-.tb-action.is-active {
+.tb-action.is-active,
+.tb-tool.is-active {
   color: var(--brand);
   background: var(--chrome-active);
 }
 
-/* ---------- 右侧常驻工具组：设置 · 主题 · 帮助 ----------
+/* ---------- 右侧常驻工具组：关系大图（仅写作页）· 设置 · 右栏开关 · 主题 · 帮助 ----------
    位于 .tb-spacer 之后、系统窗口控制按钮预留区之前；gap 提供图标间距，
    margin-right 与系统预留 padding 之间留出视觉缓冲。 */
 .tb-right-tools {
@@ -192,6 +196,22 @@
   transform: scale(0.96);
 }
 
+/* ---------- 关系大图入口：专属按压缩放与开合过渡 ----------
+   仅命中 `.tb-map-toggle`，其余标题栏按钮沿用上方 0.96 / 80ms 的通用节奏。
+   按压加强到 0.94，切换全屏大图的手感更明确；过渡只涉及按压的 transform
+   与打开态的背景 / 颜色（--dur-fast / --ease）。打开态背景仍取
+   `.tb-tool.is-active` 的 --chrome-active，切换时平滑显色。 */
+.titlebar .tb-map-toggle {
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.titlebar .tb-map-toggle:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
 .titlebar .tb-action:focus-visible,
 .titlebar .tb-back:focus-visible,
 .titlebar .tb-tool:focus-visible,
@@ -202,6 +222,7 @@
 
 /* 激活态悬停：显式恢复品牌色底（否则会被 ghost 基座的通用 hover 灰底覆盖）。 */
 .titlebar .tb-action.is-active:hover:not(:disabled),
+.titlebar .tb-tool.is-active:hover:not(:disabled),
 .titlebar .tb-pane-toggle.is-active:hover:not(:disabled),
 .titlebar .tb-theme-icon.is-active:hover:not(:disabled) {
   background: var(--chrome-active);
@@ -209,11 +230,13 @@
 }
 
 .titlebar .tb-action.is-active:hover:not(:disabled),
+.titlebar .tb-tool.is-active:hover:not(:disabled),
 .titlebar .tb-pane-toggle.is-active:hover:not(:disabled) {
   color: var(--brand);
 }
 
 .titlebar .tb-action.is-active:active:not(:disabled),
+.titlebar .tb-tool.is-active:active:not(:disabled),
 .titlebar .tb-pane-toggle.is-active:active:not(:disabled) {
   background: var(--chrome-fill-strong);
   background-image: none;
@@ -224,7 +247,8 @@
   .titlebar .tb-back,
   .titlebar .tb-tool,
   .titlebar .tb-theme-icon,
-  .titlebar .tb-pane-toggle {
+  .titlebar .tb-pane-toggle,
+  .titlebar .tb-map-toggle {
     transition: none;
   }
 
@@ -232,18 +256,45 @@
   .titlebar .tb-back:active:not(:disabled),
   .titlebar .tb-tool:active:not(:disabled),
   .titlebar .tb-theme-icon:active:not(:disabled),
-  .titlebar .tb-pane-toggle:active:not(:disabled) {
+  .titlebar .tb-pane-toggle:active:not(:disabled),
+  .titlebar .tb-map-toggle:active:not(:disabled) {
     transform: none;
   }
 }
 
 /* ---------- 标题栏筛选行（实体 / 伏笔 / 灵感，非编辑态） ----------
-   位于动作组内、「新建」加号之后（顺序：视图切换（若有）｜ 加号 ｜ 分类下拉 + 搜索框），
+   位于动作组内、「新建」加号与视图切换之后（顺序：加号 ｜ 切换器（若有） ｜ 分类 + 搜索），
    同一行控件统一取标题栏 28px 独立档（见上方 #33 例外；组件默认仍为 32）。
    两者 `flex: none`：`.tb-module-actions` 允许收缩，筛选控件不得被压扁（窄窗由外层
    `overflow: hidden` 裁切，沿用既有降级口径）。宽度为标题栏的固定预算：分类 132 / 搜索 180。
    守门线（实测）：搜索框可排文字宽 160 → 105px / 180 → 125px，占位文案超出即被硬切（无省略号）；
-   180 下最紧的势力模块在 902px 最小窗宽仍余 30px，再加宽需重算标题栏预算。 */
+   180 下最紧的势力模块在 902px 最小窗宽仍余 30px，再加宽需重算标题栏预算。
+   筛选槽（`.tb-filter-slot`）把「竖线 + 整行筛选」作为一个整体收起：`max-width` 走
+   `--dur-slow`、opacity 走 `--dur-fast`；`overflow: clip` + `overflow-clip-margin: 4px`
+   裁掉收窄中的右缘，又保住 Select 3.5px 聚焦环。展开宽度 = 筛选行 318（132 + 6 + 180）
+   + 竖线 10（2 + 左右各 4）+ 槽内 gap 6 = 334；132 / 180 的标题栏宽度预算不变。
+   收起态 `max-width: 0` + `opacity: 0`，React 同时挂 `inert` 移出交互；
+   reduced-motion 直接切换。 */
+.tb-filter-slot {
+  display: inline-flex;
+  align-items: center;
+  /* 标题栏整体可拖拽：筛选槽作为交互容器显式退出拖拽区，避免吞掉内部控件点击。 */
+  -webkit-app-region: no-drag;
+  gap: 6px;
+  flex: none;
+  max-width: calc(132px + 6px + 180px + 2px + 8px + 6px);
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  transition:
+    max-width var(--dur-slow) var(--ease),
+    opacity var(--dur-fast) var(--ease);
+}
+
+.tb-filter-slot[data-collapsed='true'] {
+  max-width: 0;
+  opacity: 0;
+}
+
 .tb-filter-row {
   display: inline-flex;
   align-items: center;
@@ -259,7 +310,18 @@
   width: 132px;
 }
 
+.tb-filter-row__select .wf-select {
+  flex: none;
+  width: 132px;
+}
+
 .tb-filter-row__search {
   flex: none;
   width: 180px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-filter-slot {
+    transition: none;
+  }
 }

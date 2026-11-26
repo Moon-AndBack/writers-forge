@@ -99,6 +99,8 @@
 .foreshadow-item.wf-entity-card--compact .foreshadow-item__desc {
   -webkit-line-clamp: 2;
   line-clamp: 2;
+  /* 封顶 2 行（2 × 1.6 行高），同中栏：挡住 flex 拉伸导致的裁切点变大。 */
+  max-height: calc(2 * 1.6em);
   font-size: var(--fs-body);
   line-height: 1.6;
 }

@@ -31,6 +31,7 @@ export interface AiChatMessage {
  * - `insufficient_quota`：402 账户余额 / 配额不足（充值后重试，等待无用）；
  * - `auth_missing`：401 未配置凭据（去填写 Key）；
  * - `auth_invalid`：401 凭据无效 / 过期（去重新填写 Key）。
+ * - `invalid_response`：模型输出无法解析或结构不合格（请求已成功，重试可能恢复）。
  */
 export type AiErrorCode =
   | 'network'
@@ -39,6 +40,7 @@ export type AiErrorCode =
   | 'rate_limit'
   | 'invalid_request'
   | 'upstream'
+  | 'invalid_response'
   | 'aborted'
   | 'unknown'
   | 'plan_restricted'

@@ -3,53 +3,70 @@ import type { BookRefRow } from '../../../../../preload/types/worldEntity'
 /**
  * 势力组织架构 · 渲染层纯函数（无 React、无副作用、不读库）。
  *
- * 从「势力 / 世界观」实体的上下级关系（`superior` / `subordinate`）推导树，`belongs_to`
- * 按两端实体类型认定成员，`peer` 单独成列不进树。已知脏数据在此统一收口：
- * - 同一逻辑边常双向各存一条（`A superior B` + `B subordinate A`）→ 归一后按方向去重；
+ * 只画势力：从 `faction` 实体的上下级关系（`superior` / `subordinate`）推导树，世界观
+ * 不参与层级与成员；`belongs_to` 按两端实体类型认定角色成员，`peer` 单独成列不进树。
+ * 已知脏数据在此统一收口：
+ * - 同一逻辑边常双向各存一条（`A superior B` + `B subordinate A`）→ 归一后按方向去重，
+ *   但保留该条存储行的原始码与发起方，供边名写「上级 / 下级」；
  * - 同一对实体出现相反父子方向 → 保留 `sortOrder` 小的一条，另一方向记入 `conflicts`；
  * - 多父合法（DAG 不是树）→ 取主父（`sortOrder` 最小，其次 `id` 最小），其余进
  *   `extraParentIds` 并记入 `conflicts`；
  * - 环 → DFS 三色标记删回边并记入 `conflicts`；
  * - `belongs_to` 方向可能写反 → 按两端类型判定归属，反向存储标 `reversed`。
  *
- * 关系行来自 refs-only 通道（`worldEntity:listRefsByBook`），不携带正文；实体精简行
- * 与 `worldEntity:list` 的 `WorldEntityRow` 结构兼容，可直接传入。
+ * 关系行来自 refs-only 通道，实体精简行与 `WorldEntityRow` 兼容，可直接传入。
  */
 
 /** 组织架构需要的实体精简行（只取推导所需字段）。 */
 export interface OrgEntityRow {
   id: number
-  /** `world_entities.entity_type`；本模块只把 `faction` / `worldview` 当组织节点。 */
+  /** `world_entities.entity_type`；本模块只把 `faction` 当组织节点。 */
   entityType: string
   name: string
-  /** 子类展示名（宗门 / 家族…），未分类为空串。 */
+  /** 子类展示名 / 预设键（`chip-p-*` 配色），未分类均为空串。 */
   subType: string
-  /** 子类预设键（`chip-p-*` 配色）；自定义 / 未分类为空串。 */
   presetKey: string
+  /** 别名（树卡 meta 行取首枚展示）。 */
+  aliases: string[]
 }
 
 /** 组织节点下的直接成员（角色）。 */
 export interface OrgChartMember {
   id: number
   name: string
+  /** 子类展示名 / 预设键（`chip-p-*` 配色），未分类均为空串。 */
+  subType: string
+  presetKey: string
   /** 关系方向是否与预期相反（数据问题标记；`belongs_to` 应为「角色 → 组织」）。 */
   reversed?: boolean
 }
 
-/** 组织架构节点（势力 / 世界观）。 */
+/** 层级边原始存储语义（供边名按发起方称谓，不按归一后的父子方向猜）。 */
+export interface OrgChartHierarchyEdge {
+  refId: number
+  sourceCode: 'superior' | 'subordinate'
+  /** 存储行 `from`（发起方）：`superior` 时是父，`subordinate` 时是子。 */
+  sourceFromId: number
+}
+
+/** 组织架构节点（只画势力）。 */
 export interface OrgChartNode {
   id: number
-  entityType: 'faction' | 'worldview'
+  entityType: 'faction'
   name: string
   subType: string
   /** 子类预设键（`chip-p-*` 配色）；自定义 / 未分类为空串。 */
   presetKey: string
+  /** 别名（树卡 meta 行取首枚展示，不增高）。 */
+  aliases: string[]
   /** 暂留：refs-only 通道不含备注，后续接入关系备注后再填。 */
   leader?: string
   /** 直接成员（角色），按关系行 `sort_order, id` 排序。 */
   members: OrgChartMember[]
   /** 子节点（仅主父关系；按关系行 `sort_order, id` 排序）。 */
   children: OrgChartNode[]
+  /** 挂到父节点的主父边原始语义；根节点无。 */
+  hierarchyEdge?: OrgChartHierarchyEdge
   /** 多父时被舍弃的副父 id（主父在树的 parent 上体现），按关系行 `sort_order, id` 排序。 */
   extraParentIds: number[]
   /** 平级实体 id（`peer`，不进树），按关系行 `sort_order, id` 排序。 */
@@ -78,19 +95,17 @@ export interface OrgChartConflict {
   refIds: number[]
 }
 
-/** 推导结果：根树 / 未进入任何根树的独立势力 / 数据问题。 */
+/** 推导结果：根树 / 兼容字段 / 数据问题。 */
 export interface OrgChartResult {
+  /** 所有无主父的势力（含无下级、只有平级关系者）都是根。 */
   roots: OrgChartNode[]
-  /**
-   * 未进入任何根树的组织节点：无主父且无子节点（含完全无边、仅有平级关系、
-   * 或只作为他人副父出现的势力），保证每个势力至少在一处可被渲染。
-   */
+  /** 兼容字段：无主父即根后恒为空，保留供 UI 沿用未接入区渲染（空内容不渲染）。 */
   orphans: OrgChartNode[]
   conflicts: OrgChartConflict[]
 }
 
-/** 组织节点类型（其余实体类型只参与成员 / 端点过滤）。 */
-const ORG_ENTITY_TYPES: ReadonlySet<string> = new Set(['faction', 'worldview'])
+/** 组织节点类型（只画势力；世界观与其余实体类型只参与成员 / 端点过滤）。 */
+const ORG_ENTITY_TYPES: ReadonlySet<string> = new Set(['faction'])
 
 /** 参与父子推导的层级码（`peer` 与 `belongs_to` 另行处理）。 */
 const HIERARCHY_CODES: ReadonlySet<string> = new Set(['superior', 'subordinate'])
@@ -101,6 +116,10 @@ interface ParentEdge {
   parentId: number
   childId: number
   sortOrder: number
+  /** 存储行原始层级码（未归一）。 */
+  sourceCode: 'superior' | 'subordinate'
+  /** 存储行原始 `from`（发起方）。 */
+  sourceFromId: number
 }
 
 /** 是否组织节点（势力 / 世界观）。 */
@@ -142,7 +161,9 @@ function normalizeHierarchyEdges(
       refId: ref.id,
       parentId: superior ? ref.fromId : ref.toId,
       childId: superior ? ref.toId : ref.fromId,
-      sortOrder: ref.sortOrder
+      sortOrder: ref.sortOrder,
+      sourceCode: superior ? 'superior' : 'subordinate',
+      sourceFromId: ref.fromId
     })
   }
   return edges
@@ -339,9 +360,13 @@ function collectMembers(
       byOrg.set(org.id, bucket)
     }
     const candidate: MemberCandidate = {
-      member: reversed
-        ? { id: character.id, name: character.name, reversed: true }
-        : { id: character.id, name: character.name },
+      member: {
+        id: character.id,
+        name: character.name,
+        subType: character.subType,
+        presetKey: character.presetKey,
+        ...(reversed ? { reversed: true } : {})
+      },
       sortOrder: ref.sortOrder,
       refId: ref.id
     }
@@ -453,16 +478,26 @@ export function buildOrgChart(
   const members = collectMembers(refs, entityById)
   const peers = collectPeers(refs, orgIds)
 
-  const node = (id: number): OrgChartNode => {
+  const node = (id: number, parentEdge?: ParentEdge): OrgChartNode => {
     const info = entityById.get(id)
     return {
       id,
-      entityType: info?.entityType === 'worldview' ? 'worldview' : 'faction',
+      entityType: 'faction',
       name: info?.name ?? '',
       subType: info?.subType ?? '',
       presetKey: info?.presetKey ?? '',
+      aliases: [...(info?.aliases ?? [])],
       members: members.get(id) ?? [],
-      children: (childEdges.get(id) ?? []).map((edge) => node(edge.childId)),
+      children: (childEdges.get(id) ?? []).map((edge) => node(edge.childId, edge)),
+      ...(parentEdge === undefined
+        ? {}
+        : {
+            hierarchyEdge: {
+              refId: parentEdge.refId,
+              sourceCode: parentEdge.sourceCode,
+              sourceFromId: parentEdge.sourceFromId
+            }
+          }),
       extraParentIds: (hierarchy.extra.get(id) ?? []).map((edge) => edge.parentId),
       peers: peers.get(id) ?? []
     }
@@ -473,12 +508,11 @@ export function buildOrgChart(
     return children && children.length > 0 ? children[0].sortOrder : Number.POSITIVE_INFINITY
   }
 
+  // 无主父即根：无上级势力（含无下级、只有平级者）全部进主树，不再产出孤儿。
   const roots: OrgChartNode[] = []
-  const orphans: OrgChartNode[] = []
   for (const id of [...orgIds].sort((left, right) => left - right)) {
     if (hierarchy.primary.has(id)) continue
-    if ((childEdges.get(id) ?? []).length > 0) roots.push(node(id))
-    else orphans.push(node(id))
+    roots.push(node(id))
   }
   roots.sort((left, right) => rootOrder(left.id) - rootOrder(right.id) || left.id - right.id)
 
@@ -486,5 +520,5 @@ export function buildOrgChart(
     compareConflicts
   )
 
-  return { roots, orphans, conflicts }
+  return { roots, orphans: [], conflicts }
 }

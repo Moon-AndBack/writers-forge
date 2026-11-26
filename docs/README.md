@@ -25,17 +25,18 @@
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | [`architecture/overview.md`](./architecture/overview.md)               | 进程模型、启动时序、安全边界、目录分层                                         |
 | [`architecture/database.md`](./architecture/database.md)               | 连接单例、建表装配、迁移、种子、诊断                                           |
-| [`architecture/ipc-preload.md`](./architecture/ipc-preload.md)         | 194 个 IPC 通道、7 个主→渲染事件、preload 24 个命名空间                        |
+| [`architecture/ipc-preload.md`](./architecture/ipc-preload.md)         | 197 个 IPC 通道、7 个主→渲染事件、preload 24 个命名空间                        |
 | [`ui/window.md`](./ui/window.md)                                       | 窗口创建、尺寸持久化、材质（acrylic / mica / none 三档）、自绘标题栏、宽度磁吸 |
 | [`ui/components.md`](./ui/components.md)                               | `components/ui/` 下 25 项通用组件与钩子的 API                                  |
 | [`ui/design-language.md`](./ui/design-language.md)                     | 表面层级、排版、间距、控件高度、选中态、三态、浮层、动效、例外与债务           |
 | [`ui/design-tokens.md`](./ui/design-tokens.md)                         | `styles/theme.css` 令牌体系与四套主题                                          |
 | [`conventions/i18n.md`](./conventions/i18n.md)                         | 21 个命名空间、zh-CN 真源、类型校验、双语同步                                  |
 | [`specs/clean-words.md`](./specs/clean-words.md)                       | 9 类违禁词、1274 条内置词来源、过滤口径与批量启停                              |
+| [`specs/ai-proofread.md`](./specs/ai-proofread.md)                     | AI 章节校对：分段限额、JSON 协议、定位应用、失效 / 重叠与错误码                |
 | [`specs/database/table-layers.md`](./specs/database/table-layers.md)   | 54 张表的分层规范                                                              |
 | [`specs/world-library.md`](./specs/world-library.md)                   | 五类实体统一设定库、23 条子类预设、4 个关系语义码                              |
 | [`integrations/ai-and-onedrive.md`](./integrations/ai-and-onedrive.md) | AI 服务商接入与 OneDrive 备份                                                  |
-| [`seed-changelog/README.md`](./seed-changelog/README.md)               | 教学书种子变更日志：v3 → v169 六个区间文件、维护规则与升版流程                 |
+| [`seed-changelog/README.md`](./seed-changelog/README.md)               | 教学书种子变更日志：v3 → v170 七个区间文件、维护规则与升版流程                 |
 
 ## 阅读路径
 

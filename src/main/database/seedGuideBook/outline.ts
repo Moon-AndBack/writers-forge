@@ -10,7 +10,7 @@ import { OUTLINE_TOOLS_GROUPS } from './outlineTools'
  * 按功能模块拆到三个子文件（保持单文件 ≤500 行，§3）：
  * - `outlineQuick.ts`：快速上手 + 章节与大纲（9 条）；
  * - `outlineDossier.ts`：剧情与时间线 + 设定档案（11 条）；
- * - `outlineTools.ts`：伏笔与灵感 + AI 助手 + 界面与设置（16 条）。
+ * - `outlineTools.ts`：伏笔与灵感 + AI 助手 + 界面与设置（18 条）。
  *
  * 结构（对齐 `schema/outlineItems.ts`）：
  * - **分组 = `volumes.kind='group'` 的一行**：经 `createOutlineGroup` 建立，

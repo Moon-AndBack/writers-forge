@@ -1,5 +1,13 @@
 import type { IconInput } from 'morphicons/react'
-import { ArrowLeft, CircleQuestionMark, PanelRightClose, PanelRightOpen, Settings, X } from 'lucide'
+import {
+  ArrowLeft,
+  CircleQuestionMark,
+  Network,
+  PanelRightClose,
+  PanelRightOpen,
+  Settings,
+  X
+} from 'lucide'
 
 /**
  * 形变图标数据（morphicons + Lucide `IconNode`）。
@@ -27,13 +35,20 @@ export const RIGHT_PANE_MORPH_ICONS: Record<'shown' | 'hidden', IconInput> = {
 }
 
 /**
- * 标题栏图标（返回 / 设置 / 关闭 / 帮助）：同为 Lucide `IconNode`。返回与帮助为
- * 静态单态（`reducedMotion="always"`）；设置齿轮在「设置弹窗关闭 / 打开」两态间
- * 切换为 `close`（×），由 `TitleBar` 以 `reducedMotion="user"` 渲染，开合弹窗时形变。
+ * 标题栏图标（返回 / 设置 / 关闭 / 帮助 / 关系大图及其关闭态）：同为 Lucide
+ * `IconNode`。返回 / 帮助为静态单态（`reducedMotion="always"`）；设置齿轮在
+ * 「设置弹窗关闭 / 打开」两态间切换为 `close`（×），关系大图在「未打开 /
+ * 已打开」两态间切换为 `worldMapClose`（×），两者均由 `TitleBar` 以
+ * `reducedMotion="user"` 渲染，开合时形变。
  */
-export const TITLEBAR_ICONS: Record<'back' | 'settings' | 'close' | 'help', IconInput> = {
+export const TITLEBAR_ICONS: Record<
+  'back' | 'settings' | 'close' | 'help' | 'worldMap' | 'worldMapClose',
+  IconInput
+> = {
   back: ArrowLeft,
   settings: Settings,
   close: X,
-  help: CircleQuestionMark
+  help: CircleQuestionMark,
+  worldMap: Network,
+  worldMapClose: X
 }

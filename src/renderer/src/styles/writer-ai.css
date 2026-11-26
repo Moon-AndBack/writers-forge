@@ -152,6 +152,11 @@
   flex: none;
 }
 
+/* 校对入口：右侧独立按钮，与「新建」同层；生成中禁用（先停止）。 */
+.ai-panel__session-proofread {
+  flex: none;
+}
+
 .ai-panel__session-new .wf-btn__content > svg {
   width: 14px;
   height: 14px;

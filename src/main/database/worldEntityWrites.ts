@@ -3,7 +3,7 @@ import { getDb } from './index'
 import { resolveEntitySubtype } from './worldSubtypes'
 import { replaceWorldAliases, replaceWorldTags, writeWorldText } from './worldEntityMeta'
 import type {
-  CharacterAgeAnchor,
+  CharacterBirthAnchor,
   CreateWorldEntityInput,
   UpdateWorldEntityPatch,
   WorldCustomFieldInput,
@@ -19,7 +19,7 @@ import {
 } from './worldEntitySubtypeFields'
 import { writeGradeRank } from './worldItemGradeRank'
 import { writePowerSystemKind } from './worldPowerWrites'
-import { replaceCharacterAges } from './worldCharacterAge'
+import { replaceCharacterBirths } from './worldCharacterAge'
 import { NO_SUBTYPE, NOW, WV_SUBTYPE_TABLE } from './worldEntityShared'
 import { getWorldEntity } from './worldEntityQueries'
 import { deleteWorldRefsForEntity } from './worldRefs'
@@ -83,9 +83,10 @@ function applyChildFields(
   entityId: number,
   subtype: WorldEntitySubtypeRef,
   fields: {
-    role?: string
-    /** 角色年龄锚点（整体替换）；非 character 静默忽略。 */
-    characterAges?: CharacterAgeAnchor[]
+    /** 角色性别（预设 code / 自定义原文）；非 character 静默忽略。 */
+    gender?: string
+    /** 角色出生年（整体替换）；非 character 静默忽略。 */
+    characterBirths?: CharacterBirthAnchor[]
     grade?: string
     rank?: number
     worldviewFields?: Record<string, string>
@@ -97,13 +98,19 @@ function applyChildFields(
   }
 ): void {
   const db = getDb()
-  if (fields.role !== undefined) {
-    db.prepare('UPDATE world_character SET role = ? WHERE entity_id = ?').run(fields.role, entityId)
+  // 角色专属字段：仅 character 生效（类型不匹配时静默忽略，避免误写残留子行）。
+  if (entityType === 'character') {
+    if (fields.gender !== undefined) {
+      db.prepare('UPDATE world_character SET gender = ? WHERE entity_id = ?').run(
+        fields.gender,
+        entityId
+      )
+    }
   }
-  if (fields.characterAges !== undefined && entityType === 'character') {
-    // 年龄锚点挂在角色子表语义下：先补角色行（触发器通常已建，老数据可能缺失），再全量替换。
+  if (fields.characterBirths !== undefined && entityType === 'character') {
+    // 出生年挂在角色子表语义下：先补角色行（触发器通常已建，老数据可能缺失），再全量替换。
     db.prepare('INSERT OR IGNORE INTO world_character (entity_id) VALUES (?)').run(entityId)
-    replaceCharacterAges(db, entityId, fields.characterAges)
+    replaceCharacterBirths(db, entityId, fields.characterBirths)
   }
   if (fields.powerKind !== undefined && entityType === 'power_system') {
     writePowerSystemKind(entityId, fields.powerKind)
@@ -156,8 +163,8 @@ export function createWorldEntity(input: CreateWorldEntityInput): WorldEntityDet
     }
     // `input.kind` 已废弃：不再向下传递，仅保留类型兼容（种子仍传）。
     applyChildFields(input.entityType, id, subtype, {
-      role: input.role,
-      characterAges: input.characterAges,
+      gender: input.gender,
+      characterBirths: input.characterBirths,
       grade: input.grade,
       rank: input.rank,
       worldviewFields: input.worldviewFields,
@@ -251,8 +258,8 @@ export function updateWorldEntity(
 
     // `patch.kind` 已废弃：不再向下传递（IPC 亦不再解析）。
     applyChildFields(existing.entityType, id, newSubtype, {
-      role: patch.role,
-      characterAges: patch.characterAges,
+      gender: patch.gender,
+      characterBirths: patch.characterBirths,
       grade: patch.grade,
       rank: patch.rank,
       worldviewFields: patch.worldviewFields,

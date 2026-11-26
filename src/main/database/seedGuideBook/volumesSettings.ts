@@ -4,7 +4,8 @@ import { seedBulletList, seedParagraph, seedRichParagraph } from '../seedBlocks'
 /**
  * 卷十「设置与快捷键」章节域载体（独立文件，§3 单文件 ≤500 行）。
  *
- * 覆盖五章：设置弹窗总览 / 基础偏好 / 重置为默认 / 快捷键速查 / 全局交互与无障碍。
+ * 覆盖六章：设置弹窗总览 / 基础偏好 / 重置为默认 / 快捷键速查 / 帮助与关于 /
+ * 全局交互与无障碍。
  * 设置导航以 `SettingsDialog` 与 `SettingsNav` 为准，共五项（基础偏好 / 外观与主题 /
  * AI 助手 / 本地备份 / 云备份）；「重置为默认」只覆盖 `RESETTABLE_SETTINGS` 的五项。
  *
@@ -28,6 +29,7 @@ export const VOLUME_SETTINGS: SeedVolume = {
           '首次启动的欢迎页还没填笔名时，齿轮是禁用的：先在欢迎页完成引导',
           '弹窗打开期间，背后的书架或写作页不可点击、不可聚焦，必须先关掉弹窗',
           'Esc 关闭设置；底栏右侧的「关闭」与标题栏的 × 效果相同',
+          '齿轮右侧依次是右栏开关、主题与帮助；帮助不受首启引导限制，随时可打开',
           '第一次打开停在「基础偏好」；之后会停在上次浏览的分区'
         ]),
         seedRichParagraph([{ text: '两栏布局与五个分区', bold: true }]),
@@ -199,6 +201,52 @@ export const VOLUME_SETTINGS: SeedVolume = {
           'Ctrl+1..9 最多到第 9 个模块；伏笔与灵感没有数字键，只能点活动栏',
           'Ctrl+E 是行内代码，不是「打开」；不要和系统快捷键混淆',
           '格式键只在可编辑正文里有效，只读详情与输入框里不生效'
+        ])
+      ]
+    },
+    {
+      title: '帮助与关于',
+      paragraphs: [
+        seedParagraph(
+          '这一章讲标题栏右上角的帮助入口：问号打开什么、弹窗里两个分区各放什么，以及怎么把它当快捷键速查表用。'
+        ),
+        seedRichParagraph([{ text: '入口与打开方式', bold: true }]),
+        seedParagraph(
+          '帮助按钮是标题栏右上角的问号，位于主题切换之后。书架、欢迎页与写作页都能点，且不受首启引导限制——还没完成笔名引导时也能打开。'
+        ),
+        seedBulletList([
+          '点击问号打开「帮助」弹窗，宽度固定 880px，快捷键分组左右两栏，关于区横向排列',
+          '弹窗标题是「帮助」，副标题为「快捷键与版本信息」',
+          '遮罩覆盖标题栏：弹窗打开期间，标题栏上的齿轮、右栏、主题与问号都点不到',
+          '关闭方式四种：底栏「关闭」、标题区 ×、点遮罩、按 Esc'
+        ]),
+        seedRichParagraph([{ text: '两个分区', bold: true }]),
+        seedBulletList([
+          '键盘快捷键：左栏「全局」与「列表与输入框」，右栏「编辑器」，每栏按操作与组合键两列排表',
+          '关于：应用名、版本号、技术栈与版权行横向排成一条信息条',
+          '自上而下只有这两区，没有功能列表或跳转入口'
+        ]),
+        seedRichParagraph([{ text: '快捷键速查', bold: true }]),
+        seedParagraph('忘记组合键时先看这里，比翻本书的「快捷键速查」章更快。三组覆盖范围如下：'),
+        seedBulletList([
+          '全局：Ctrl/Cmd+S 保存当前模块；Ctrl/Cmd+F 查找（仅章节 / 大纲）；Ctrl/Cmd+1 到 9 切换前九个模块；Esc 关闭弹窗或浮层',
+          '编辑器：Ctrl/Cmd+B 加粗、Ctrl/Cmd+I 斜体、Ctrl/Cmd+U 下划线、Ctrl/Cmd+Shift+S 删除线、Ctrl/Cmd+E 行内代码、Ctrl/Cmd+Z 撤销、Ctrl/Cmd+Shift+Z 或 Ctrl/Cmd+Y 重做',
+          '列表与输入框：Enter / Space 打开选中的列表行；Enter 确认输入或重命名；Esc 取消；↑ / ↓ 在选项中上下移动',
+          'Windows / Linux 显示 Ctrl，macOS 显示 ⌘；组合键随平台显示，实际键位与界面一致'
+        ]),
+        seedRichParagraph([{ text: '关于信息', bold: true }]),
+        seedBulletList([
+          "应用名：Writer's Forge",
+          '版本：运行时读取当前安装包版本；读取失败或为空时显示「—」，不是安装损坏',
+          '技术栈：Electron · React · SQLite',
+          "版权：© 当前年份 Writer's Forge，年份随系统时间变化"
+        ]),
+        seedRichParagraph([{ text: '注意', bold: true }]),
+        seedBulletList([
+          '帮助弹窗打开时 Ctrl+S 仍保存后台模块；Ctrl+F 与 Ctrl+1..9 让位，先关弹窗再操作',
+          '快捷键表是速查，不改变实际键位；输入法组字时组合键可能让位',
+          '关于区只展示名称、版本、技术栈与版权，没有检查更新或外部链接',
+          '欢迎页也能打开帮助；它不依赖笔名，和受引导门控的设置齿轮不同'
         ])
       ]
     },

@@ -1,0 +1,294 @@
+/* ============================================================
+   世界观 · 关系大图左筛选 / 搜索 / 图例与右栏关系列表
+   ------------------------------------------------------------------
+   由 `writer-world-map.css` 的三栏插槽延伸；本文件只承载面板样式。
+   左 / 右插槽的内衬与滚动由 `.pane-body` / `.rp-body` 承担；筛选 / 图例与
+   搜索结果卡底座统一走通用 `.pane-region`（`--soft-solid` + 6px 内衬 + `--r-lg`），
+   卡内行 hover 用 `--control-on-soft`，不套同色软底。
+   ============================================================ */
+
+.wf-world-map-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ---------- 搜索 ---------- */
+.wf-world-map-filters__search {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 搜索结果是软底分区卡：底座 / 6px 内衬 / 圆角由 `.pane-region` 提供。 */
+.wf-world-map-filters__results {
+  max-height: 240px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.wf-world-map-filters__result-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 行布局完全复用程序搜索行 `.ep-search-row`（内衬 6×8 / gap 8 / 圆角 / hover），
+   本类只做 button 复位，并把软底卡内的 hover 改回同域一档 `--control-on-soft`。 */
+.wf-world-map-filters__result {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+.wf-world-map-filters__result:hover {
+  background: var(--control-on-soft);
+}
+
+.wf-world-map-filters__result:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--brand) 60%, transparent);
+  outline-offset: 1px;
+}
+
+.wf-world-map-filters__result-type {
+  flex: none;
+  display: inline-block;
+  max-width: 40%;
+  padding: 1px 7px;
+  overflow: hidden;
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  line-height: 1.6;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-world-map-filters__result-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wf-world-map-filters__result-name {
+  overflow: hidden;
+  font-size: var(--fs-body);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 子类沿用程序搜索行的两行摘要口径：长英文最多两行，不撑破窄栏。 */
+.wf-world-map-filters__result-sub {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-mute);
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* ---------- 筛选 / 图例分区卡 ----------
+   底座由通用 `.pane-region` 提供（--soft-solid + 6px 内衬 + --r-lg），与左栏其它
+   分区卡同口径；标题复用共享 `.wf-detail-section__title`（12 / 600），本类只保留
+   卡内纵向布局。 */
+.wf-world-map-filters__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 分组标题：与分区标题同字号 / 字重，降一档文字色区分层级。 */
+.wf-world-map-filters__subtitle {
+  color: var(--text-dim);
+}
+
+.wf-world-map-filters__group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+/* 行：内衬 8×10、行内 gap 10，hover 在软底卡上取同域一档 --control-on-soft。 */
+.wf-world-map-filters__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: var(--r-lg);
+  transition: background var(--dur-fast) var(--ease);
+}
+
+.wf-world-map-filters__row:hover {
+  background: var(--control-on-soft);
+}
+
+/* 仅布局：让筛选行 / 开关行的可点区域铺满；不覆写 Checkbox / Switch 的视觉规则。 */
+.wf-world-map-filters__row > .wf-checkbox,
+.wf-world-map-filters__row > .wf-switch {
+  width: 100%;
+}
+
+.wf-world-map-filters__row .wf-checkbox__label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.wf-world-map-filters__row .wf-switch__label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wf-world-map-filters__row-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+/* 长英文 / 窄栏时先让名称换行，不把计数挤出卡片。 */
+.wf-world-map-filters__row-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wf-world-map-filters__count {
+  flex: none;
+  color: var(--text-dim);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 图例 ---------- */
+.wf-world-map-filters__legend {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 图例行复用筛选行的内衬 / gap（不可点，不挂 hover）。 */
+.wf-world-map-filters__legend-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  color: var(--text-dim);
+  font-size: var(--fs-micro);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.wf-world-map-filters__edge-sample {
+  flex: none;
+  color: var(--text);
+}
+
+.wf-world-map-filters__legend-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wf-world-map-filters__legend-note {
+  margin: 0;
+  padding: 0 10px;
+  color: var(--text-mute);
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.wf-world-map-filters__legend-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 10px;
+}
+
+/* 图例类型胶囊与节点类别 / 搜索结果胶囊同档尺寸。 */
+.wf-world-map-filters__type-chip {
+  max-width: 100%;
+  padding: 1px 7px;
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+/* ---------- 右栏分组关系（分区标题由共享 `.wf-detail-section__title` 提供） ---------- */
+.wf-world-map-details__group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wf-world-map-details__group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-dim);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+}
+
+.wf-world-map-details__group-count {
+  color: var(--text-mute);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 每组关系：标题 + 可换行胶囊容器（替代逐行列表）。
+   胶囊颜色取对端类型 / 预设色（`entityChipClass`），尺寸与档案卡关系胶囊同档；
+   长关系文案在胶囊内换行，不撑破右栏。 */
+.wf-world-map-details__relation-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wf-world-map-details__relation-chip {
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 8px;
+  font-family: inherit;
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  line-height: 1.6;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+/* 按钮复用胶囊基色：焦点环与既有对端按钮同口径，不改底色 / 文字色。 */
+.wf-world-map-details__relation-chip:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--brand) 60%, transparent);
+  outline-offset: 1px;
+}
+
+.wf-world-map-details__empty-relations {
+  margin: 0;
+  color: var(--text-mute);
+  font-size: var(--fs-body);
+}

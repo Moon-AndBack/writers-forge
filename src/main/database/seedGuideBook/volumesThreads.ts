@@ -223,7 +223,7 @@ export const VOLUME_THREADS: SeedVolume = {
         seedParagraph('本书自带几条示范灵感，可随时删除。'),
         seedRichParagraph([{ text: '卡片与即时新建', bold: true }]),
         seedParagraph(
-          '灵感是独立模块，从活动栏的灵感图标进入。中栏是卡片网格，每张卡只有标题、删除按钮、正文摘要（最多 3 行）和标签胶囊。'
+          '灵感是独立模块，从活动栏的灵感图标进入。中栏是卡片网格，每张卡只有标题、删除按钮、正文摘要（最多 4 行）和标签胶囊。'
         ),
         seedParagraph(
           '新建是即时的：点标题栏的「+」（新建灵感）直接建一条空白灵感并选中，没有弹窗，也会先清空筛选。'

@@ -86,13 +86,13 @@ const plot = {
   },
   editor: {
     fieldTime: 'Time',
-    fieldTimeEra: 'Era',
     fieldTimeYear: 'Year',
     fieldTimeDesc: 'Time description',
     fieldTitle: 'Title',
     timePlaceholder: 'e.g. Day 4 · Noon',
-    timeYearPlaceholder: 'e.g. 3',
-    eraUnset: 'Unset',
+    timeYearPlaceholder: 'e.g. -2 / 0 / 2',
+    timeYearHint:
+      'Negative = before year zero, 0 = year zero, positive = after year zero. Leave empty for undated.',
     titlePlaceholder: 'Plot title',
     contentPlaceholder: 'Briefly describe this part of the plot…',
     deleteScene: 'Delete this node',

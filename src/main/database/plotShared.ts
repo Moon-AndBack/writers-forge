@@ -1,6 +1,5 @@
 import { getDb } from './index'
 import { derivePlainText, normalizeRichTextJson, wrapPlainTextToDoc } from './richText'
-import { PLOT_TIME_ERAS } from '../../shared/plot'
 
 /**
  * 线类型 / 色板 / time origin 解析的**单一真源**在 `src/shared/plot.ts`（与渲染层共用）。
@@ -21,11 +20,11 @@ export type { PlotLineColorOption, PlotLineType } from '../../shared/plot'
  * 剧情域 —— 剧情线与场景**共享的类型、常量与纯函数辅助**（自 `plot.ts` 原样拆出）。
  *
  * 承接：行 / 入参 / 补丁类型、列 SQL 片段、线类型与色板（真源在 `src/shared/plot.ts`，
- * 此处仅重导出）、时间结构化辅助（`normalizeTimeEra` / `normalizeTimeYear`）、
+ * 此处仅重导出）、时间结构化辅助（`normalizeTimeYear`）、
  * 场景正文双列同步解析（`resolveSceneDescription`）、排序追加辅助（`next*SortOrder`）。
  *
  * 供 `plotLines.ts` / `plotScenes.ts` 内部共用；`plot.ts` 只重导出**原本已公开**的符号，
- * 模块私有辅助（`NOW` / 列片段 / `normalizeTimeEra` / `next*SortOrder` 等）不经 barrel 暴露。
+ * 模块私有辅助（`NOW` / 列片段 / `next*SortOrder` 等）不经 barrel 暴露。
  */
 
 /** 毫秒精度时间戳表达式，对齐 `outline.ts` / `chapterGroups.ts`。 */
@@ -51,8 +50,8 @@ export interface PlotLineRow {
 
 /**
  * 场景节点行。`deletedAt` 非 null 表示已软删除。
- * 时间结构化三列：`timeEra`（''/bc/zero/ad，空 = 未设置）+ `timeYear`（null = 未设置）
- * + `timeDesc`（补充说明）；`timeText` 保留原文，结构化为空时回退展示 `timeText`。
+ * 时间结构化两列：`timeYear`（**带符号整数**，负 = 纪前 / 0 = 元年 / 正 = 纪后；null = 未定年）
+ * + `timeDesc`（补充说明）；`timeText` 保留原文，未定年时回退展示 `timeText`。
  *
  * 正文富文本化（与大纲正文同口径）：`descriptionJson` 为**整条块级 Tiptap JSON**
  * （`null` = 空正文）；`description` 为**派生纯文本摘要**（卡片摘要 / 搜索真源，恒与 JSON 同步）。
@@ -66,7 +65,6 @@ export interface PlotSceneRow {
   bookId: string
   lineId: number
   timeText: string
-  timeEra: string
   timeYear: number | null
   timeDesc: string
   title: string
@@ -84,7 +82,6 @@ export interface PlotSceneRow {
  * `descriptionJson` 缺省时按纯文本 `description` 包成合法富文本文档（两列恒同步）。 */
 export interface CreatePlotSceneInput {
   timeText?: string
-  timeEra?: string
   timeYear?: number | null
   timeDesc?: string
   title?: string
@@ -96,7 +93,6 @@ export interface CreatePlotSceneInput {
  * `descriptionJson` 显式传 null = 清空正文；仅传 `description`（纯文本）时按行包成富文本文档。 */
 export interface UpdatePlotScenePatch {
   timeText?: string
-  timeEra?: string
   timeYear?: number | null
   timeDesc?: string
   title?: string
@@ -110,7 +106,7 @@ export const PLOT_LINE_COLUMNS =
 
 /** 场景列 SQL 片段（AS 别名对齐 `PlotSceneRow`，含正文列；供按 id 读完整行）。 */
 export const PLOT_SCENE_COLUMNS =
-  'id, book_id AS bookId, line_id AS lineId, time_text AS timeText, time_era AS timeEra, time_year AS timeYear, time_desc AS timeDesc, title, description, description_json AS descriptionJson, sort_order AS sortOrder, created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt'
+  'id, book_id AS bookId, line_id AS lineId, time_text AS timeText, time_year AS timeYear, time_desc AS timeDesc, title, description, description_json AS descriptionJson, sort_order AS sortOrder, created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt'
 
 /**
  * 场景列表投影列：去掉 `description_json`，保留派生摘要 `description`。
@@ -118,7 +114,7 @@ export const PLOT_SCENE_COLUMNS =
  * 选中时经 `plot:getSceneContent` 按需读取，避免一次搬回全书正文 JSON。
  */
 export const PLOT_SCENE_LIST_COLUMNS =
-  'id, book_id AS bookId, line_id AS lineId, time_text AS timeText, time_era AS timeEra, time_year AS timeYear, time_desc AS timeDesc, title, description, sort_order AS sortOrder, created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt'
+  'id, book_id AS bookId, line_id AS lineId, time_text AS timeText, time_year AS timeYear, time_desc AS timeDesc, title, description, sort_order AS sortOrder, created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt'
 
 /** 创建剧情线选项：类型 / 颜色缺省取默认（非法值同样回退默认）。 */
 export interface CreatePlotLineOptions {
@@ -137,15 +133,9 @@ export interface UpdatePlotLinePatch {
 
 /* ---------- 时间结构化辅助 ---------- */
 
-/** 归一化纪元入参：白名单 bc/zero/ad 外一律回退 ''（未设置）。 */
-export function normalizeTimeEra(value: unknown): string {
-  if (typeof value !== 'string') return ''
-  return PLOT_TIME_ERAS.includes(value) ? value : ''
-}
-
-/** 归一化年份入参：非负整数透传，其余（含负数）一律回退 null（未设置）。 */
+/** 归一化年份入参：任意整数（含负数 / 0）透传，其余一律回退 null（未定年）。 */
 export function normalizeTimeYear(value: unknown): number | null {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null
+  return typeof value === 'number' && Number.isInteger(value) ? value : null
 }
 
 /* ---------- 正文（富文本 + 派生摘要）辅助 ---------- */
@@ -184,7 +174,7 @@ export function nextLineSortOrder(bookId: string): number {
 
 /** 该书下一个场景 sortOrder（含已软删场景，避免冲突）。
  * 落地口径（二选一已定：**追加**）：新增一律 `MAX(sort_order) + 1` 追加，
- * 展示按绝对年排序、`sort_order` 仅同年 / 未定年组内兜底（见 `listPlotScenes`）。 */
+ * 展示按带符号年份排序、`sort_order` 仅同年 / 未定年组内兜底（见 `listPlotScenes`）。 */
 export function nextSceneSortOrder(bookId: string): number {
   const row = getDb()
     .prepare('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM plot_scenes WHERE book_id = ?')

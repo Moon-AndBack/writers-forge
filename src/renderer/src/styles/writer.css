@@ -20,6 +20,7 @@
 @import './writer-ai-message.css';
 @import './writer-ai-markdown.css';
 @import './writer-ai-marks.css';
+@import './writer-ai-proofread.css';
 @import './clean-word-hits.css';
 @import './writer-plot.css';
 @import './writer-timeline.css';
@@ -27,6 +28,7 @@
 @import './writer-dossier-relation.css';
 @import './writer-dossier-card.css';
 @import './writer-org-chart.css';
+@import './writer-character-graph.css';
 @import './writer-dossier-split.css';
 @import './writer-foreshadow.css';
 @import './writer-foreshadow-overview.css';
@@ -39,6 +41,8 @@
 @import './writer-search.css';
 @import './entity-highlight.css';
 @import './foreshadow-mark.css';
+@import './writer-world-map.css';
+@import './writer-world-map-panels.css';
 
 /* ---------- 页面外壳 ----------
    `.app-view` 在本项目仅为路由标记类（无定位样式），故需自带
@@ -187,6 +191,7 @@ body.is-resizing .splitter {
   contain: layout paint;
   min-width: 180px;
   max-width: 480px;
+  position: relative; /* 关系大图左栏插槽的定位包含块 */
   transition:
     width var(--dur-slow) var(--ease),
     min-width var(--dur-slow) var(--ease),
@@ -280,6 +285,7 @@ body.is-resizing .splitter {
   contain: layout paint;
   min-width: 450px;
   max-width: 850px;
+  position: relative; /* 关系大图右栏插槽的定位包含块 */
   /* min-width 必须与 width 同步插值：展开时二者都从 0 起插（min-width 450·p /
      width W·p，W 为当前栏宽），全程 min-width ≤ width，钳位不会把 width 卡在下限上
      （否则前 ~73% 视觉僵停、末段才滑出）。 */
@@ -330,6 +336,15 @@ body.is-resizing .splitter {
      240ms 的有效可感知段只剩 ~80ms，肉眼等同瞬切。
      fill-mode 取 backwards：避免动画结束后 transform 常驻，为面板永久生成包含块。 */
   animation: wf-enter-up var(--dur-slow) var(--ease) backwards;
+}
+
+/* 设定档案的图视图容器（势力架构 / 角色关系图）：作为中栏 `.ep-view` 的 flex
+   子级铺满，切换时由 `wf-enter-fade` 纯淡入。只动 opacity，不写 transform，
+   避免动画期间影响 CanvasGraph 的尺寸 / 连线测量；切回卡片不套本容器。 */
+.dossier-graph-stage {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 /* ---------- 侧栏两层：栏容器内衬 + 栏内区块 ----------

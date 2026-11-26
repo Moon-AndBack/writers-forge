@@ -1,5 +1,5 @@
 /**
- * 设定档案单卡（中栏网格单元）：名称 + 子类型标签 + 别名 + 正文截断 + 关系行。
+ * 设定档案单卡（中栏网格单元）：名称（标题行内紧跟性别标签）+ 子类型标签 + 别名 + 正文截断 + 关系行。
  *
  * 从 `DossierView.tsx` 迁出（该文件当时已逼近 500 行上限）。本文件只负责单卡渲染：
  * - 别名行：前 3 个，可换行，无「+N」；
@@ -18,6 +18,7 @@ import { useOverflowPopup } from '../../../components/useOverflowPopup'
 import type { OverflowPopupControl } from '../../../components/useOverflowPopup'
 import { EntityCardMorePopup } from '../entities/EntityCardMorePopup'
 import { PencilIcon } from '../icons'
+import { characterGenderLabel } from './characterGender'
 import { dossierCardRelations } from './dossierCardRelations'
 import type { DossierRow } from './dossierTree'
 import { FirstAppearanceLine } from './FirstAppearanceLine'
@@ -67,7 +68,7 @@ export interface DossierCardProps {
   onPopupControl?: (rowId: number, control: OverflowPopupControl | null) => void
 }
 
-/** 单条设定卡：名称 + 子类型标签（有值才显示）+ 别名标签 + 正文前 4 行（逐段缩进）+ 关系标签；选中态落卡自身（无位移 / 缩放）。
+/** 单条设定卡：名称（性别标签紧随其后的标题行内，角色且有值）+ 子类型标签 + 别名标签 + 正文前 4 行（逐段缩进）+ 关系标签；选中态落卡自身（无位移 / 缩放）。
  * 以 `memo` 包裹：父层悬停 / 弹窗开关等重渲染不牵连同网格的其它卡（props 均引用稳定）。 */
 export const DossierCard = memo(function DossierCard({
   row,
@@ -95,6 +96,9 @@ export const DossierCard = memo(function DossierCard({
   const hasDesc = paragraphs.length > 0
   const hasName = row.name.trim() !== ''
   const typeLabel = row.subType.trim() === '' ? null : row.subType
+  // 角色性别：预设 code 走 i18n，自定义原文原样展示；空串 = 未设定，不渲染 chip。
+  // 映射与实体悬停卡共用，避免两套 code → 文案逻辑。
+  const genderLabel = characterGenderLabel(row.gender, t)
   // 别名以独立标签展示，最多前三个，可换行（无「+N」）。
   const aliasChips = row.aliases.slice(0, 3)
   // 关系胶囊数据（全量；出边「下级 文心城」+ 入边「上级 砚境」同口径，映射走 i18n；
@@ -108,7 +112,7 @@ export const DossierCard = memo(function DossierCard({
     Object.prototype.hasOwnProperty.call(firstAppearances.map, row.id)
       ? firstAppearances.map[row.id]
       : undefined
-  const relations = dossierCardRelations(row.relations, relationLabels)
+  const relations = dossierCardRelations(row.relations, relationLabels, row)
   // 本卡自身（实体模块 + 预设分类）的色系类名：仅右上类别标签使用。
   const ownChipClass = entityChipClass(row.entityType, row.presetKey)
 
@@ -166,6 +170,15 @@ export const DossierCard = memo(function DossierCard({
           <h3 className="wf-entity-card__title dossier-card__name">
             {hasName ? row.name : t('unnamed')}
           </h3>
+          {genderLabel !== null ? (
+            // 性别紧跟名称：角色且有值时展示，弱化胶囊沿用别名同款样式。
+            <Tag
+              tone="neutral"
+              className="dossier-card__chip dossier-card__chip--alias dossier-card__gender"
+            >
+              {genderLabel}
+            </Tag>
+          ) : null}
           {typeLabel ? (
             <Tag tone="neutral" className={`dossier-card__type ${ownChipClass}`}>
               {typeLabel}

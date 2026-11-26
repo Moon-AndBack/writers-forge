@@ -22,6 +22,9 @@ import { ChatMessage } from './ai/ChatMessage'
 import { AiComposerStatus } from './ai/AiComposerStatus'
 import { useContextUsage } from './ai/useContextUsage'
 import { useEditorMetrics } from './ai/useEditorMetrics'
+import { useProofread } from './ai/proofread/useProofread'
+import { ProofreadView } from './ai/proofread/ProofreadView'
+import type { ChapterStatus } from '../chapters/chapterTree'
 
 /** 失焦期选区镜像饰带类名（样式见 `styles/writer-ai-marks.css` 的 `.ai-selection-mirror`）。 */
 const AI_SELECTION_MIRROR_CLASS = 'ai-selection-mirror'
@@ -31,6 +34,8 @@ export interface AiPanelProps {
   chapterId: number | null
   /** 当前章的「卷名 · 章名」（携带全文时气泡用它替代正文；缺失时退回功能名）。 */
   chapterPath?: string
+  /** 当前章状态（`done` → 定稿只读，校对据此提示；缺失时用编辑器可编辑态兜底）。 */
+  chapterStatus?: ChapterStatus | null
   /**
    * 全书章 id → 位置串（「卷X 卷名 · 第X章 章名」），用于跨章回复的来源提示；
    * 由 `RightPane` 经 `formatChapterPlace` 记忆化生成（不向本面板传整棵章节树）。
@@ -40,6 +45,11 @@ export interface AiPanelProps {
   onOpenChapter: (chapterId: number) => void
   /** 页签是否可见（用于惰性加载）。 */
   active: boolean
+  /**
+   * 视图切换上报（`chat` / `proofread`）：右栏页签据此把 AI 项文案换成「校对」，
+   * 返回对话或卸载时复位。缺省不关心。
+   */
+  onModeChange?: (mode: 'chat' | 'proofread') => void
 }
 
 /**
@@ -62,6 +72,9 @@ export interface AiPanelProps {
  * 写回配置并广播（见 `useAiModels.selectModel` / `aiConfigSync`）；设置页改服务商 /
  * 模型也会经事件同步回面板，避免拿旧服务商的模型名发送。
  *
+ * 视图：会话栏右侧「校对」进入本章校对（`ProofreadView`）。结果只存内存，
+ * 切章 / 切书清空；切回对话或切页签保留已完成条目（状态机见 `useProofread`）。
+ *
  * 会话：同一本书可保存多条会话（跨章共享，切章不打断生成），头部会话栏一行承载
  * 「当前会话下拉 + ⋯ 操作 + 新建」（见 `AiSessionBar`）；默认打开该书最近一条
  * （见 `useAiSessions`），「新建」进入未落库草稿，首次发送时才创建会话；
@@ -76,14 +89,28 @@ export function AiPanel({
   bookId,
   chapterId,
   chapterPath,
+  chapterStatus = null,
   chapterPlaces,
   onOpenChapter,
-  active
+  active,
+  onModeChange
 }: AiPanelProps) {
   const { t } = useTranslation('ai')
   const { t: tCommon } = useTranslation('common')
   const { show: showToast, node: toastNode } = useToast()
   const { editor } = useRichTextEditor('chapter')
+
+  /** 面板视图：对话 / 本章校对。校对结果状态在 hook 内，跨视图保留。 */
+  const [mode, setMode] = useState<'chat' | 'proofread'>('chat')
+
+  // 视图切换上报右栏页签（AI 项文案随之换成「校对」）：用 ref 取最新回调，
+  // 卸载时复位为对话，避免面板重新挂载后残留「校对」标签。
+  const onModeChangeRef = useRef(onModeChange)
+  useEffect(() => {
+    onModeChangeRef.current = onModeChange
+    onModeChangeRef.current?.(mode)
+  }, [mode, onModeChange])
+  useEffect(() => () => onModeChangeRef.current?.('chat'), [])
 
   /* ---------- 模型（写回全局配置） ---------- */
 
@@ -158,6 +185,31 @@ export function AiPanel({
       onSessionCreated: notifySessionCreated,
       onSessionTitled: handleSessionTitled
     })
+
+  /**
+   * 本章校对：状态机挂在这里而不是 `ProofreadView`，切回对话 / 切页签时视图卸载，
+   * 但已完成结果仍保留；切章 / 切书由 hook 自行清空。
+   */
+  const proofread = useProofread({
+    editor,
+    bookId,
+    chapterId,
+    chapterStatus,
+    active: active && mode === 'proofread',
+    chatBusy: generating
+  })
+  const { status: proofreadStatus, stop: proofreadStop } = proofread
+
+  const handleOpenProofread = useCallback((): void => {
+    if (generating || compressing || hydrating) return
+    setMode('proofread')
+  }, [compressing, generating, hydrating])
+
+  const handleBackToChat = useCallback((): void => {
+    // 切视图前显式中止在途批次，避免对话立刻发请求与校对并发。
+    if (proofreadStatus === 'running') proofreadStop()
+    setMode('chat')
+  }, [proofreadStatus, proofreadStop])
 
   /* ---------- 回插（选区快照随消息走，见 `ai/useApplyToEditor`） ---------- */
 
@@ -296,6 +348,15 @@ export function AiPanel({
     )
   }
 
+  if (mode === 'proofread') {
+    return (
+      <>
+        <ProofreadView controller={proofread} onBack={handleBackToChat} />
+        {toastNode}
+      </>
+    )
+  }
+
   const modelHint = modelsState.loading
     ? t('panel.model.loading')
     : modelOptions.length === 0 && modelsState.error === null
@@ -344,11 +405,12 @@ export function AiPanel({
         <AiSessionBar
           sessions={sessionList}
           activeSessionId={activeSessionId}
-          busy={generating}
+          busy={generating || compressing || hydrating}
           onSelect={selectSession}
           onCreate={handleNewSession}
           onRename={renameSession}
           onDelete={removeSession}
+          onProofread={handleOpenProofread}
         />
       )}
 

@@ -128,9 +128,34 @@ export interface AiChatCompleteResult {
 }
 
 /**
+ * 章节校倒入参（`ai:proofread:run`）。
+ *
+ * 非流式：`requestId` 由调用方生成，用于取消与单段重试归位；同一 sender 复用同一
+ * `requestId` 时主进程先中止旧请求。温度 / 输出上限 / 超时由主进程固定。
+ */
+export interface AiProofreadRunInput {
+  requestId: string
+  /** 1–4 条：system 约束 + 待校对段落上下文；单条正文 ≤10 万字符。 */
+  messages: AiChatMessage[]
+  /** 缺省回退到当前配置的服务商。 */
+  provider?: AiProviderId
+  /** 缺省回退到当前配置的模型。 */
+  model?: string
+}
+
+/** 校对结果：失败以 `ok=false` + 脱敏错误表达，不抛异常。 */
+export interface AiProofreadRunResult {
+  ok: boolean
+  text?: string
+  usage?: AiUsage
+  error?: AiError
+}
+
+/**
  * AI 域 preload 暴露面（挂载于 `window.api.ai`）。
  *
- * 通道对应关系见 `main/ipc/ai.ts` 的 `registerAiIpc` 注释块，两侧须同步。
+ * 通道对应关系见 `main/ipc/ai.ts` 的 `registerAiIpc` 注释块与
+ * `main/ipc/aiProofread.ts` 的注册注释，两侧须同步。
  */
 export interface AiApi {
   /** 配置：只读非敏感视图 + 写补丁。 */
@@ -182,6 +207,15 @@ export interface AiApi {
     complete: (input: AiChatCompleteInput) => Promise<AiChatCompleteResult>
     /** 订阅流式事件（delta / done / error），返回退订函数（组件卸载时必调）。 */
     onStream: (callback: (event: AiStreamEvent) => void) => AiStreamUnsubscribe
+  }
+  /**
+   * 章节校对：非流式取回完整文本，由调用方解析 JSON 并判定 `invalid_response`。
+   * 与 `chat` 的在途请求表 / `ai:chat:*` 流式事件完全隔离。
+   */
+  proofread: {
+    run: (input: AiProofreadRunInput) => Promise<AiProofreadRunResult>
+    /** 中止指定 sender 名下的校对请求；无在途请求返回 false。 */
+    abort: (input: { requestId: string }) => Promise<boolean>
   }
   /** 会话：按书归属（与章解耦）。 */
   sessions: {

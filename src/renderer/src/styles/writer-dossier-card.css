@@ -1,10 +1,10 @@
 /* ============================================================
    设定档案卡片：别名 / 关系摘要标签（chip）
    ------------------------------------------------------------------
-   类别仍用通用 `Tag`（`dossier-card__type`）；别名与关系摘要复用 `Tag` 的
+   类别仍用通用 `Tag`（`dossier-card__type`）；别名 / 性别与关系摘要复用 `Tag` 的
    结构（`.wf-tag`），仅在本域覆写尺寸。圆角 / 底色 / 描边 / hover 统一由
    全局胶囊层（`chip-pill.css` + `chip-pill-tokens.css`）提供，模块基色与预设子类色
-   由业务侧挂 `.chip-m-*` / `.chip-p-*`。别名不带分类语义，故在本域单独豁免实色底
+   由业务侧挂 `.chip-m-*` / `.chip-p-*`。别名与性别不带分类语义，故在本域单独豁免实色底
    （见 `.dossier-card__chip--alias`）；关系摘要仍按对端模块 + 预设分类取色。
    hover 仅颜色 / 描边变化，无位移 / 缩放（§8）。
    ============================================================ */
@@ -28,8 +28,8 @@
   max-width: 100%;
 }
 
-/* 别名标签：不参与胶囊实色配色（别名不带分类语义），保持无底色 + 淡描边 +
-   弱化文字，与关系胶囊（带目标实体分类色）在视觉上明确区分。 */
+/* 无分类语义的弱化胶囊（meta 行别名 / 标题行性别）：不参与胶囊实色配色，保持无底色 +
+   淡描边 + 弱化文字，与关系胶囊（带目标实体分类色）在视觉上明确区分。 */
 .dossier-card__chip--alias.wf-tag {
   --chip-bg: transparent;
   --chip-fg: var(--text-mute);
@@ -37,6 +37,17 @@
   background: transparent;
   color: var(--text-mute);
   border-color: color-mix(in srgb, var(--text) 18%, transparent);
+}
+
+/* 标题行性别（角色且有值，紧跟名称之后）：与类别标签同档内衬 / 字号；配色复用上面的
+   `.dossier-card__chip--alias` 弱化胶囊。双类选择器 (0,2,0) 确保压过 `.wf-tag`
+   默认的 0 10px 内衬，不受样式加载次序影响；长值收缩与省略沿用 `.wf-tag` /
+   `.wf-tag__label`，不撑破标题行。 */
+.wf-entity-card__head .dossier-card__gender {
+  padding: 1px 8px;
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  line-height: 1.6;
 }
 
 /* 类别标签：同样接入全局胶囊层，尺寸与上面的 chip 对齐；flex / 右对齐等

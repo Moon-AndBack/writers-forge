@@ -46,6 +46,7 @@ const ERROR_MESSAGES: Record<AiError['code'], string> = {
   rate_limit: 'Rate limit or quota exceeded',
   invalid_request: 'Invalid request parameters',
   upstream: 'Upstream service error',
+  invalid_response: 'Model response could not be parsed or has invalid structure',
   aborted: 'Request aborted',
   unknown: 'Unknown AI failure',
   plan_restricted: 'Request rejected by plan / tier restriction',

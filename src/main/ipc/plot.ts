@@ -60,21 +60,10 @@ function isOptionalContentJson(value: unknown): value is string | null | undefin
   return value === undefined || isValidRichTextJson(value)
 }
 
-/** 校验结构化纪元：undefined / null / ''（未设置）/ bc 纪前 / zero 元年 / ad 纪后。 */
-function isOptionalTimeEra(value: unknown): value is string | null | undefined {
-  return (
-    value === undefined ||
-    value === null ||
-    (typeof value === 'string' && (value === '' || ['bc', 'zero', 'ad'].includes(value)))
-  )
-}
-
-/** 校验结构化年份：undefined / null（未设置）/ 非负整数（负数视为非法）。 */
+/** 校验结构化年份：undefined / null（未定年）/ 任意整数（负 = 纪前，0 = 元年，正 = 纪后）。 */
 function isOptionalTimeYear(value: unknown): value is number | null | undefined {
   return (
-    value === undefined ||
-    value === null ||
-    (typeof value === 'number' && Number.isInteger(value) && value >= 0)
+    value === undefined || value === null || (typeof value === 'number' && Number.isInteger(value))
   )
 }
 
@@ -161,7 +150,6 @@ function sanitizeSceneInput(value: unknown): CreatePlotSceneInput | undefined {
   const record = value as Record<string, unknown>
   if (
     !isOptionalString(record.timeText) ||
-    !isOptionalTimeEra(record.timeEra) ||
     !isOptionalTimeYear(record.timeYear) ||
     !isOptionalString(record.timeDesc) ||
     !isOptionalString(record.title) ||
@@ -172,7 +160,6 @@ function sanitizeSceneInput(value: unknown): CreatePlotSceneInput | undefined {
   }
   const input: CreatePlotSceneInput = {}
   if (typeof record.timeText === 'string') input.timeText = record.timeText
-  if (typeof record.timeEra === 'string') input.timeEra = record.timeEra
   if (typeof record.timeYear === 'number') input.timeYear = record.timeYear
   if (record.timeYear === null) input.timeYear = null
   if (typeof record.timeDesc === 'string') input.timeDesc = record.timeDesc
@@ -190,7 +177,6 @@ function sanitizeScenePatch(value: unknown): UpdatePlotScenePatch | null | undef
   const record = value as Record<string, unknown>
   if (
     !isOptionalString(record.timeText) ||
-    !isOptionalTimeEra(record.timeEra) ||
     !isOptionalTimeYear(record.timeYear) ||
     !isOptionalString(record.timeDesc) ||
     !isOptionalString(record.title) ||
@@ -201,7 +187,6 @@ function sanitizeScenePatch(value: unknown): UpdatePlotScenePatch | null | undef
   }
   const patch: UpdatePlotScenePatch = {}
   if (typeof record.timeText === 'string') patch.timeText = record.timeText
-  if (typeof record.timeEra === 'string') patch.timeEra = record.timeEra
   if (typeof record.timeYear === 'number') patch.timeYear = record.timeYear
   if (record.timeYear === null) patch.timeYear = null
   if (typeof record.timeDesc === 'string') patch.timeDesc = record.timeDesc
@@ -227,6 +212,7 @@ function sanitizeScenePatch(value: unknown): UpdatePlotScenePatch | null | undef
  * - plot:deleteLine  (id: number)                                 → boolean（软删除，级联软删其下场景）
  * - plot:createScene (bookId: string, lineId: number, input?)     → PlotSceneRow | null
  * - plot:updateScene (id: number, patch?)                         → PlotSceneRow | null
+ *   （场景时间 `timeYear` 为带符号整数：负 = 纪前 / 0 = 元年 / 正 = 纪后；null = 未定年）
  * - plot:deleteScene (id: number)                                 → boolean（软删除）
  * - plot:listSceneEntities (sceneId: number)                      → PlotSceneEntityRow[]
  * - plot:setSceneEntities  (sceneId: number, rows: Array<{ entityId, role?, sortOrder? }>)

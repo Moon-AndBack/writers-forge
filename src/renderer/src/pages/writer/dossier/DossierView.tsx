@@ -20,6 +20,7 @@ import DossierEditDialog from './DossierEditDialog'
 import { useDossierFilters } from './dossierFilterContext'
 import { filterDossierRows } from './dossierFilterMatch'
 import DossierRelationsDialog from './DossierRelationsDialog'
+import CharacterGraphView from './characterGraph/CharacterGraphView'
 import type { DossierBundle } from './dossierTree'
 import OrgChartView from './orgChart/OrgChartView'
 
@@ -61,8 +62,8 @@ export default function DossierView({ bundle }: DossierViewProps) {
   const [createOpen, setCreateOpen] = useState(false)
   // 「新建」入口回调保持稳定引用，避免标题栏动作节点每次渲染重新注册。
   const openCreate = useCallback(() => setCreateOpen(true), [])
-  // 势力模块视图：卡片网格 / 组织架构（其余四域固定卡片，标题栏不渲染切换器）。
-  const [viewMode, setViewMode] = useState<'cards' | 'org'>('cards')
+  // 角色模块视图：卡片网格 / 人物关系图（势力为卡片 / 组织架构；其余三域固定卡片）。
+  const [viewMode, setViewMode] = useState<'cards' | 'org' | 'graph'>('cards')
   // 编辑弹窗当前打开的行 id（null = 关闭；境界体系无类别选择器，仅改名称 / 别名）。
   const [editId, setEditId] = useState<number | null>(null)
   // 关联关系弹窗当前打开的行 id（null = 关闭；境界体系模块不挂入口）。
@@ -305,21 +306,45 @@ export default function DossierView({ bundle }: DossierViewProps) {
     nestedHover !== null && rows.some((row) => row.id === nestedHover.sourceRowId)
       ? nestedHover.anchor
       : null
-  // 架构视图仅势力模块可选；切换器在标题栏动作组首位，其它四域不显示。
-  const isOrgView = module === 'factions' && viewMode === 'org'
+  // 架构视图仅势力模块可选；关系图仅角色模块可选。切换器在标题栏「新建」之后、
+  // 筛选行之前，其它三域不显示。模块切换由 `key={module}` 重挂载回卡片。
+  // 视图模式按模块归一：跨模块残留的非法模式（势力 'graph' / 角色 'org'）回退卡片，
+  // 避免 Segmented 拿到不存在的选项、显示成无选中项。
+  const activeViewMode: 'cards' | 'org' | 'graph' =
+    module === 'factions'
+      ? viewMode === 'graph'
+        ? 'cards'
+        : viewMode
+      : module === 'characters'
+        ? viewMode === 'org'
+          ? 'cards'
+          : viewMode
+        : 'cards'
+  const isOrgView = module === 'factions' && activeViewMode === 'org'
+  const isGraphView = module === 'characters' && activeViewMode === 'graph'
   // 标题栏视图切换配置：对象 memo 稳定，避免每次渲染重注册标题栏动作节点。
   const view = useMemo(
-    () => (module === 'factions' ? { mode: viewMode, onChange: setViewMode } : undefined),
-    [module, viewMode]
+    () =>
+      module === 'factions' || module === 'characters'
+        ? { mode: activeViewMode, onChange: setViewMode }
+        : undefined,
+    [module, activeViewMode]
   )
 
   return (
     <>
       <DossierActivityActions module={module} onCreate={openCreate} view={view} />
 
-      {isOrgView ? (
-        <div className="editor-scroll is-org">
-          <OrgChartView bookId={bundle.bookId} />
+      {/* 架构 / 关系图视图直接铺满中栏：不套 `.editor-scroll`，避免 20px 内衬与滚动槽挤压画布。
+          图形视图用 keyed 容器在切入时纯淡入；只动 opacity，不影响 CanvasGraph 的尺寸测量。
+          切回卡片不套外层动画（卡片自身的 `wf-enter-up` 已足够）。 */}
+      {isOrgView || isGraphView ? (
+        <div key={activeViewMode} className="wf-enter-fade dossier-graph-stage">
+          {isOrgView ? (
+            <OrgChartView bookId={bundle.bookId} activeId={activeId} onSelect={onSelect} />
+          ) : (
+            <CharacterGraphView bundle={bundle} />
+          )}
         </div>
       ) : (
         <div className="editor-scroll">

@@ -116,10 +116,19 @@ span.entity-highlight:hover {
 .entity-card-head {
   display: flex;
   align-items: center;
-  /* 名字靠左、模块胶囊贴最右：两端对齐，名字过长时只压缩名字。 */
+  /* 名字 + 性别靠左、模块胶囊贴最右：两端对齐，名字过长时只压缩左侧组合。 */
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 4px;
+}
+
+/* 名字与性别成组：剩余宽度归名字，性别只占自身宽度，类别胶囊仍贴右。 */
+.entity-card-head-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .entity-card-type {
@@ -132,6 +141,21 @@ span.entity-highlight:hover {
      未命中时回落到弱化文字色底 + 面板色文字，保证仍可读。 */
   background: var(--chip-bg, var(--text-dim));
   color: var(--chip-fg, var(--pane));
+}
+
+/* 标题行性别 chip（角色有值时显示）：沿用设定库卡片的弱化胶囊——透明底 + 弱化文字
+   + 18% 文字色描边；长自定义值收缩并省略，不撑破标题行。 */
+.entity-card-gender {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: transparent;
+  color: var(--text-mute);
+  border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+  border-radius: var(--r-pill);
 }
 
 /* 别名 / 关系的胶囊列表：值与值之间自动换行留 4px 间距。 */

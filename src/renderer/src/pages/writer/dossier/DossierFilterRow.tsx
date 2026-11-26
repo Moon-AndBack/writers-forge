@@ -1,10 +1,12 @@
 /**
  * 设定五域标题栏筛选行（非编辑态）：分类下拉 + 搜索框。
  *
- * 位置在标题栏动作组内、势力模块「卡片 / 架构」切换与「新建」加号之后
- * （顺序：视图切换（若有）｜ 加号 ｜ 分类下拉 + 搜索框）；
+ * 位置在标题栏动作组内、「新建」加号与势力模块「卡片 / 架构」切换之后
+ * （顺序：加号 ｜ 视图切换（若有）｜ 分类下拉 + 搜索框）；
  * 由 `DossierActivityActions` 按富文本聚焦态切换——聚焦编辑时整行让位给
  * `RichTextToolbar`，离开正文后换回本行（没有单独「退出编辑」按钮）。
+ * 势力切到架构视图时整行由 `ModuleActivityActions` 的筛选槽视觉收起（`inert`），
+ * 架构视图不接任何筛选条件，切回卡片视图后筛选行展开、原条件恢复。
  *
  * 展示骨架与输入行为在通用行 `components/TitleBarFilterRow`（与伏笔 / 灵感共用）；
  * 本文件只负责注入本域的数据：
@@ -35,16 +37,17 @@ export default function DossierFilterRow({ module }: DossierFilterRowProps) {
   const { t } = useTranslation('dossier')
   const { bookId, filters, setFilter } = useDossierFilters()
   const entry = filters[module]
-  const hasSubtype = MODULE_HAS_SUBTYPE[module]
-  const subtypes = useDossierSubtypes(bookId, hasSubtype ? MODULE_ENTITY_TYPE[module] : null)
+  const supportsSubtype = MODULE_HAS_SUBTYPE[module]
+  const subtypes = useDossierSubtypes(bookId, supportsSubtype ? MODULE_ENTITY_TYPE[module] : null)
 
   // 分类被删除后回落「全部分类」：只在成功拉取后校验；加载中 / 拉取失败不重置。
   useEffect(() => {
+    if (!supportsSubtype) return
     if (!subtypes.loaded) return
     if (entry.subtype === FILTER_ALL) return
     if (subtypes.rows.some((row) => String(row.id) === entry.subtype)) return
     setFilter(module, { subtype: FILTER_ALL })
-  }, [entry.subtype, module, setFilter, subtypes])
+  }, [entry.subtype, module, setFilter, subtypes, supportsSubtype])
 
   const options = useMemo(
     () => [
@@ -61,7 +64,7 @@ export default function DossierFilterRow({ module }: DossierFilterRowProps) {
     [module, setFilter]
   )
 
-  const select: TitleBarFilterSelect | undefined = hasSubtype
+  const select: TitleBarFilterSelect | undefined = supportsSubtype
     ? {
         value: entry.subtype,
         options,

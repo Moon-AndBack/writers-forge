@@ -94,6 +94,7 @@ const ai = {
     rate_limit: 'Too many requests, please retry later',
     invalid_request: 'Invalid request parameters, please check the Base URL and model ID',
     upstream: 'The provider returned an error, please retry later',
+    invalid_response: 'The model returned content that could not be parsed; please retry',
     aborted: 'Request cancelled',
     unknown: 'Unknown error, please retry later',
     plan_restricted:
@@ -204,6 +205,102 @@ const ai = {
     },
     chat: {
       send: 'Send'
+    },
+    proofread: {
+      entry: 'Proofread',
+      entryAria: 'Proofread this chapter',
+      title: 'Chapter proofread',
+      back: 'Back to chat',
+      strength: {
+        label: 'Strength',
+        conservative: 'Conservative',
+        fluent: 'Fluent',
+        conservativeHint:
+          'Only typos, punctuation and clear grammar errors; leave optional style changes alone',
+        fluentHint: 'May adjust word order and collocations without changing the information'
+      },
+      summary: '{{segments}} paragraphs · {{chars}} characters · {{requests}} requests',
+      start: 'Start proofreading',
+      stop: 'Stop',
+      rerun: 'Proofread again',
+      progress: {
+        text: '{{completed}} / {{total}} segments done, {{failed}} failed',
+        failed: '{{count}} failed',
+        label: 'Proofread progress',
+        retry: 'Retry failed segments'
+      },
+      filter: {
+        label: 'Filter proofread results',
+        all: 'All',
+        typo: 'Typos',
+        punctuation: 'Punctuation',
+        grammar: 'Grammar',
+        wording: 'Wording',
+        unapplicable: 'Not applicable'
+      },
+      select: {
+        all: 'Select all applicable',
+        none: 'Clear selection',
+        count: '{{selected}} / {{total}} selected'
+      },
+      apply: {
+        action: 'Apply selected ({{count}})',
+        applied: 'Applied {{count}} changes',
+        partial: 'Applied {{count}}, {{stale}} are no longer applicable',
+        stale: '{{count}} are no longer applicable',
+        allStale: 'All items are no longer applicable; proofread again',
+        none: 'No applicable items are selected',
+        readonly: 'This chapter is finalized and cannot be edited',
+        changed: 'The chapter changed; proofread again',
+        failed: 'Failed to apply changes; please retry'
+      },
+      issue: {
+        paragraph: 'Paragraph {{index}}',
+        toggleAria: 'Select the change for "{{original}}"',
+        deleted: 'Delete',
+        locate: 'Locate',
+        locateFailed: 'Could not locate this item in the chapter',
+        expand: 'Expand',
+        collapse: 'Collapse',
+        invalid: 'Not found',
+        ambiguous: 'Multiple matches',
+        overlap: 'Overlaps another item',
+        type: {
+          typo: 'Typo',
+          punctuation: 'Punctuation',
+          grammar: 'Grammar',
+          wording: 'Wording',
+          other: 'Other'
+        },
+        severity: {
+          high: 'High',
+          medium: 'Medium',
+          low: 'Low'
+        }
+      },
+      state: {
+        preparing: 'Reading the chapter…',
+        noChapter: 'Select a chapter first',
+        loading: 'The chapter is loading; please wait',
+        readonly: 'The chapter is read-only and cannot be proofread',
+        done: 'This chapter is finalized and cannot be proofread',
+        emptyChapter: 'This chapter has no text yet',
+        noKey: 'No API Key configured; add one in Settings first',
+        configError: 'AI configuration is unavailable; check the API Key and provider settings',
+        chatBusy: 'The chat is generating; stop it before proofreading',
+        recheck: 'Check again',
+        emptyResults: 'No changes needed',
+        failedAll: 'All segments failed; retry the failed segments',
+        filterEmpty: 'No items match this filter',
+        cancelled: 'Proofreading stopped; completed results are kept'
+      },
+      confirmLong: {
+        title: 'Proofread a long chapter',
+        message:
+          'This chapter has {{chars}} characters in {{segments}} paragraphs and will take {{requests}} requests, about 1–3 minutes. You can stop at any time.',
+        confirm: 'Continue',
+        cancel: 'Cancel'
+      }
     },
     apply: {
       replace: 'Replace selection',

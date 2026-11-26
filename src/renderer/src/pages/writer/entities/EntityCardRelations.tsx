@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import type { WorldEntityDetail } from '../../../../../preload/types/worldEntity'
 // 跨域复用档案域的胶囊纯函数（entities → dossier）：文案与配色与档案卡第四行同口径。
 import { entityChipClass, relationChipLabel } from '../dossier/relationChip'
+import type { KinPerson } from '../dossier/relationKin'
 import { useRelationLabels } from '../dossier/useRelationLabels'
 import { useChipOverflow } from '../../../components/useChipOverflow'
 import { useOverflowPopup } from '../../../components/useOverflowPopup'
@@ -28,6 +29,8 @@ const MORE_CHIP_CLASS = 'entity-card-chip--more'
 export interface EntityCardRelationsProps {
   /** 当前实体的关系摘要（主进程已返回，含 `peerId`）。 */
   relations: WorldEntityDetail['relations']
+  /** 当前实体自身（性别 / 出生年），供亲缘称谓按共同时间线比较。 */
+  self: KinPerson
   /** 布局签名（卡片内容宽实测值）：宽度变化时触发重新测量容量。 */
   layoutKey: number
   /** 是否允许关系胶囊 hover 展开对端详情；嵌套层传 false。 */
@@ -48,6 +51,7 @@ export interface EntityCardRelationsProps {
 
 export function EntityCardRelations({
   relations,
+  self,
   layoutKey,
   expandable,
   onChipEnter,
@@ -87,7 +91,7 @@ export function EntityCardRelations({
 
   const moreItems: EntityCardMoreItem[] = relations.slice(visibleCount).map((rel) => ({
     peerId: rel.peerId,
-    label: relationChipLabel(rel, relationLabels),
+    label: relationChipLabel(rel, relationLabels, self),
     chipClass: entityChipClass(rel.peerEntityType, rel.peerPresetKey)
   }))
 
@@ -109,7 +113,7 @@ export function EntityCardRelations({
               }
               onMouseLeave={chipsInteractive ? onChipLeave : undefined}
             >
-              {relationChipLabel(rel, relationLabels)}
+              {relationChipLabel(rel, relationLabels, self)}
             </span>
           ))}
           {hiddenCount > 0 ? (

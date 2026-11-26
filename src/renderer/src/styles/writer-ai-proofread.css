@@ -1,0 +1,343 @@
+/* ============================================================
+   写作视图 · 右栏 AI「校对」视图
+   ------------------------------------------------------------------
+   结构：`.rp-panel` 栏底 → 首行软底条（返回 / 强度 / 开始·停止·重跑）→
+   提示软底条（应用结果等）→ 进度软底卡（仅准备 / 运行中）→ 失败重试行 →
+   结果软底卡（筛选 / 全选工具条固定在卡内顶部，逐条建议在卡内滚动）→
+   底栏软底条（应用）。
+   对齐 AI 对话视图的「栏底 + 软底卡」层级（§8.2）：首行 / 进度 / 提示 / 结果 /
+   底栏各自是独立软底，互不嵌套；结果卡以 `.rp-card` 加本域覆盖承担剩余
+   高度与卡内滚动，空态由 `.proofread-empty` 自己成卡。
+   软底卡内的控件 / ghost hover / 进度轨道用 --control-on-soft 系（L4），
+   与 --soft-solid 软底拉开层次。hover 只改背景色，不使用 transform；行内
+   操作按钮按 §8.5 收到 22 高（--row-act）。颜色 / 圆角 / 时长全部取
+   theme.css 令牌。
+   ============================================================ */
+
+/* ---------- 首行：返回 / 强度 / 开始·停止·重跑 ----------
+   软底条（`.pane-region rp-card`）与结果卡同层，不与外层软底糊平；
+   窄栏（450px）优先让操作按钮换行，不回撑出横向滚动。 */
+.proofread-head {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.proofread-head .wf-btn {
+  flex: none;
+}
+
+/* 返回按钮走 secondary + `.wf-btn--on-soft`（首行软底上的 L4 控件底，
+   与重跑 / 重新检测同口径），常态有可见底色；图标仍 14px、控件高 32。 */
+.proofread-back .wf-btn__content > svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* 强度切换位于首行软底条上：轨道改用 L4 控件底，不改共享 .wf-seg 默认。 */
+.proofread-head .proofread-strength {
+  flex: none;
+  background: var(--control-on-soft);
+}
+
+/* 结果卡内逐条建议的 ghost 按钮：hover / 按压换成 L4 控件底，
+   避免与卡底色糊平。 */
+.proofread-row .wf-btn--ghost:hover:not(:disabled) {
+  background: var(--control-on-soft-hover);
+}
+
+.proofread-row .wf-btn--ghost:active:not(:disabled) {
+  background: var(--control-on-soft);
+}
+
+/* ---------- 首行右侧操作 ---------- */
+.proofread-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.proofread-actions > .wf-btn {
+  flex: none;
+}
+
+/* ---------- 进度（仅准备 / 运行中；完成后整块隐藏） ----------
+   与首行 / 提示 / 结果卡同挂 `.pane-region`：--soft-solid 软底 + --r-lg +
+   6px 内衬由通用类提供，本类只管纵向排布。软底卡内轨道改用 L4 控件底
+   （--control-on-soft），与 --soft-solid 拉开层次，不改共享 .wf-progress 默认。 */
+.proofread-progress {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.proofread-progress .wf-progress {
+  background: var(--control-on-soft);
+}
+
+.proofread-progress__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.proofread-progress__text {
+  min-width: 0;
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.proofread-progress__badge {
+  flex: none;
+}
+
+/* ---------- 失败段重试（完成后替代进度块的一行精简提示） ---------- */
+.proofread-failures {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 2px;
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.proofread-failures > .wf-btn {
+  flex: none;
+}
+
+/* ---------- 提示行（应用结果 / 取消 / 定位失败等，统一软底） ----------
+   与首行 / 结果卡同挂 `.pane-region`；文字仍为 micro + --text-dim，
+   不因软底改变文字层级。 */
+.proofread-notice {
+  flex: none;
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 筛选 / 批量勾选（结果卡内顶部，固定不滚动） ----------
+   与列表同处一张软底卡：工具条 `flex: none` 固定在卡内顶部，列表在下方
+   吸收剩余高度并滚动。横向不再追加栏级内衬，工具条与列表行外缘对齐；
+   卡内 Select / 按钮走 `.on-soft` 的 L4 控件底（见 form.css）。 */
+.proofread-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.proofread-toolbar > .wf-select {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.proofread-toolbar > .wf-btn {
+  flex: none;
+}
+
+/* ---------- 结果卡：工具条 + 列表 ----------
+   软底 / 圆角 / 6px 内衬由 `.pane-region rp-card` 提供；本类覆盖
+   `.rp-card` 的 `flex: none`，让卡片吸收剩余高度，卡内纵向排列工具条
+   与列表（6px 与栏内间距同档）。 */
+.proofread-results.rp-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* 列表在卡内吸收剩余高度并滚动，只负责纵向排列与 1px 行缝。
+   行常态透明（露出卡片软底），hover 才出 --control-on-soft。 */
+.proofread-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* 空态软底卡：无结果时 EmptyState 自身充当列表卡，占满剩余高度并居中。 */
+.proofread-empty {
+  flex: 1;
+  background: var(--soft-solid);
+  border-radius: var(--r-lg);
+}
+
+/* 数据行：§8.5 行内 gap 10 / 内衬 8×10；常态透明（露出列表卡软底），
+   hover 才换 --control-on-soft。 */
+.proofread-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-lg);
+  transition: background var(--dur-fast) var(--ease);
+}
+
+.proofread-row:hover {
+  background: var(--control-on-soft);
+}
+
+.proofread-row.is-disabled:hover {
+  background: transparent;
+}
+
+.proofread-row__check {
+  flex: none;
+  margin-top: 2px;
+}
+
+.proofread-row__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.proofread-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-micro);
+  line-height: 1.4;
+  color: var(--text-mute);
+}
+
+.proofread-row__status {
+  color: var(--warn);
+}
+
+/* 正文按钮：默认两行截断，展开后完整显示；保留按钮焦点环。 */
+.proofread-row__text {
+  display: -webkit-box;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-body);
+  line-height: 1.6;
+  color: var(--text);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.proofread-row__text.is-expanded {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+
+.proofread-row__text:disabled {
+  cursor: default;
+}
+
+.proofread-row__text:focus-visible {
+  border-radius: var(--r-lg);
+  outline: 2px solid color-mix(in srgb, var(--brand) 60%, transparent);
+  outline-offset: 2px;
+}
+
+.proofread-row__original {
+  color: var(--text-dim);
+}
+
+.proofread-row__arrow {
+  padding: 0 4px;
+  color: var(--text-mute);
+}
+
+.proofread-row__replacement {
+  color: var(--text);
+}
+
+.proofread-row.is-disabled .proofread-row__text,
+.proofread-row.is-disabled .proofread-row__original,
+.proofread-row.is-disabled .proofread-row__replacement {
+  color: var(--text-mute);
+}
+
+.proofread-row__reason {
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+  color: var(--text-mute);
+  overflow-wrap: anywhere;
+}
+
+/* 行内操作：22 高文本按钮（--row-act），与 32 控件区分。 */
+.proofread-row .wf-btn.proofread-row__expand,
+.proofread-row .wf-btn.proofread-row__locate {
+  flex: none;
+  height: var(--row-act);
+  min-height: var(--row-act);
+  padding: 0 8px;
+  font-size: var(--fs-micro);
+}
+
+.proofread-row__expand {
+  align-self: flex-start;
+}
+
+.proofread-row__locate {
+  margin-left: auto;
+}
+
+/* ---------- 底部应用（独立软底条，与保存条同口径 10×12） ----------
+   计数与 primary 应用按钮同行；软底与按钮形成 L3 → L4 层级，不用
+   border-top。 */
+.proofread-footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--soft-solid);
+  border-radius: var(--r-lg);
+}
+
+.proofread-footer__count {
+  min-width: 0;
+  font-size: var(--fs-micro);
+  color: var(--text-mute);
+  overflow-wrap: anywhere;
+}
+
+.proofread-footer > .wf-btn {
+  flex: none;
+  margin-left: auto;
+}
+
+/* ---------- 长章确认 ---------- */
+.proofread-confirm {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: 1.7;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}

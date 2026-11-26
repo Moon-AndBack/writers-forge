@@ -33,6 +33,11 @@ export interface WorkspaceLayoutProps {
   sideRef: RefObject<HTMLElement | null>
   /** 右栏元素引用（供右分隔条读取起始宽）。 */
   rightRef: RefObject<HTMLElement | null>
+  /**
+   * 是否用关系大图三栏插槽替换原位内容：`is-map` 期间只隐藏三栏可见性，
+   * 保留 DOM / 编辑器实例 / 草稿状态；不改宽度与拖拽逻辑。
+   */
+  mapOpen?: boolean
 }
 
 /**
@@ -59,7 +64,8 @@ export function WorkspaceLayout({
   leftHidden = false,
   rightHidden = false,
   sideRef,
-  rightRef
+  rightRef,
+  mapOpen = false
 }: WorkspaceLayoutProps) {
   const workspaceRef = useRef<HTMLDivElement>(null)
   // 窄窗断点（≤1240px）下 writer.css 强制隐藏右栏：视口预算按「实际不可见」计算。
@@ -76,7 +82,7 @@ export function WorkspaceLayout({
   } as CSSProperties
 
   return (
-    <div className="workspace" ref={workspaceRef} style={style}>
+    <div className={mapOpen ? 'workspace is-map' : 'workspace'} ref={workspaceRef} style={style}>
       {left}
 
       <Splitter

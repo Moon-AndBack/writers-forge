@@ -1,0 +1,204 @@
+/* ============================================================
+   帮助弹窗（HelpDialog）样式
+   由 components/dialogs/HelpDialog.tsx 直接 import（与 NewVolumeDialog /
+   ForeshadowCreateDialog 的约定一致：弹窗样式随组件加载）。
+   外壳复用 Modal + Window（xl 880px）：标题区 / 关闭按钮 / 底栏由 Window 提供，
+   此处只排两块内容（快捷键分组左右两栏 / 关于横向信息条）。
+   颜色、圆角、阴影一律取 styles/theme.css 令牌；字号只用 5 档；
+   表头与行分隔统一 `1px solid var(--line)`。
+   ============================================================ */
+
+/* ---------- 标题区：主标题 + 副标题两行 ---------- */
+.help-dialog__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* 字号 / 字重沿用 .wf-window__title（--fs-title / 700），此处只固定行高。 */
+.help-dialog__title {
+  line-height: 1.35;
+}
+
+.help-dialog__subtitle {
+  font-size: var(--fs-body);
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--text-mute);
+}
+
+/* 底栏只有一个「关闭」主按钮：auto margin 吸收左侧余量，落在右端
+   （footer 默认 justify-content: space-between，规则见 window.css）。 */
+.help-dialog__footer-btn {
+  margin-left: auto;
+}
+
+/* ---------- 内容：快捷键左右两栏 + 关于（滚动由 .wf-window__body 承担） ---------- */
+.help-dialog {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 左栏「全局 + 列表与输入框」、右栏「编辑器」各一张表；两栏顶部对齐，
+   列宽按 minmax(0, 1fr) 均分，长文案换行而不撑破弹窗。 */
+.help-shortcuts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 32px;
+  align-items: start;
+}
+
+.help-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* 分区之间以 1px 实线分隔，间距 24。 */
+.help-section + .help-section {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.help-section__title {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+/* ---------- 快捷键表 ---------- */
+.help-shortcuts {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-body);
+}
+
+.help-shortcuts thead th {
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-body);
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--text-mute);
+}
+
+.help-shortcuts thead th:last-child {
+  text-align: right;
+}
+
+/* 分组标题行（全局 / 编辑器 / 列表与输入框）：不加分隔线，只以上间距分组。 */
+.help-shortcuts__group {
+  padding: 16px 0 4px;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--text-mute);
+}
+
+.help-shortcuts tbody:first-of-type .help-shortcuts__group {
+  padding-top: 12px;
+}
+
+.help-shortcuts td {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+/* 最后一组最后一行不画收尾线，避免与「关于」分区上边线重复。 */
+.help-shortcuts tbody:last-of-type tr:last-child td {
+  border-bottom: 0;
+}
+
+/* 双类压过 `.help-shortcuts td`（0,1,1），保证操作名与键位列之间留白。 */
+.help-shortcuts td.help-shortcuts__action {
+  padding-right: 16px;
+}
+
+.help-shortcuts__keys {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 键位徽标：--row-act（22）与 Tag / Badge 同高，字号固定 --fs-micro，
+   圆角用 --r-lg（不另立例外）；底色 --soft-solid + 1px 底线强化「键帽」边界。 */
+.help-shortcuts__key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--row-act);
+  padding: 0 8px;
+  border-radius: var(--r-lg);
+  background: var(--soft-solid);
+  box-shadow: inset 0 -1px 0 var(--line);
+  font-family: var(--mono);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+/* ---------- 关于：横向信息条（常规宽度一行，空间不足自动换行） ---------- */
+.help-about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 24px;
+}
+
+.help-about__name {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.help-about__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+}
+
+.help-about__row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--fs-body);
+  line-height: 1.5;
+}
+
+.help-about__row dt {
+  color: var(--text-mute);
+}
+
+.help-about__row dd {
+  margin: 0;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.help-about__copyright {
+  margin: 0;
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+  color: var(--text-mute);
+}
+
+/* 防御性回退：正常最小窗口（902px）不会触发；窄于 760px 时双栏放不下，改回单列。 */
+@media (max-width: 760px) {
+  .help-shortcuts-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px 0;
+  }
+}

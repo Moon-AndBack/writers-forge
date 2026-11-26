@@ -34,20 +34,29 @@
     var(--panel-ring);
 }
 
-/* 正文摘要：统一 3 行裁剪（纯文本，保留换行）；吃满卡片剩余高度，同行卡片底部对齐。 */
+/* 正文摘要：统一 4 行裁剪（纯文本，保留换行）+ 段首缩进 2em（与设定卡正文同一口径）；
+   吃满卡片剩余高度，同行卡片底部对齐。 */
 .inspiration-card__desc {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
   flex: 1 1 auto;
+  /* 封顶 4 行（4 × 1.6 行高）：新版 Chromium 的 clamp 只限制自动高度、内容仍参与布局，
+     `flex: 1 1 auto` 会被卡片余高拉高使裁切点变大，故显式封顶兜住拉伸。 */
+  max-height: calc(4 * 1.6em);
   overflow: hidden;
   white-space: pre-line;
+  text-indent: 2em;
 }
 
-/* 空正文占位：弱化色，不与真实内容争夺注意力。 */
+/* 空正文占位：弱化色，不与真实内容争夺注意力；占位不是正文段首，不缩进。 */
 .inspiration-card__empty {
   color: var(--text-mute);
+}
+
+.inspiration-card__desc.is-empty {
+  text-indent: 0;
 }
 
 /* 标签行：壳已提供换行 + 4px 间距 + 统一胶囊规格；此处只保证不参与卡片高度拉伸。 */

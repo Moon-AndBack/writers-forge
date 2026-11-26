@@ -58,6 +58,15 @@ const dossier = {
     aliasesPlaceholder: 'Enter an alias',
     addAlias: 'Add alias'
   },
+  characterProfile: {
+    genderLabel: 'Gender',
+    genderUnset: 'Not set',
+    genderMale: 'Male',
+    genderFemale: 'Female',
+    genderCustom: 'Custom',
+    genderCustomLabel: 'Custom gender',
+    genderCustomPlaceholder: 'Enter gender'
+  },
   relationsDialog: {
     title: 'Relations'
   },
@@ -72,23 +81,65 @@ const dossier = {
     fit: 'Fit to canvas',
     zoomPercent: '{{percent}}%',
     memberCount: '{{count}} members',
-    childrenCount: '{{count}} children',
     collapse: 'Collapse {{count}} children',
     expand: 'Expand {{count}} children',
     reversed: 'Relation direction is reversed',
     emptyTitle: 'No hierarchy to show yet',
     emptyDesc:
       'Add superior / subordinate relations to factions and the organization chart will be built automatically',
+    unlinkedTitle: 'Unlinked factions',
+    unlinkedHint: 'Factions with no hierarchy, belonging or peer relations; click to view details',
+    legendPeer: 'Peer · dashed',
+    edgeSuperior: 'Superior',
+    edgeSubordinate: 'Subordinate',
+    edgeBelonging: 'Belongs to',
+    edgePeer: 'Peer',
     orphans: 'Not in the hierarchy',
     orphanHint: 'Factions with no superior and no subordinates',
     conflicts: {
       title: 'Data issues ({{count}})',
-      hint: 'The following relations conflict and were resolved in a renderable direction. They do not block the chart; fix them in Relations.',
+      hint: 'The following faction hierarchy relations conflict and were resolved in a renderable direction. They do not block the chart; fix them in Relations.',
       direction: 'Direction conflict',
       cycle: 'Cycle',
       line: '{{kind}}: {{names}}',
       multiParentLine: 'Multiple parents: {{child}} (extra parents {{parents}})',
       refs: 'Relation #{{ids}}'
+    }
+  },
+  characterGraph: {
+    viewLabel: 'Character view',
+    viewCards: 'Cards',
+    viewGraph: 'Graph',
+    canvasLabel: 'Character relationship graph',
+    zoomLabel: 'Canvas zoom',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    fit: 'Fit to canvas',
+    zoomPercent: '{{percent}}%',
+    hint: 'Drag nodes to rearrange; scroll or use the controls at the bottom-right to zoom. Arrows mark directed relations (including siblings with known seniority); lines without arrows mark symmetric ones. When seniority is unknown, siblings read brother / sister from the source and get no arrow.',
+    counts: '{{characters}} characters · {{relations}} relations',
+    relationCount: '{{count}} relations',
+    typeLabel: 'Characters',
+    unlinkedTitle: 'Unlinked characters',
+    unlinkedHint: 'Characters without relationships; click to view details',
+    resetLayout: 'Reset layout',
+    emptyNoRelationsTitle: 'No relationships yet',
+    emptyNoRelationsDesc:
+      'Switch back to Cards view and add relations from a character card’s Relations dialog. The graph will build automatically.',
+    duplicateWarning:
+      '{{count}} character pairs have multiple relations; the graph shows only one per pair',
+    legend: {
+      arrow: 'Arrow = directed (including siblings with known seniority)',
+      line: 'Line without arrow = symmetric (also siblings with unknown seniority)',
+      groups: 'Relation group counts'
+    },
+    group: {
+      kin: 'Kin',
+      mentorship: 'Mentorship',
+      rank: 'Rank',
+      friendly: 'Friendly',
+      hostile: 'Hostile',
+      other: 'Other'
     }
   },
   dialog: {
@@ -113,17 +164,17 @@ const dossier = {
     rankLabel: 'Rank',
     rankPlaceholder: 'e.g. 3',
     characterAge: {
-      title: 'Age',
+      title: 'Birth year',
       timeline: 'Timeline',
-      era: 'Era',
-      eraUnset: 'Not set',
-      year: 'Year',
-      yearPlaceholder: 'e.g. 123',
-      age: 'Age',
-      agePlaceholder: 'e.g. 12',
-      birthYear: 'Estimated birth: {{year}}',
+      birthYearLabel: 'Birth year',
+      birthYearPlaceholder: 'e.g. 111 or -20',
+      birthYear: 'Birth year: {{year}}',
       unsetHint:
-        'Each timeline stores its own anchor. Fill in era, year and age, then click Save at the bottom.'
+        'Each timeline stores its own birth year. Enter a birth year, then click Save at the bottom.',
+      incompleteHint:
+        'Birth year is empty or invalid: these inputs are not applied yet; an existing birth year for this timeline is kept until valid.',
+      birthYearInvalid: 'Birth year must be an integer',
+      clearAnchor: 'Clear this timeline birth year'
     },
     powerKindLabel: 'System type',
     powerKindPlaceholder: 'e.g. linear / multi-path / fruition',
@@ -142,24 +193,74 @@ const dossier = {
       categoryPlaceholder: 'Select a category',
       categoryAll: 'All',
       targetLabel: 'Entry',
-      targetSearchPlaceholder: 'Type a name to search entries',
+      targetSearchPlaceholder: 'Type a name or alias to search entries',
+      alreadyRelated: 'Already linked',
       typeLabel: 'Relation type',
       typePlaceholder: 'Select a relation type',
       typeName: {
         superior: 'Superior',
         subordinate: 'Subordinate',
         peer: 'Peer',
-        belongs_to: 'Belongs to'
+        belongs_to: 'Belongs to',
+        parent_of: 'Parent',
+        child_of: 'Child',
+        mentor_of: 'Mentor',
+        apprentice_of: 'Apprentice',
+        leader_of: 'Leader',
+        reports_to: 'Subordinate',
+        sibling_of: 'Sibling',
+        spouse_of: 'Spouse',
+        friend_of: 'Friend',
+        ally_of: 'Ally',
+        fellow_disciple_of: 'Fellow disciple',
+        enemy_of: 'Enemy',
+        rival_of: 'Rival',
+        lover_of: 'Lover'
       },
       peerLabel: {
         out: {
           superior: 'Subordinate',
-          subordinate: 'Superior'
+          subordinate: 'Superior',
+          parent_of: 'Child',
+          child_of: 'Parent',
+          mentor_of: 'Apprentice',
+          apprentice_of: 'Mentor',
+          leader_of: 'Subordinate',
+          reports_to: 'Leader',
+          sibling_of: 'Sibling',
+          spouse_of: 'Spouse',
+          friend_of: 'Friend',
+          ally_of: 'Ally',
+          fellow_disciple_of: 'Fellow disciple',
+          enemy_of: 'Enemy',
+          rival_of: 'Rival',
+          lover_of: 'Lover'
         },
         in: {
           superior: 'Superior',
-          subordinate: 'Subordinate'
+          subordinate: 'Subordinate',
+          parent_of: 'Parent',
+          child_of: 'Child',
+          mentor_of: 'Mentor',
+          apprentice_of: 'Apprentice',
+          leader_of: 'Leader',
+          reports_to: 'Subordinate'
         }
+      },
+      kin: {
+        father: 'Father',
+        mother: 'Mother',
+        son: 'Son',
+        daughter: 'Daughter',
+        elderBrother: 'Older brother',
+        youngerBrother: 'Younger brother',
+        elderSister: 'Older sister',
+        youngerSister: 'Younger sister',
+        brother: 'Brother',
+        sister: 'Sister',
+        sibling: 'Sibling',
+        edgeDirected: '{{from}} → {{to}}',
+        edgeSymmetric: '{{elder}} ↔ {{younger}}'
       },
       hierarchyHint:
         'Choosing “Superior” means this entry is the other entry’s superior (the other card shows “Superior <this entry>”, this card shows “Subordinate <other entry>”).',
@@ -174,7 +275,7 @@ const dossier = {
       incomingHint:
         'These relations are created by the other entry: you can change the type or remark, or remove them; the linked entry is read-only.',
       incomingTypeHint:
-        'The type is recorded as “other → this entry”: “Superior” means the other entry is this entry’s superior (shown as “Superior <other>”); “Belongs to” means the other entry belongs to this entry (the chip shows just the other entry’s name, with no prefix).',
+        'The type is recorded as “other → this entry”: “Superior” means the other entry is this entry’s superior (shown as “Superior <other>”); character relations read the same way (e.g. “Parent <other>” or “Child <other>”); “Belongs to” means the other entry belongs to this entry (the chip shows just the other entry’s name, with no prefix).',
       removeMessage: 'Remove the relation with “{{name}}”? This cannot be undone.',
       removePill: 'Remove the relation with “{{name}}”'
     },

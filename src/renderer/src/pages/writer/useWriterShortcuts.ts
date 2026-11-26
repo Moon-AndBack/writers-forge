@@ -16,6 +16,12 @@ export interface WriterShortcutsOptions {
   switchModule: (module: WriterModule) => void
   /** 当前模块立即落盘（`useFlushAllModules.flushModule`；返回真实成败）。 */
   saveModule: (module: WriterModule) => Promise<boolean>
+  /**
+   * 是否禁用写作快捷键（关系大图打开期间为 true）：全屏层覆盖时编辑器不可见，
+   * 避免 Ctrl+S / Ctrl+F / Ctrl+1..9 作用到隐藏的三栏。Esc / Ctrl+Shift+G
+   * 由 `WorldMapPage` 自行处理。
+   */
+  disabled?: boolean
 }
 
 /**
@@ -56,6 +62,8 @@ function openActiveSearch(): void {
  * - `Ctrl/Cmd + F`：打开当前模块搜索（仅章节 / 大纲，其余模块不响应）；
  * - `Ctrl/Cmd + 1..9`：切换活动栏第 N 个模块（超出数量不响应）；
  * - `Escape` **不接管**：弹窗、搜索浮窗、内联改名等各自的 Esc 处理保持原样。
+ * - 关系大图打开时整个 hook 由 `disabled` 禁用（编辑器不可见），Esc / Ctrl+Shift+G
+ *   交给 `WorldMapPage`，避免隐藏的三栏继续响应写作快捷键。
  *
  * 只匹配 `event.key` 的精确单键（`s` / `f` / `1..9`），且要求无 Alt / Shift，
  * 因此 `Ctrl+C/V/X/Z/Y/A` 等编辑器与系统组合、`Ctrl+Shift+*` 一概不拦截；
@@ -64,9 +72,11 @@ function openActiveSearch(): void {
 export function useWriterShortcuts({
   active,
   switchModule,
-  saveModule
+  saveModule,
+  disabled = false
 }: WriterShortcutsOptions): void {
   useEffect(() => {
+    if (disabled) return undefined
     const onKeyDown = (event: KeyboardEvent): void => {
       // 已被上层（弹窗 / 浮层）处理的按键不重复响应；IME 组字中不响应。
       if (event.defaultPrevented || event.isComposing) return
@@ -105,5 +115,5 @@ export function useWriterShortcuts({
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [active, saveModule, switchModule])
+  }, [active, disabled, saveModule, switchModule])
 }

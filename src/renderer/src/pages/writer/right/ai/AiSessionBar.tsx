@@ -26,6 +26,8 @@ export interface AiSessionBarProps {
   onCreate: () => void
   onRename: (id: number, title: string) => Promise<boolean>
   onDelete: (id: number) => Promise<boolean>
+  /** 进入本章校对视图（生成中 / 会话忙时禁用）。 */
+  onProofread: () => void
 }
 
 /** `Select` 里代表「未落库草稿」的哨兵值（真实会话 id 均为正整数）。 */
@@ -51,7 +53,8 @@ export function AiSessionBar({
   onSelect,
   onCreate,
   onRename,
-  onDelete
+  onDelete,
+  onProofread
 }: AiSessionBarProps) {
   const { t } = useTranslation('ai')
   const { show: showToast, node: toastNode } = useToast()
@@ -190,6 +193,17 @@ export function AiSessionBar({
         >
           <PlusIcon />
           {t('panel.sessions.new')}
+        </Button>
+
+        <Button
+          className="ai-panel__session-proofread"
+          size="sm"
+          variant="ghost"
+          disabled={busy}
+          aria-label={t('panel.proofread.entryAria')}
+          onClick={onProofread}
+        >
+          {t('panel.proofread.entry')}
         </Button>
       </div>
 

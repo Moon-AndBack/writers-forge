@@ -19,6 +19,12 @@ const MAX_MESSAGES = 200
  */
 const MAX_COMPLETE_MESSAGES = 400
 
+/**
+ * 章节校对请求的消息条数上限（`ai:proofread:run` 专用）：system 约束 + 少量上下文，
+ * 1–4 条足够；单条正文仍沿用 10 万字符上限。
+ */
+const MAX_PROOFREAD_MESSAGES = 4
+
 /** 单条消息正文上限（`ai:messages:append` 复用）。 */
 export const MAX_MESSAGE_CHARS = 100_000
 
@@ -201,6 +207,41 @@ export function readCompleteInput(input: unknown): ChatCompleteInput | null {
   if (input.maxTokens !== undefined) {
     if (!isPositiveInt(input.maxTokens) || input.maxTokens > 1_000_000) return null
     parsed.maxTokens = input.maxTokens
+  }
+
+  return parsed
+}
+
+/** `ai:proofread:run` 解析后的入参（非流式章节校对）。 */
+export interface ProofreadRunInput {
+  requestId: string
+  messages: AiChatMessage[]
+  provider?: AiProviderId
+  model?: string
+}
+
+/**
+ * 解析章节校倒入参。
+ *
+ * 与 `readChatStartInput` 的差异：不接受 `sessionId` / `temperature` / `maxTokens`
+ * （温度与上限由主进程固定），条数收紧到 1–4 条；单条正文仍 ≤10 万字符。
+ */
+export function readProofreadRunInput(input: unknown): ProofreadRunInput | null {
+  if (!isRecord(input)) return null
+  const requestId = readOpaqueId(input.requestId)
+  if (!requestId) return null
+  const messages = readMessages(input.messages, MAX_PROOFREAD_MESSAGES)
+  if (!messages) return null
+
+  const parsed: ProofreadRunInput = { requestId, messages }
+
+  if (input.provider !== undefined) {
+    if (!isAiProviderId(input.provider)) return null
+    parsed.provider = input.provider
+  }
+  if (input.model !== undefined) {
+    if (!isTextWithin(input.model, MAX_ID_CHARS)) return null
+    parsed.model = input.model
   }
 
   return parsed

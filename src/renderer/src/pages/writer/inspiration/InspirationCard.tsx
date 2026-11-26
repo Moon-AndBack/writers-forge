@@ -1,5 +1,5 @@
 /**
- * 灵感列表单卡（中栏网格单元）：标题 + 删除按钮 + 正文摘要（3 行截断）+ 标签胶囊。
+ * 灵感列表单卡（中栏网格单元）：标题 + 删除按钮 + 正文摘要（4 行截断）+ 标签胶囊。
  *
  * 结构 / 公共视觉规格统一由通用壳 `EntityStyleCard` 提供（与伏笔 `ForeshadowItem`、
  * 设定档案 `DossierCard` 同款，AGENTS §9：不复制平行卡片）；本文件只组合域内内容，
@@ -12,7 +12,7 @@
  * 变体（AGENTS §9：同组件按参数覆写，不复制平行卡片）：
  * - `readonly`：章节右栏「灵感」总览用——只负责不渲染删除按钮；卡片是否可交互
  *   由 `onSelect` 是否存在决定（有 `onSelect` 仍保留 `role="button"` / 键盘选中）；
- * - `compact`：右栏窄栏用——收窄内衬 / 字号，正文摘要由 3 行降为 2 行
+ * - `compact`：右栏窄栏用——收窄内衬 / 字号，正文摘要由 4 行降为 2 行
  *   （样式见 `writer-inspiration-overview.css`）。
  */
 import { memo } from 'react'
@@ -103,7 +103,9 @@ export default memo(function InspirationCard({
           content
         )
       }
-      descriptionClassName="inspiration-card__desc"
+      descriptionClassName={
+        content === '' ? 'inspiration-card__desc is-empty' : 'inspiration-card__desc'
+      }
       chips={
         row.tags.length === 0
           ? undefined

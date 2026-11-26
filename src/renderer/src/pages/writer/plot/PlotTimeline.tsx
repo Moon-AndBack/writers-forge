@@ -29,7 +29,7 @@ import { useSceneContentWidth } from './useSceneContentWidth'
 export interface PlotTimelineProps {
   /** 当前选中剧情线；null = 未选中 / 无线（渲染空态）。 */
   line: PlotLineRow | null
-  /** 当前选中剧情线下的场景（已按绝对年优先、未定年沉底排序，由 `scenesOfLine` 派生）。 */
+  /** 当前选中剧情线下的场景（已按带符号年份优先、未定年沉底排序，由 `scenesOfLine` 派生）。 */
   scenes: PlotSceneRow[]
   /** 当前选中场景 id（页面层持有，与右栏编辑器共享）。 */
   activeSceneId: number | null
@@ -155,7 +155,6 @@ export default function PlotTimeline({
       return
     }
     onAddScene({
-      timeEra: input.timeEra,
       timeYear: input.timeYear,
       timeDesc: input.timeDesc,
       title: input.title
@@ -199,7 +198,6 @@ export default function PlotTimeline({
           initial={
             nodeTarget
               ? {
-                  timeEra: nodeTarget.timeEra,
                   timeYear: nodeTarget.timeYear,
                   timeDesc: nodeTarget.timeDesc,
                   title: nodeTarget.title
@@ -265,12 +263,11 @@ export default function PlotTimeline({
 }
 
 /**
- * 构建节点弹窗**仅变更字段**补丁（时间三字段 + 标题逐字段比对，未变更不下发）。
+ * 构建节点弹窗**仅变更字段**补丁（时间两字段 + 标题逐字段比对，未变更不下发）。
  * 空对象 = 无改动（调用方据此跳过落库）。
  */
 function buildNodePatch(scene: PlotSceneRow, input: SceneNodeDialogInput): UpdatePlotScenePatch {
   const patch: UpdatePlotScenePatch = {}
-  if (input.timeEra !== scene.timeEra) patch.timeEra = input.timeEra
   if (input.timeYear !== scene.timeYear) patch.timeYear = input.timeYear
   if (input.timeDesc !== scene.timeDesc) patch.timeDesc = input.timeDesc
   if (input.title !== scene.title) patch.title = input.title

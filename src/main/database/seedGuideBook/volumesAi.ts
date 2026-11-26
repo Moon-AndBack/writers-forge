@@ -1,11 +1,13 @@
 import type { SeedVolume } from '../seedBlocks'
 import { seedBulletList, seedParagraph, seedRichParagraph } from '../seedBlocks'
+import { AI_PROOFREAD_CHAPTER } from './volumesAiProofread'
 
 /**
  * 卷七「AI 助手」章节域载体（独立文件，§3 单文件 ≤500 行）。
  *
- * 覆盖 AI 页签的八件事：开启与配置、会话管理、五种写作功能、携带上下文、
- * 发送与上下文占用、消息与回插正文、跨章来源与上下文快照、压缩与关闭 AI。
+ * 覆盖 AI 页签的九件事：开启与配置、会话管理、五种写作功能、携带上下文、
+ * 发送与上下文占用、消息与回插正文、跨章来源与上下文快照、校对本章、
+ * 压缩与关闭 AI。第 9 章因篇幅独立在 `./volumesAiProofread.ts`。
  * 章节页只渲染纯段落：小节标题用加粗段落（`seedRichParagraph`），要点用
  * `seedBulletList`（降级为「• 」前缀），不用 `seedHeading`。
  *
@@ -371,6 +373,7 @@ export const VOLUME_AI: SeedVolume = {
           '生成中关闭总开关会中断这一轮，已生成的部分不会丢'
         ])
       ]
-    }
+    },
+    AI_PROOFREAD_CHAPTER
   ]
 }

@@ -4,15 +4,17 @@
  *
  * 为什么不复用 `bundle.rows`：那是**当前模块**的列表行，跨模块关系（如势力 →
  * 角色条目）取不到目标。这里按书拉一次全量列表（`worldEntity.list` 不传
- * `entityType`），只保留 `id / name / entityType / subType / subtypeId / presetKey` 六个字段——
- * 正文 / 别名 / 标签对大列表无意义，不进状态（配色取 `presetKey`，`subtypeId` 仅作保留字段）。
+ * `entityType`），只保留列表行既有字段中的 `id / name / aliases / entityType / subType /
+ * subtypeId / presetKey / gender / characterBirths`——正文 / 标签对大列表无意义，不进状态；
+ * 别名供候选搜索（配色取 `presetKey`，`subtypeId` 仅作保留字段），性别 / 出生年供关系弹窗
+ * 的亲缘称谓按共同时间线比较。
  *
- * 世界观与其它四域一样参与关联关系，因此全量保留；自身与已关联目标的排除依赖实体的
- * 出边关系，属调用方视图逻辑（关系变化即重算）。
+ * 世界观与其它四域一样参与关联关系，因此全量保留；自身排除与已关联目标置灰依赖实体的
+ * 出 / 入边关系，属调用方视图逻辑（关系变化即重算）。
  */
 import { useEffect, useState } from 'react'
 import { createLogger } from '@renderer/lib/log'
-import type { WorldEntityType } from './dossierTree'
+import type { CharacterBirthAnchor, WorldEntityType } from './dossierTree'
 
 const log = createLogger('dossier')
 
@@ -20,6 +22,8 @@ const log = createLogger('dossier')
 export interface RelationTargetRow {
   id: number
   name: string
+  /** 别名（`WorldEntityRow.aliases`，按 sort_order, id）；候选搜索同时匹配名称与别名。 */
+  aliases: string[]
   entityType: WorldEntityType
   /** 子类展示名（未分类为空串）。 */
   subType: string
@@ -33,6 +37,10 @@ export interface RelationTargetRow {
    * 供关系胶囊按 23 个预设子类取独立颜色（自定义分类回落模块色）。
    */
   presetKey: string
+  /** 角色性别（`WorldEntityRow.gender`）：预设 code 或自定义原文；非角色为空串。 */
+  gender: string
+  /** 角色出生年（`WorldEntityRow.characterBirths`）：非角色为空数组。 */
+  characterBirths: CharacterBirthAnchor[]
 }
 
 export interface RelationTargetsState {
@@ -67,10 +75,13 @@ export function useRelationTargets(bookId: string): RelationTargetsState {
           targets: rows.map((row) => ({
             id: row.id,
             name: row.name,
+            aliases: row.aliases,
             entityType: row.entityType,
             subType: row.subType,
             subtypeId: row.subtypeId,
-            presetKey: row.presetKey
+            presetKey: row.presetKey,
+            gender: row.gender,
+            characterBirths: row.characterBirths
           }))
         })
       } catch (error) {

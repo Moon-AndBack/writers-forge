@@ -8,6 +8,7 @@ import ai from './ai'
 import bookshelf from './bookshelf'
 import common from './common'
 import diagnostics from './diagnostics'
+import help from './help'
 import module from './module'
 import onedrive from './onedrive'
 import settings from './settings'
@@ -22,6 +23,7 @@ const en = {
   bookshelf,
   common,
   diagnostics,
+  help,
   module,
   onedrive,
   settings,

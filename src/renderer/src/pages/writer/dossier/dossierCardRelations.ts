@@ -8,6 +8,7 @@
 import type { WorldEntityType } from '../../../../../preload/types/worldEntity'
 import type { EntityCardMoreItem } from '../entities/EntityCardMorePopup'
 import type { DossierRow } from './dossierTree'
+import type { KinPerson } from './relationKin'
 import { entityChipClass, relationChipLabel } from './relationChip'
 import type { RelationLabels } from './useRelationLabels'
 
@@ -43,15 +44,17 @@ export interface DossierCardRelations {
  *
  * `peerId` 一并透出，供标签悬停时取对端实体详情（名称 / 类别 / 正文摘要）；
  * `entityType` / `presetKey` 取自关系摘要的对端字段，供标签按对端模块 + 预设分类取色。
+ * `self` 为当前条目自身的性别 / 出生年，供亲缘称谓按共同时间线比较长幼。
  * 无关系返回空数组（`items` / `moreItems` 均为空）。
  */
 export function dossierCardRelations(
   relations: DossierRow['relations'],
-  labels: Pick<RelationLabels, 'peerLabel'>
+  labels: Pick<RelationLabels, 'peerLabel' | 'kinPeerLabel'>,
+  self: KinPerson
 ): DossierCardRelations {
   const items: DossierRelationChip[] = relations.map((relation) => ({
     peerId: relation.peerId,
-    label: relationChipLabel(relation, labels),
+    label: relationChipLabel(relation, labels, self),
     chipClass: entityChipClass(relation.peerEntityType, relation.peerPresetKey),
     entityType: relation.peerEntityType,
     presetKey: relation.peerPresetKey

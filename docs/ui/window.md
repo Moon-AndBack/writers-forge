@@ -121,6 +121,7 @@
   - `[data-material='acrylic'] .shell` 用 `--desk-solid-alpha`（**25%**）混合纯色底；`[data-material='mica'] .shell` 为 `transparent`，不叠 scrim（`material.css:29-38`）。标题栏与状态栏本体在云母下同样透明，不另设整条底色；浅色 Mica Alt / 深色标准 Mica 的差异完全由主进程决定，渲染层无提亮层。
   - 材质态三栏与活动栏：左右栏、悬浮活动栏以及中栏的**非纸面模块**改用 `--surface-pane`（`--pane` 按 `--pane-surface-alpha` **58%** 混透明），sage / honey 只有**章节 / 大纲**中栏保留不透明 `--doc-surface` 纸面（`.editor-pane[data-module=…]`，其余模块与 light / dark 一致透明）；面板内 L2 / L3 软底在同一作用域按 `--text` 混 `transparent` 重派生，面板阴影降为 `--panel-ring`；右栏原先不透明的浮卡（伏笔 / 灵感 / 剧情卡、AI 气泡、伏笔摘抄）改用 `--surface-pane-float`（`--text` 10% 薄雾 + 1px 文字 8% 环，叠 58% 面板 + 6% 软底复合约 64.5%，壁纸透出 26.6% / 35.5%），只读正文块（代码块 / 行内代码 / 表头 / 缺图占位）、书架书籍卡与欢迎页引导卡（`Window` 框架的 `.wf-welcome__card`，由页面 CSS 收窄）保留 `--surface-pane-card`（`--pane` 58%；书架卡 / 欢迎卡叠页面底约 68.5% / 58%），均严格高于各自的底，范围见 `material.css` 三栏段与文件末尾书架页段、`welcome.css` 材质态段。标题栏 / 状态栏与书架工具条控件改用 `--chrome-*` 薄雾底 + 1px 描边环，浮层与状态栏弹层保持不透明。
   - `:is([data-material='acrylic'], [data-material='mica']) body` 置透明，否则 body 底会挡住 DWM 材质（`material.css:42-44`）。
+  - 材质态下人物关系图 / 架构图的 `CanvasGraph`（`.wf-canvas-graph`）与旧 `.wf-canvas` 只把画布底置透明，点阵仍由 Canvas 2D 绘制，节点保持实色；与 58% 中栏一起透出桌面。缩放控件、图例 / 冲突提示条仍为不透明 `--pane`（`graph-canvas.css` / `material-canvas.css`）。
 - 切换时三件事同步：调主进程、写 `data-material`、经 `settings:set` 持久化（`WindowMaterialProvider.tsx:49-78`）。
 - 主进程返回的实际值与请求不一致时（如系统不支持），Provider 回退本地状态（`WindowMaterialProvider.tsx:72-76`）。
 - 窗口材质入口：标题栏主题面板与「设置 → 外观与主题」页均提供三档选择，两处共享 `WindowMaterialProvider`，状态天然同步。

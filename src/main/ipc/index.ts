@@ -3,6 +3,8 @@ import { registerAiIpc } from './ai'
 import { registerAiCatalogIpc } from './aiCatalog'
 import { registerAiCompleteIpc } from './aiComplete'
 import { registerAiCompressionIpc } from './aiCompression'
+import { registerAiProofreadIpc } from './aiProofread'
+import { registerAppIpc } from './app'
 import { registerBackupIpc } from './backup'
 import { registerBooksIpc } from './books'
 import { registerCategoriesIpc } from './categories'
@@ -37,6 +39,8 @@ export function registerIpc(diagnosticsReport: DiagnosticsReport): void {
   registerAiCatalogIpc()
   registerAiCompleteIpc()
   registerAiCompressionIpc()
+  registerAiProofreadIpc()
+  registerAppIpc()
   registerBackupIpc()
   registerBooksIpc()
   registerCategoriesIpc()

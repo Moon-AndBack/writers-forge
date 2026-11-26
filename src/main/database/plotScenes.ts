@@ -5,7 +5,6 @@ import {
   PLOT_SCENE_COLUMNS,
   PLOT_SCENE_LIST_COLUMNS,
   nextSceneSortOrder,
-  normalizeTimeEra,
   normalizeTimeYear,
   parseTimelineOrigin,
   resolveSceneDescription
@@ -15,15 +14,15 @@ import type { CreatePlotSceneInput, PlotSceneRow, UpdatePlotScenePatch } from '.
 /**
  * 剧情域 —— **场景节点**读写（自 `plot.ts` 的「场景：查询 / 写入」两节原样搬出）。
  *
- * 含按绝对年排序的列表、创建（缺省时间取剧情线默认 origin）、更新（正文双列同步）与软删除。
+ * 含按带符号年份排序的列表、创建（缺省时间取剧情线默认 origin）、更新（正文双列同步）与软删除。
  */
 
 /* ---------- 场景：查询 ---------- */
 
 /**
- * 列出某书全部**未删除**场景，按**绝对年优先**排序（跨线聚合，同年一排由渲染层分组）：
- * 已定年升序（纪前负年 → 元年 0 → 纪后正年），未定年沉底；同年 / 未定年组内按 `sortOrder, id` 兜底。
- * 未定年 = 纪元未设置，或纪前 / 纪后缺年份（元年恒为已定年，年份忽略）。
+ * 列出某书全部**未删除**场景，按**带符号年份**排序（跨线聚合，同年一排由渲染层分组）：
+ * 已定年升序（负 = 纪前 → 0 = 元年 → 正 = 纪后），未定年（`time_year IS NULL`）沉底；
+ * 同年 / 未定年组内按 `sortOrder, id` 兜底。
  *
  * **列表投影**：只取摘要（`PLOT_SCENE_LIST_COLUMNS`，不含 `description_json`）——列表消费方
  * 只用 `description`，正文由右栏选中时经 `plot:getSceneContent` 按需读取。
@@ -33,8 +32,8 @@ export function listPlotScenes(bookId: string): PlotSceneRow[] {
     `SELECT ${PLOT_SCENE_LIST_COLUMNS} FROM plot_scenes
      WHERE book_id = ? AND deleted_at IS NULL
      ORDER BY
-      CASE WHEN (time_era = 'zero' OR (time_era IN ('bc', 'ad') AND time_year IS NOT NULL)) THEN 0 ELSE 1 END,
-      CASE WHEN time_era = 'bc' THEN -ABS(time_year) WHEN time_era = 'zero' THEN 0 WHEN time_era = 'ad' THEN ABS(time_year) ELSE NULL END,
+      CASE WHEN time_year IS NULL THEN 1 ELSE 0 END,
+      time_year,
       sort_order, id`
   )
   return statement.all(bookId)
@@ -70,7 +69,7 @@ export function getPlotSceneContent(sceneId: number): PlotSceneContentRow | null
 /**
  * 创建场景：`lineId` 必填且须属该书；`input` 可选，缺省各字段取空。
  * 排序落地口径（二选一已定：**追加**）：`sort_order` 全书递增追加到末尾，不按年插入；
- * 展示按绝对年排序（见 `listPlotScenes`），`sort_order` 仅同年 / 未定年组内兜底。
+ * 展示按带符号年份排序（见 `listPlotScenes`），`sort_order` 仅同年 / 未定年组内兜底。
  * 中栏「＋」缝按年分组定位，落库仍追加（按年插入待二期）。
  */
 export function createPlotScene(
@@ -87,18 +86,13 @@ export function createPlotScene(
   if (!line) throw new Error(`createPlotScene: 剧情线不存在（lineId=${lineId}）`)
 
   const hasTimeField =
-    input?.timeText !== undefined ||
-    input?.timeEra !== undefined ||
-    input?.timeYear !== undefined ||
-    input?.timeDesc !== undefined
+    input?.timeText !== undefined || input?.timeYear !== undefined || input?.timeDesc !== undefined
   let timeText = typeof input?.timeText === 'string' ? input.timeText : ''
-  let timeEra = normalizeTimeEra(input?.timeEra)
   let timeYear = normalizeTimeYear(input?.timeYear)
   let timeDesc = typeof input?.timeDesc === 'string' ? input.timeDesc : ''
   if (!hasTimeField) {
     const p = parseTimelineOrigin(line.defaultOrigin ?? '')
     timeText = p.timeText
-    timeEra = p.timeEra
     timeYear = p.timeYear
     timeDesc = p.timeDesc
   }
@@ -110,13 +104,12 @@ export function createPlotScene(
   )
   const result = db
     .prepare(
-      'INSERT INTO plot_scenes (book_id, line_id, time_text, time_era, time_year, time_desc, title, description, description_json, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO plot_scenes (book_id, line_id, time_text, time_year, time_desc, title, description, description_json, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
     )
     .run(
       bookId,
       lineId,
       timeText,
-      timeEra,
       timeYear,
       timeDesc,
       title,
@@ -142,10 +135,6 @@ export function updatePlotScene(id: number, patch: UpdatePlotScenePatch): PlotSc
     if (patch.timeText !== undefined) {
       sets.push('time_text = ?')
       values.push(patch.timeText)
-    }
-    if (patch.timeEra !== undefined) {
-      sets.push('time_era = ?')
-      values.push(normalizeTimeEra(patch.timeEra))
     }
     if (patch.timeYear !== undefined) {
       sets.push('time_year = ?')

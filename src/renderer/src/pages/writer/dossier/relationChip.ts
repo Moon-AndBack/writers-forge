@@ -8,8 +8,12 @@
  * 旧的「分类顺序 → 6 档色阶（`.chip-s0` ~ `.chip-s5`）」取色方式已下线：本模块不再按
  * 分类顺序算深浅。CSS 中存量的 `.chip-s*` 定义仅为既有样式保留，不由本模块产出。
  */
-import type { WorldEntityType } from '../../../../../preload/types/worldEntity'
+import type {
+  CharacterBirthAnchor,
+  WorldEntityType
+} from '../../../../../preload/types/worldEntity'
 import { presetChipClass } from './presetChipColors'
+import type { KinPerson } from './relationKin'
 import type { RelationLabels } from './useRelationLabels'
 
 /**
@@ -41,6 +45,10 @@ export interface RelationChipSource {
   semanticCode: string
   /** 对端实体名称。 */
   targetName: string
+  /** 对端角色性别（非角色 / 未设定为空串），供亲缘称谓细化。 */
+  peerGender: string
+  /** 对端角色出生年（非角色 / 未填写为 `[]`），供兄弟姐妹比较年龄。 */
+  peerBirths: CharacterBirthAnchor[]
 }
 
 /**
@@ -63,6 +71,10 @@ export function isRelationPrefixSuppressed(semanticCode: string): boolean {
  * `superior` →「上级 抄书阁」；平级（`peer`）两端都不标前缀，只显示对端名。未知语义码
  * （历史残留空码）同样只显示对端名。
  *
+ * 亲缘码先由 `labels.kinPeerLabel` 按对端性别 / 双方共同时间线出生年取更具体的称谓
+ * （父亲 / 母亲、儿子 / 女儿、哥哥 / 弟弟 / 姐姐 / 妹妹）；取不到时回退中性 `peerLabel`
+ * （父母 / 子女 / 兄弟 / 姐妹 / 兄弟姐妹）。`self` 为当前条目自身的性别与出生年。
+ *
  * `belongs_to` 一律免前缀（见 {@link isRelationPrefixSuppressed}），只显示对端名，卡片胶囊
  * 与「关联关系」弹窗口径一致。
  *
@@ -71,11 +83,19 @@ export function isRelationPrefixSuppressed(semanticCode: string): boolean {
  */
 export function relationChipLabel(
   relation: RelationChipSource,
-  labels: Pick<RelationLabels, 'peerLabel'>
+  labels: Pick<RelationLabels, 'peerLabel' | 'kinPeerLabel'>,
+  self: KinPerson
 ): string {
   const name = relation.targetName
-  const prefix = isRelationPrefixSuppressed(relation.semanticCode)
-    ? ''
-    : labels.peerLabel(relation.semanticCode, relation.direction)
+  if (isRelationPrefixSuppressed(relation.semanticCode)) return name
+  // 亲缘码优先按对端性别 / 共同时间线年龄取称谓；取不到时回退中性对端标签。
+  const kinPrefix = labels.kinPeerLabel(
+    relation.semanticCode,
+    relation.direction,
+    { gender: relation.peerGender, characterBirths: relation.peerBirths },
+    self
+  )
+  const prefix =
+    kinPrefix !== '' ? kinPrefix : labels.peerLabel(relation.semanticCode, relation.direction)
   return prefix === '' ? name : `${prefix} ${name}`
 }

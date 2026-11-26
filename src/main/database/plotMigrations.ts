@@ -12,6 +12,9 @@ const PLOT_DROP_CHARACTERS_KEY = 'plot:dropCharacters:v1'
 /** 一次性迁移守卫键：剧情线时间线归属（`timeline_id` / `default_origin`）。 */
 const PLOT_LINE_TIMELINE_KEY = 'plot:lineTimeline:v1'
 
+/** 一次性迁移守卫键：剧情场景时间改为带符号整数年份（删 `time_era`）。 */
+const PLOT_SIGNED_YEAR_KEY = 'plot:signedYear:v1'
+
 /**
  * 一次性迁移：把既有纯文本 `description`（剧情场景正文旧数据）包成**合法富文本文档**
  * 写入新增列 `description_json`（与大纲正文同口径：整条块级 Tiptap JSON，`NULL` = 空正文）。
@@ -108,5 +111,54 @@ export function migratePlotLinesTimeline(instance: Database.Database): void {
          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
       )
       .run(PLOT_LINE_TIMELINE_KEY)
+  })()
+}
+
+/**
+ * 一次性迁移：剧情场景时间改为**带符号整数年份**（负 = 纪前 / 0 = 元年 / 正 = 纪后）。
+ *
+ * 背景（用户确认，不备份）：`plot_scenes.time_era` 持久化纪元方向已下线，方向并入
+ * `time_year` 的符号；展示层仍格式化为「纪前 N 年 / 元年 / 纪后 N 年」。
+ *
+ * 手法：探测到 `time_era` 列仍存在时，事务内按以下 CASE 迁移后 `DROP COLUMN`：
+ * - `bc` → `-ABS(time_year)`；`ad` → `ABS(time_year)`；`zero` → `0`；
+ * - 未设置（''）保持 `time_year` 原值（含 NULL）。
+ *
+ * 幂等：settings 键 `plot:signedYear:v1` 守卫（只执行一次）。新库 / 已迁移库只置键；
+ * 整体事务包裹，任一步失败即回滚且不置键，下次启动自动重试。须在 `createPlotSchema`
+ * 之后调用（老库列由本迁移删除，`CREATE TABLE IF NOT EXISTS` 不会收敛既有表结构）。
+ */
+export function migratePlotScenesSignedYear(instance: Database.Database): void {
+  const done = instance.prepare('SELECT 1 FROM settings WHERE key = ?').get(PLOT_SIGNED_YEAR_KEY)
+  if (done) return
+
+  const columns = new Set(
+    (instance.prepare('PRAGMA table_info(plot_scenes)').all() as Array<{ name: string }>).map(
+      (column) => column.name
+    )
+  )
+
+  instance.transaction(() => {
+    if (columns.has('time_era')) {
+      instance
+        .prepare(
+          `UPDATE plot_scenes
+           SET time_year = CASE
+             WHEN time_era = 'bc' THEN -ABS(time_year)
+             WHEN time_era = 'ad' THEN ABS(time_year)
+             WHEN time_era = 'zero' THEN 0
+             ELSE time_year
+           END
+           WHERE time_era IN ('bc', 'ad', 'zero')`
+        )
+        .run()
+      instance.exec('ALTER TABLE plot_scenes DROP COLUMN time_era')
+    }
+    instance
+      .prepare(
+        `INSERT INTO settings (key, value) VALUES (?, '1')
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
+      )
+      .run(PLOT_SIGNED_YEAR_KEY)
   })()
 }

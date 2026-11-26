@@ -47,6 +47,8 @@ const NOOP = (): void => undefined
 export interface EditorPaneProps {
   /** 当前激活模块。 */
   module: WriterModule
+  /** 关系大图中栏插槽（常驻；`?map=1` 时显示画布）。 */
+  mapSlotRef: RefObject<HTMLDivElement | null>
   /** 书籍 id（路由参数），透传给章节视图做实体匹配。 */
   bookId?: string
   /** 当前选中章节行（页面层共享状态）。 */
@@ -159,6 +161,7 @@ export interface EditorPaneProps {
  */
 function EditorPaneComponent({
   module,
+  mapSlotRef,
   bookId,
   chapter,
   chapters,
@@ -454,6 +457,8 @@ function EditorPaneComponent({
           <InspirationView bundle={inspiration} />
         </div>
       ) : null}
+
+      <div ref={mapSlotRef} className="wf-map-slot wf-map-slot--canvas" />
     </main>
   )
 }

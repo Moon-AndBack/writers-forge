@@ -8,13 +8,14 @@ has_code=$(git diff --cached --name-only --diff-filter=ACMR -- '*.ts' '*.tsx' '*
 has_fmt=$(git diff --cached --name-only --diff-filter=ACMR -- '*.css' '*.md' '*.json' '*.yml' '*.yaml' '*.html')
 
 # NUL 字节无法存入 shell 变量，故先用非 -z 输出判断分组是否为空，再用 -z 管道交给 xargs。
+# Windows 下 npx 经 cmd.exe 启动，命令行上限 8191 字符；用 -n 40 分批避免超限。
 if [ -n "$has_code" ]; then
-  git diff --cached --name-only --diff-filter=ACMR -z -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' '*.jsx' | xargs -0 npx eslint
-  git diff --cached --name-only --diff-filter=ACMR -z -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' '*.jsx' | xargs -0 npx prettier --check
+  git diff --cached --name-only --diff-filter=ACMR -z -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' '*.jsx' | xargs -0 -n 40 npx eslint
+  git diff --cached --name-only --diff-filter=ACMR -z -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' '*.jsx' | xargs -0 -n 40 npx prettier --check
 fi
 
 if [ -n "$has_fmt" ]; then
-  git diff --cached --name-only --diff-filter=ACMR -z -- '*.css' '*.md' '*.json' '*.yml' '*.yaml' '*.html' | xargs -0 npx prettier --check
+  git diff --cached --name-only --diff-filter=ACMR -z -- '*.css' '*.md' '*.json' '*.yml' '*.yaml' '*.html' | xargs -0 -n 40 npx prettier --check
 fi
 
 npm run typecheck

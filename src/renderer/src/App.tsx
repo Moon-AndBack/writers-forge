@@ -38,6 +38,7 @@ import { useGlobalWritingSessionActivity } from './shell/writingSession'
 import { useTitleBarOverlay } from './theme/useTitleBarOverlay'
 import './styles/shell.css'
 import './styles/material.css'
+import './styles/material-canvas.css'
 import './styles/material-bookshelf.css'
 
 /**

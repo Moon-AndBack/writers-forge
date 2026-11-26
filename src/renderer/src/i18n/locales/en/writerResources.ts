@@ -10,10 +10,12 @@ import chapters from './chapters'
 import dossier from './dossier'
 import entities from './entities'
 import foreshadow from './foreshadow'
+import graphCanvas from './graphCanvas'
 import inspiration from './inspiration'
 import outline from './outline'
 import plot from './plot'
 import timeline from './timeline'
+import worldMap from './worldMap'
 import writer from './writer'
 
 const enWriter = {
@@ -21,10 +23,12 @@ const enWriter = {
   dossier,
   entities,
   foreshadow,
+  graphCanvas,
   inspiration,
   outline,
   plot,
   timeline,
+  worldMap,
   writer
 } satisfies ZhCNWriterResources
 

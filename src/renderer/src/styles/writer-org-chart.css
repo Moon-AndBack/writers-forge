@@ -2,36 +2,30 @@
    势力组织架构视图（orgChart）
    ------------------------------------------------------------------
    画布：拖拽平移 + 滚轮 / 按钮缩放 + 适应画布；节点卡复用通用程序卡壳
-   （EntityStyleCard：单行标题 + 子类胶囊 + 底部成员胶囊），成员胶囊复用
+   （EntityStyleCard：单行标题 + 子类胶囊 + 底部角色小卡网格），子类胶囊复用
    全局 chip-pill；折叠为标题行右侧图标按钮。
    卡片 hover 只做边缘光晕（颜色 / 描边 / 阴影），无位移 / 缩放（§8.8）。
    浮层缩放控件属 chrome 浮层域（24px），与状态栏同档。
    ============================================================ */
 
-/* 架构视图占满中栏滚动区：滚动容器改为不滚动的 flex 容器，画布自己平移 / 缩放。 */
-.editor-scroll.is-org {
+/* 架构视图根：直接作为中栏 `.ep-view` 的 flex 子级铺满，画布四缘不留内衬。
+   画布背景（`--pane` + 点阵）贴边全屏；节点仍由 `.org-chart__canvas` 的 40px 内衬留白。 */
+.org-chart-view {
+  position: relative;
   display: flex;
-  overflow: hidden;
-  padding: 8px 0 12px;
-}
-
-.editor-scroll.is-org > .org-chart-view {
+  flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
 }
 
-.org-chart-view {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 0 28px;
-}
-
+/* 三态（loading / error / empty）容器：仅无画布时渲染，纵向居中。 */
 .org-chart-view__stage {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  justify-content: center;
+  text-align: center;
 }
 
 .org-chart-view__stage > .placeholder-view {
@@ -42,13 +36,20 @@
   padding: 20px 0;
 }
 
-/* ---------- 数据问题提示（可折叠，不阻断渲染） ---------- */
+/* ---------- 数据问题提示（绝对定位浮层，不占画布高度） ---------- */
+/* 左下角：避开左上图例与右下缩放控件；宽度收缩到内容，展开后最多占画布一半。 */
 .org-chart-conflicts {
-  flex: none;
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  max-width: min(440px, calc(100% - 176px));
+  max-height: min(38%, 320px);
+  overflow: auto;
   padding: 8px 12px;
   border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line));
   border-radius: var(--r-lg);
-  background: var(--soft-solid);
+  background: var(--pane);
+  box-shadow: var(--sh-sm), var(--panel-ring);
   color: var(--text-dim);
   font-size: var(--fs-body);
 }
@@ -87,26 +88,9 @@
 }
 
 /* ---------- 画布外壳 ---------- */
-/* 例外：画布边界，界定可平移 / 缩放区域（登记见 docs/ui/design-language.md §9 #26）。 */
-.org-chart {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background-color: var(--pane);
-  background-image: radial-gradient(circle, var(--line) 1px, transparent 1px);
-  background-size: 20px 20px;
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-}
-
-.org-chart.is-panning {
-  cursor: grabbing;
-}
-
+/* 外壳骨架（贴边全屏 / 点阵底 / 平移光标）由 `.wf-canvas` 提供；
+   此处只保留架构图内容层。不设 will-change：常驻合成层会在缩放时按 1x 纹理拉伸，
+   放大后文字与连线发虚。 */
 .org-chart__canvas {
   position: absolute;
   top: 0;
@@ -114,7 +98,6 @@
   width: max-content;
   padding: 40px;
   transform-origin: 0 0;
-  will-change: transform;
 }
 
 /* ---------- SVG 连线层（铺在卡片下方） ---------- */
@@ -129,39 +112,57 @@
 
 .org-chart__lines path {
   fill: none;
-  stroke: var(--line);
+  stroke: color-mix(in srgb, var(--text-mute) 78%, transparent);
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
+  transition:
+    stroke var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease);
+}
+
+/* 选中势力：直连父子线取品牌色 2px，其余线 0.24 弱化；无箭头，方向由树结构表达。 */
+.org-chart__lines path.is-dim {
+  opacity: 0.24;
+}
+
+.org-chart__lines path.is-focus {
+  stroke: var(--brand);
+  stroke-width: 2;
 }
 
 /* ---------- 树 / 节点 ---------- */
 .org-chart__forest {
   display: flex;
   align-items: flex-start;
-  gap: 56px;
+  gap: 64px;
 }
 
 .org-chart__node {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 28px;
+  gap: 32px;
 }
 
 .org-chart__children {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  gap: 36px;
+  gap: 40px;
 }
 
 /* 卡片：通用程序卡壳（EntityStyleCard）+ 画布域约束。
    400px 是画布密度约束（先例：剧情场景卡 320）；卡片整体可用来拖拽画布，
    光标覆写为 grab（`.wf-entity-card--readonly` 默认箭头）。通用壳自带
-   `wf-enter-up` 进场（8px 位移），位移期间连线测量会对不齐，这里关闭。 */
+   `wf-enter-up` 进场（8px 位移），位移期间连线测量会对不齐，这里关闭。
+   相对定位让卡片压在 SVG 连线层之上；不改 `.org-chart__forest`，避免
+   offsetParent 变化影响连线测量。 */
 .org-chart__card.wf-entity-card {
+  position: relative;
   width: 400px;
+  /* 通用光晕底座默认 min-height: 120px；树卡由内容决定高度，避免被撑成高卡。 */
+  min-height: 0;
   cursor: grab;
   animation: none;
 }
@@ -170,25 +171,123 @@
   cursor: grabbing;
 }
 
-/* 成员胶囊：尺寸由壳的 `.wf-entity-card__chips .chip-pill` 统一提供，
-   此处只保留单枚胶囊的宽度约束与省略。 */
-.org-chart__member {
+/* 常态与共享图画布卡同口径：小阴影 + 1px 面板环；hover / 选中让位通用光晕。 */
+.org-chart__card.wf-entity-card:not(:hover):not(.is-active) {
+  box-shadow: var(--sh-sm), var(--panel-ring);
+}
+
+/* 标题行与共享 260×96 图画布卡同口径：标题垂直居中于折叠按钮；
+   标题 14/600、卡片内衬 14×16 由实体壳提供。 */
+.org-chart__card .wf-entity-card__head {
+  align-items: center;
+}
+
+/* 元信息行：子类淡胶囊 + 右对齐人数，单行不换行（400px 宽域容量足够）。 */
+.org-chart__card .wf-entity-card__meta {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+/* 子类淡胶囊：与共享图画布节点卡同规格（10/500、类型基色 10% 底、
+   28% 描边、58% 字向 --text 收敛）；不挂 `.chip-pill`，不参与 hover 实色环。 */
+.org-chart__subtype {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
   max-width: 100%;
-  white-space: nowrap;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--chip-base) var(--chip-border-ratio), transparent);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--chip-base) 10%, transparent);
+  color: color-mix(in srgb, var(--chip-base) var(--chip-fg-ratio), var(--text));
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  line-height: 1.6;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 别名（meta 行只取首枚）：与共享图画布卡别名同款弱化胶囊，透明底 + 18% 文字描边；
+   与子类胶囊同一行高（10/1.6），不增加卡片高度；过长时收缩省略。 */
+.org-chart__alias {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  max-width: 30%;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-mute);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  line-height: 1.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 成员区：两列角色小卡网格（卡内可用宽约 368，minmax(160px, 1fr) 落两列）。
+   容器仍是 EntityStyleCard 的 chips 槽，LOD 隐藏规则沿用 `.wf-entity-card__chips`。 */
+.org-chart__card .wf-entity-card__chips.org-chart__members {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+  align-items: stretch;
+}
+
+/* 角色小卡：只读，无独立阴影 / hover；点击沿 DOM 冒泡选中所属势力。
+   底用 --control-on-soft，与树卡 --soft-solid 拉开一档；名称单行省略。 */
+.org-chart__member-card {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: var(--r-lg);
+  background: var(--control-on-soft);
+}
+
+.org-chart__member-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-body);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 子类胶囊：共享 chip-pill + entityChipClass('character', presetKey) 配色，
+   此处只收窄最大宽度并省略，不另写颜色。 */
+.org-chart__member-subtype {
+  flex: 0 1 auto;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .org-chart__member-mark {
-  margin-left: 3px;
+  flex: none;
   color: var(--warn);
   font-size: var(--fs-micro);
 }
 
-/* 递归人数：与子类胶囊同处 meta 行，弱化为元信息。 */
+/* 递归人数：与子类胶囊同处 meta 行，右对齐弱化为元信息。 */
 .org-chart__count {
-  color: var(--text-mute);
+  flex: none;
+  margin-left: auto;
+  color: var(--text-dim);
   font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .org-chart__toggle-icon {
@@ -205,86 +304,16 @@
   }
 }
 
-/* ---------- 孤儿区（主树下方单列） ---------- */
-.org-chart__orphans {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-top: 48px;
-  padding-top: 24px;
-  border-top: 1px solid var(--line);
+/* ---------- LOD（缩放降噪） ----------
+   <45% 收起子类 / 人数 / 角色小卡网格，只留标题与折叠按钮；<25% 树卡仍保留标题与
+   按钮、仅隐藏元信息，不做整卡类型色块（400px 宽会遮住整片画布）。
+   类挂在画布根，由本域规则消费；共享 `.wf-graph-node-card` 的 LOD 规则仍只作用于
+   卡根挂类的 260×96 图画布卡。 */
+.org-chart.is-lod-compact .org-chart__card .wf-entity-card__meta,
+.org-chart.is-lod-compact .org-chart__card .wf-entity-card__chips,
+.org-chart.is-lod-block .org-chart__card .wf-entity-card__meta,
+.org-chart.is-lod-block .org-chart__card .wf-entity-card__chips {
+  display: none;
 }
 
-.org-chart__orphans-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.org-chart__orphans-title {
-  color: var(--text);
-  font-size: var(--fs-title);
-  font-weight: 600;
-}
-
-.org-chart__orphans-hint {
-  color: var(--text-mute);
-  font-size: var(--fs-micro);
-}
-
-.org-chart__orphans-list {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-/* ---------- 缩放控件（右下角，chrome 浮层 24px 档） ---------- */
-.org-chart__zoom {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--r-lg);
-  background: var(--pane);
-  box-shadow: var(--sh-sm), var(--panel-ring);
-}
-
-.org-chart__zoom-btn {
-  /* 例外：画布缩放控件 24px（登记见 docs/ui/design-language.md §9 #21）。 */
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-lg);
-  background: transparent;
-  color: var(--text-dim);
-  cursor: pointer;
-  transition:
-    background var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
-}
-
-.org-chart__zoom-btn:hover {
-  background: var(--soft-hover-solid);
-  color: var(--text);
-}
-
-.org-chart__zoom-btn:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--brand) 45%, transparent);
-  outline-offset: 1px;
-}
-
-.org-chart__zoom-value {
-  min-width: 40px;
-  color: var(--text-mute);
-  font-size: var(--fs-micro);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
+/* ---------- 孤儿区：标题与紧凑卡由共享 `graph-unlinked.css` 提供 ---------- */

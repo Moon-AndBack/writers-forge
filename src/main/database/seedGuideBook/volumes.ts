@@ -11,7 +11,8 @@ import type { SeedVolume } from '../seedBlocks'
  * 拆分说明（§3 单文件 ≤500 行）：本文件只承载**卷序**与**书籍元信息**；各卷正文按
  * 「卷 = 功能分区」分文件：卷一 `./volumesStart.ts`、卷二 `./volumesChapters.ts`、
  * 卷三 `./volumesOutline.ts`、卷四 `./volumesStory.ts`、卷五 `./volumesEntities.ts`
- * （后 3 章在 `./volumesSubtypes.ts`）、卷六 `./volumesThreads.ts`、卷七 `./volumesAi.ts`、
+ * （第 1–6 章；第 7 章在 `./volumesWorldGraph.ts`，后 3 章在 `./volumesSubtypes.ts`）、
+ * 卷六 `./volumesThreads.ts`、卷七 `./volumesAi.ts`、
  * 卷八 `./volumesInterface.ts`、卷九 `./volumesBackup.ts`、卷十 `./volumesSettings.ts`。
  * 大纲教学数据在 `./outline.ts`，`seedGuideBook.ts` 仅做聚合导出。
  *
@@ -37,7 +38,10 @@ export { VOLUME_OUTLINE } from './volumesOutline'
 /** 卷四「剧情与时间线」。 */
 import { VOLUME_STORY } from './volumesStory'
 
-/** 卷五「设定档案」前半；后 3 章由 `./volumesSubtypes.ts` 展开进本卷。 */
+/**
+ * 卷五「设定档案」前半；第 7 章与后 3 章分别由 `./volumesWorldGraph.ts` /
+ * `./volumesSubtypes.ts` 展开进本卷。
+ */
 import { VOLUME_ENTITIES } from './volumesEntities'
 
 /** 卷六「伏笔与灵感」。 */

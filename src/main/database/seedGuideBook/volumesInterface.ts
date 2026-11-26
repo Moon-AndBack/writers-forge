@@ -47,7 +47,7 @@ export const VOLUME_INTERFACE: SeedVolume = {
         seedParagraph(
           '有些交互会主动把右栏叫回来：在设定域、伏笔、灵感里点选一张卡片，即使右栏本来是隐藏的，也会自动展开并显示这张卡片的详情。'
         ),
-        seedParagraph('回到书架用标题栏左上角的返回箭头，不要和右上角的设置、主题入口混用。'),
+        seedParagraph('回到书架用标题栏左上角的返回箭头，不要和右上角的设置、主题、帮助入口混用。'),
         seedRichParagraph([{ text: '注意', bold: true }]),
         seedBulletList([
           '左栏 180–480、右栏 450–850 是硬边界，拖不出这个范围',

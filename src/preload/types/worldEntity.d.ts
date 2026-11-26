@@ -9,7 +9,7 @@
 
 import type {
   BookRefRow,
-  CharacterAgeAnchor,
+  CharacterBirthAnchor,
   CreateWorldEntityInput as MainCreateWorldEntityInput,
   UpdateWorldEntityPatch as MainUpdateWorldEntityPatch,
   UpdateWorldPowerSystemPatch,
@@ -39,7 +39,7 @@ export type UpdateWorldEntityPatch = Omit<MainUpdateWorldEntityPatch, 'kind'>
 
 export type {
   BookRefRow,
-  CharacterAgeAnchor,
+  CharacterBirthAnchor,
   WorldEntityType,
   WorldEntityRow,
   WorldEntityDetail,

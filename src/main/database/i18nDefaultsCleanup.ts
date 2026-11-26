@@ -56,7 +56,7 @@ function cleanTimelineListJson(raw: string): string | null {
  * 1. settings `timeline:list:<bookId>` JSON 数组：`name === '主时间线'` → `''`；
  *    `origin === '元年'` → `''`（`timeline:active:<bookId>` 不含名称，不处理）；
  * 2. `plot_lines`：`name = '新剧情线'` → `''`；`default_origin = '元年'` → `''`；
- * 3. `plot_scenes`：`time_text = '元年' AND time_era = 'zero'` → `time_text = ''`；
+ * 3. `plot_scenes`：`time_text = '元年' AND time_year = 0` → `time_text = ''`；
  *    `time_text = '时间未定'` → `''`；`time_desc = '时间未定'` → `''`；
  * 4. `books`：仅当 `PRAGMA table_info` 探测到存在 `default_origin` 列时才清 `'元年'`
  *    （当前 schema 无此列，属防御性分支，不为未来猜测建列）。
@@ -104,9 +104,7 @@ export function migrateI18nChineseDefaults(instance: Database.Database): void {
       .run()
 
     instance
-      .prepare(
-        "UPDATE plot_scenes SET time_text = '' WHERE time_text = '元年' AND time_era = 'zero'"
-      )
+      .prepare("UPDATE plot_scenes SET time_text = '' WHERE time_text = '元年' AND time_year = 0")
       .run()
     instance.prepare("UPDATE plot_scenes SET time_text = '' WHERE time_text = '时间未定'").run()
     instance.prepare("UPDATE plot_scenes SET time_desc = '' WHERE time_desc = '时间未定'").run()

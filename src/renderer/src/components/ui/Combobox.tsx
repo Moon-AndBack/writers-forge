@@ -15,9 +15,13 @@ import '../../styles/components/form.css'
 export interface ComboboxOption {
   value: string
   label: string
+  /** 禁用项：仍显示、可滚动，但不可高亮 / 选择，渲染为 `aria-disabled`。 */
+  disabled?: boolean
+  /** 附加搜索词（如别名，空格分隔）；文本过滤同时匹配 label 与它。 */
+  keywords?: string
 }
 export interface ComboboxProps {
-  /** 候选列表（按 label 做包含匹配过滤，不区分大小写）。 */
+  /** 候选列表（按 label + keywords 做包含匹配过滤，不区分大小写）。 */
   options: ComboboxOption[]
   /** 当前选中值（受控）。 */
   value?: string
@@ -34,11 +38,33 @@ export interface ComboboxProps {
 }
 const PANEL_GAP = 6
 const PANEL_PAD = 8
+/** 候选是否命中搜索词：label 与 keywords（如别名）都参与，大小写不敏感。 */
+function matchesTerm(option: ComboboxOption, term: string): boolean {
+  const haystack =
+    option.keywords === undefined ? option.label : `${option.label} ${option.keywords}`
+  return haystack.toLowerCase().includes(term)
+}
+/** 从 start 起按 direction 找最近的可选项（含 start，循环）；全禁用返回 -1。 */
+function findEnabledIndex(
+  list: readonly ComboboxOption[],
+  start: number,
+  direction: 1 | -1
+): number {
+  const count = list.length
+  if (count === 0) return -1
+  let index = ((start % count) + count) % count
+  for (let step = 0; step < count; step += 1) {
+    if (list[index]?.disabled !== true) return index
+    index = (index + direction + count) % count
+  }
+  return -1
+}
 /**
  * 可搜索下拉组合框（通用组件，§9）：视觉复用 `Select` 的 `.wf-select` 系列
  * （触发器 / 面板 / 选项 / 空态），面板 portal 到 body + fixed 定位；输入按
- * label 包含匹配过滤，键盘 ↑↓ / Enter / Esc / Tab 与 Select 同口径；输入与
- * 已选 label 不一致时回调空串，避免保留失效选择。
+ * label + keywords 包含匹配过滤；禁用项保留在列表里但不可高亮 / 选择；键盘
+ * ↑↓ / Enter / Esc / Tab 与 Select 同口径；输入与已选 label 不一致时回调空串，
+ * 避免保留失效选择。
  */
 export function Combobox({
   options,
@@ -64,11 +90,10 @@ export function Combobox({
   const listboxId = `${generatedId}-listbox`
   const selected = useMemo(() => options.find((option) => option.value === value), [options, value])
   const selectedLabel = selected?.label ?? ''
-  // 非输入态展示全量（聚焦先看全量），输入态按 label 包含匹配。
+  // 非输入态展示全量（聚焦先看全量），输入态按 label + keywords 包含匹配。
   const term = typing ? query.trim().toLowerCase() : ''
   const filtered = useMemo(
-    () =>
-      term === '' ? options : options.filter((option) => option.label.toLowerCase().includes(term)),
+    () => (term === '' ? options : options.filter((option) => matchesTerm(option, term))),
     [options, term]
   )
   /** 渲染用高亮下标：候选缩短时夹取，避免 activedescendant 指向不存在的项。 */
@@ -79,20 +104,20 @@ export function Combobox({
     setPos(null)
     setTyping(false)
   }, [])
+  /** 打开时的初始高亮：从当前已选项（或首项）起找最近可选项。 */
+  const initialIndex = useCallback(() => {
+    const selectedIndex = options.findIndex((option) => option.value === value)
+    return findEnabledIndex(options, Math.max(selectedIndex, 0), 1)
+  }, [options, value])
   const openPanel = useCallback(() => {
     if (disabled) return
     setOpen(true)
-    setActiveIndex(
-      Math.max(
-        options.findIndex((option) => option.value === value),
-        0
-      )
-    )
-  }, [disabled, options, value])
+    setActiveIndex(initialIndex())
+  }, [disabled, initialIndex])
   const commit = useCallback(
     (index: number) => {
       const option = filtered[index]
-      if (!option) return
+      if (!option || option.disabled === true) return
       onChange?.(option.value)
       setTyping(false)
       setOpen(false)
@@ -145,22 +170,20 @@ export function Combobox({
   }, [open, highlightedIndex])
   const handleInput = (event: ChangeEvent<HTMLInputElement>): void => {
     const next = event.target.value
+    const nextTerm = next.trim().toLowerCase()
+    const nextFiltered =
+      nextTerm === '' ? options : options.filter((option) => matchesTerm(option, nextTerm))
     setTyping(true)
     setQuery(next)
     setOpen(true)
-    setActiveIndex(0)
+    setActiveIndex(findEnabledIndex(nextFiltered, 0, 1))
     if (value !== undefined && value !== '' && next !== selectedLabel) onChange?.('')
   }
   const handleFocus = (): void => {
     if (disabled) return
     setTyping(false)
     setOpen(true)
-    setActiveIndex(
-      Math.max(
-        options.findIndex((option) => option.value === value),
-        0
-      )
-    )
+    setActiveIndex(initialIndex())
     inputRef.current?.select()
   }
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
@@ -176,14 +199,20 @@ export function Combobox({
         if (count === 0) return
         const direction = event.key === 'ArrowDown' ? 1 : -1
         setActiveIndex((current) => {
-          if (current < 0) return direction === 1 ? 0 : count - 1
-          return (current + direction + count) % count
+          const next = current < 0 ? (direction === 1 ? 0 : count - 1) : current + direction
+          return findEnabledIndex(filtered, next, direction)
         })
         break
       }
       case 'Enter':
         event.preventDefault()
-        if (open) commit(highlightedIndex >= 0 ? highlightedIndex : 0)
+        if (open) {
+          const index =
+            highlightedIndex >= 0
+              ? findEnabledIndex(filtered, highlightedIndex, 1)
+              : findEnabledIndex(filtered, 0, 1)
+          if (index >= 0) commit(index)
+        }
         break
       case 'Escape':
         if (open) {
@@ -261,6 +290,7 @@ export function Combobox({
               ) : (
                 filtered.map((option, index) => {
                   const isSelected = option.value === value
+                  const isDisabled = option.disabled === true
                   return (
                     <div
                       key={option.value}
@@ -270,12 +300,16 @@ export function Combobox({
                       }}
                       role="option"
                       aria-selected={isSelected}
+                      aria-disabled={isDisabled ? true : undefined}
                       className={cn(
                         'wf-select__option',
                         isSelected && 'is-selected',
+                        isDisabled && 'is-disabled',
                         index === highlightedIndex && 'is-active'
                       )}
-                      onMouseEnter={() => setActiveIndex(index)}
+                      onMouseEnter={() => {
+                        if (!isDisabled) setActiveIndex(index)
+                      }}
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={() => commit(index)}
                     >

@@ -18,7 +18,7 @@ import {
   updateWorldEntity
 } from '../database/worldEntities'
 import type {
-  CharacterAgeAnchor,
+  CharacterBirthAnchor,
   CreateWorldEntityInput,
   UpdateWorldEntityPatch,
   WorldEntitySubtypeRef,
@@ -42,6 +42,9 @@ const log = logger.scope('worldEntities')
 
 /** 正文 / 富文本 JSON 单字段长度上限（2 MB 字符数）：超限一律视为非法入参。 */
 const MAX_TEXT_LENGTH = 2 * 1024 * 1024
+
+/** 角色性别长度上限：预设 code（`male` / `female`）或自定义原文。 */
+const MAX_CHARACTER_GENDER_LENGTH = 64
 
 /** 正文文本字段校验：字符串且不超过长度上限。 */
 function isTextWithinLimit(value: unknown): value is string {
@@ -88,25 +91,37 @@ function readOptionalString(value: unknown): string | null | undefined {
 }
 
 /**
- * 解析角色年龄锚点数组：未提供 → undefined；非法 → null（整项拒绝）。
+ * 角色性别：未提供 → undefined；非字符串或超过 64 字符 → null（非法）。
  *
- * 与既有 parse 风格一致：任一项非法（非对象 / timelineId 空或重复 / anchorYear 非整数 /
- * age 非非负整数）即拒绝整个入参，不做「丢弃坏项后部分写入」——避免用户以为已保存。
+ * 允许空串（未设定）、预设 code `male` / `female` 或自定义原文；
+ * 自定义按用户输入原样存储，不做枚举 CHECK。
  */
-function readCharacterAges(value: unknown): CharacterAgeAnchor[] | null | undefined {
+function readCharacterGender(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || value.length > MAX_CHARACTER_GENDER_LENGTH) return null
+  return value
+}
+
+/**
+ * 解析角色出生年数组：未提供 → undefined；非法 → null（整项拒绝）。
+ *
+ * 与既有 parse 风格一致：任一项非法（非对象 / timelineId 空或重复 / birthYear 非整数）
+ * 即拒绝整个入参，不做「丢弃坏项后部分写入」——避免用户以为已保存。
+ * birthYear 为带符号整数：负 = 纪前 / 0 = 元年 / 正 = 纪后。
+ */
+function readCharacterBirths(value: unknown): CharacterBirthAnchor[] | null | undefined {
   if (value === undefined) return undefined
   if (!Array.isArray(value)) return null
-  const result: CharacterAgeAnchor[] = []
+  const result: CharacterBirthAnchor[] = []
   const seen = new Set<string>()
   for (const item of value) {
     if (!isRecord(item)) return null
     if (typeof item.timelineId !== 'string') return null
     const timelineId = item.timelineId.trim()
     if (timelineId === '' || seen.has(timelineId)) return null
-    if (typeof item.anchorYear !== 'number' || !Number.isInteger(item.anchorYear)) return null
-    if (!isNonNegativeInt(item.age)) return null
+    if (typeof item.birthYear !== 'number' || !Number.isInteger(item.birthYear)) return null
     seen.add(timelineId)
-    result.push({ timelineId, anchorYear: item.anchorYear, age: item.age })
+    result.push({ timelineId, birthYear: item.birthYear })
   }
   return result
 }
@@ -132,12 +147,12 @@ function parseCreateInput(input: unknown): CreateWorldEntityInput | null {
     name: input.name
   }
 
-  const role = readOptionalString(input.role)
-  if (role === null) return null
-  if (role !== undefined) parsed.role = role
-  const characterAges = readCharacterAges(input.characterAges)
-  if (characterAges === null) return null
-  if (characterAges !== undefined) parsed.characterAges = characterAges
+  const gender = readCharacterGender(input.gender)
+  if (gender === null) return null
+  if (gender !== undefined) parsed.gender = gender
+  const characterBirths = readCharacterBirths(input.characterBirths)
+  if (characterBirths === null) return null
+  if (characterBirths !== undefined) parsed.characterBirths = characterBirths
   // `kind` 已废弃：IPC 不再解析，入参中即使出现也被忽略。
   const grade = readOptionalString(input.grade)
   if (grade === null) return null
@@ -203,13 +218,12 @@ function parseUpdatePatch(input: unknown): UpdateWorldEntityPatch | null {
     if (!subtype.ok) return null
     if (subtype.value !== undefined) patch.subtypeId = subtype.value
   }
-  if (input.role !== undefined) {
-    if (typeof input.role !== 'string') return null
-    patch.role = input.role
-  }
-  const characterAges = readCharacterAges(input.characterAges)
-  if (characterAges === null) return null
-  if (characterAges !== undefined) patch.characterAges = characterAges
+  const gender = readCharacterGender(input.gender)
+  if (gender === null) return null
+  if (gender !== undefined) patch.gender = gender
+  const characterBirths = readCharacterBirths(input.characterBirths)
+  if (characterBirths === null) return null
+  if (characterBirths !== undefined) patch.characterBirths = characterBirths
   // `kind` 已废弃：IPC 不再解析，入参中即使出现也被忽略。
   if (input.powerKind !== undefined) {
     if (typeof input.powerKind !== 'string') return null

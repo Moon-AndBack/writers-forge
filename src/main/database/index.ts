@@ -46,13 +46,17 @@ import { migrateInspirationContentRich } from './inspirationsContentRichMigratio
 import {
   migratePlotLinesTimeline,
   migratePlotSceneDescriptionRich,
-  migratePlotScenesDropCharacters
+  migratePlotScenesDropCharacters,
+  migratePlotScenesSignedYear
 } from './plotMigrations'
 import { seedWorldSubtypePresetsOnce } from './worldSubtypePresetSeed'
 import { migrateWorldItemGradeRankDown } from './worldItemGradeRankDown'
 import { migrateWorldEntitiesDropUnusedColumns } from './worldEntitiesDropUnusedColumns'
 import { migrateWorldEntitiesDropSubTypeText } from './worldEntitiesDropSubTypeText'
 import { migrateWorldEntitiesDropSummary } from './worldEntitiesDropSummary'
+import { migrateWorldCharacterProfileColumns } from './worldCharacterProfileColumns'
+import { migrateWorldCharacterBirthYear } from './worldCharacterBirthYear'
+import { migrateWorldCharacterDropIdentity } from './worldCharacterIdentityDrop'
 import { migrateWorldSubtypeCharacterSplit } from './worldSubtypeCharacterSplit'
 import { migrateWorldCustomToKeyValue } from './worldCustomKeyValue'
 import { migrateWorldTablesDropDown } from './worldTablesDropDown'
@@ -199,6 +203,10 @@ export function getDb(): Database.Database {
     migrateWorldTablesDropDown(instance)
     // 剧情域：剧情线 / 场景节点表（两级结构，无特殊卷 / 章概念），幂等建表。
     createPlotSchema(instance)
+    // 剧情场景时间：老库 `time_era` 方向并入 `time_year` 符号（负 = 纪前 / 0 = 元年 /
+    // 正 = 纪后）后删列（幂等、守卫键 `plot:signedYear:v1`、事务、失败回滚）。
+    // 须在 createPlotSchema 之后、种子 / 教学书与 i18n 清理之前。
+    migratePlotScenesSignedYear(instance)
     // 剧情场景删列：老库 `plot_scenes.characters`（出场人物 JSON）已下线，
     // 一次性 `DROP COLUMN` 收敛（幂等、事务、失败回滚）。
     migratePlotScenesDropCharacters(instance)
@@ -226,9 +234,10 @@ export function getDb(): Database.Database {
     // `worldRefs:dropAttrs:v1`、失败回滚）；须在 world_refs 建表之后、
     // 关系体系收敛迁移之前。
     migrateDropWorldRefAttrs(instance)
-    // 关系体系收敛：关系类型只保留「上级 / 下级 / 平级 / 属于」四码，旧语义码全部下线，
+    // 关系体系收敛：关系类型收敛为组织四码「上级 / 下级 / 平级 / 属于」，旧语义码全部下线，
     // 存量关系一次性清空（用户已授权破坏性操作；幂等、守卫键
-    // `worldRefs:hierarchy:v1`、失败回滚）。须在关系两表建表之后、种子之前。
+    // `worldRefs:hierarchy:v1`、失败回滚）。人物关系十四码由后续批次经种子扩容。
+    // 须在关系两表建表之后、种子之前。
     migrateWorldRefsHierarchy(instance)
     // 历史脏数据清理：删除端点为已软删实体的关系行 / 场景关联行（幂等、守卫键
     // `worldRefs:pruneDeletedEndpoints:v1`、失败回滚）。须在 `createWorldEntitiesSchema`
@@ -248,6 +257,18 @@ export function getDb(): Database.Database {
     //（历史数据直接丢弃；简介后续走正文）。幂等、守卫键、失败回滚；
     // 须在 `migrateWorldEntitiesDropSubTypeText`（`sub_type` 已收敛）之后、种子之前。
     migrateWorldEntitiesDropSummary(instance)
+    // 角色子表字段收口：删除零消费的 `world_character.role`，补 `gender`
+    //（历史 role 数据按用户确认丢弃；幂等、守卫键 `worldCharacter:profileColumns:v1`、
+    // 失败回滚）。须在 `createWorldEntitiesSchema` 建表之后、种子之前。
+    migrateWorldCharacterProfileColumns(instance)
+    // 角色年龄锚点 → 出生年：老库 `world_character_age` 按 `birth_year = anchor_year - age`
+    // 换算后删 `age` 列（幂等、守卫键 `worldCharacter:birthYear:v1`、失败回滚）。
+    // 须在 `createWorldEntitiesSchema` 建表与角色资料列迁移之后、种子 / 教学书之前。
+    migrateWorldCharacterBirthYear(instance)
+    // 角色身份 / 职业下线：删除 `world_character.identity`（历史数据按用户确认丢弃；
+    // 幂等、守卫键 `worldCharacter:dropIdentity:v1`、失败回滚）。
+    // 须在角色资料列迁移（确保 gender 齐备）之后、种子之前。
+    migrateWorldCharacterDropIdentity(instance)
     // 角色子类拆分：单条「角色」→ 主角 / 配角 / 龙套 / 反派，存量角色实体重映射到
     // 「主角」，旧预设分类下线（幂等、守卫键 `worldSubtypes:characterSplit:v1`、失败回滚）。
     // 须在 `migrateWorldEntitiesDropSubTypeText`（`subtype_id` 已回填）之后、种子之前。

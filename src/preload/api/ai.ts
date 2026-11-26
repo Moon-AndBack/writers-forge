@@ -56,6 +56,7 @@ const AI_ERROR_CODES = {
   rate_limit: true,
   invalid_request: true,
   upstream: true,
+  invalid_response: true,
   aborted: true,
   unknown: true,
   plan_restricted: true,
@@ -136,6 +137,10 @@ export const aiApi = {
         streamListeners.delete(callback)
       }
     }
+  },
+  proofread: {
+    run: (input) => ipcRenderer.invoke('ai:proofread:run', input),
+    abort: (input) => ipcRenderer.invoke('ai:proofread:abort', input)
   },
   sessions: {
     list: (bookId) => ipcRenderer.invoke('ai:sessions:list', { bookId }),

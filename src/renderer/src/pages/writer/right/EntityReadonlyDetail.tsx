@@ -15,7 +15,7 @@
  * - **只读**：无 Input、无保存条、无删除 / 编辑入口，唯一操作是底部「返回」。
  */
 import { useEffect, useState } from 'react'
-import type { ReactElement, ReactNode } from 'react'
+import type { ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Tag } from '../../../components/ui'
 import type { DossierRow, WorldEntityType } from '../dossier/dossierTree'
@@ -27,6 +27,7 @@ import { useRelationLabels } from '../dossier/useRelationLabels'
 import { EntityReadonlyRichText } from '../entities/EntityReadonlyRichText'
 import type { useEntityHover } from '../entities/useEntityHover'
 import { ReadonlyDetailShell } from './ReadonlyDetailShell'
+import { ReadonlyField } from './ReadonlyField'
 
 /** 实体类型 → `entities` ns 的类型文案 key（静态映射，避免拼接 key 丢类型）。 */
 const TYPE_LABEL_KEYS = {
@@ -44,38 +45,6 @@ interface BodyState {
   json: string | null
   /** 是否读取失败（回退列表行纯文本）。 */
   failed: boolean
-}
-
-/** 属性表单元格：`dt` 标签 + `dd` 值。 */
-interface DetailFieldProps {
-  /** 左侧标签（`dt`）。 */
-  label: string
-  /** 值跨整行：从标签列之后一直延伸到右缘（长列表 / 位置串）。 */
-  wide?: boolean
-  /** 值弱化（空值占位，如「暂无」）。 */
-  muted?: boolean
-  children: ReactNode
-}
-
-/**
- * 属性表单元格。`dt` / `dd` 由外层 `<div>` 包裹后放进 `<dl>`：HTML 允许 `dl` 直接
- * 包含 `div` 分组，读屏仍按「术语 → 描述」配对；结构上的 `div` 用于承载 subgrid
- * （`dt` / `dd` 无法既作单元格又跨列）。
- */
-function DetailField({
-  label,
-  wide = false,
-  muted = false,
-  children
-}: DetailFieldProps): ReactElement {
-  return (
-    <div className={`wf-entity-detail__field${wide ? ' wf-entity-detail__field--wide' : ''}`}>
-      <dt className="wf-entity-detail__label">{label}</dt>
-      <dd className={`wf-entity-detail__value${muted ? ' wf-entity-detail__value--muted' : ''}`}>
-        {children}
-      </dd>
-    </div>
-  )
 }
 
 export interface EntityReadonlyDetailProps {
@@ -133,7 +102,7 @@ export function EntityReadonlyDetail({
       : undefined
 
   const relationLabels = useRelationLabels()
-  const relations = dossierCardRelations(row.relations, relationLabels)
+  const relations = dossierCardRelations(row.relations, relationLabels, row)
   const grade = row.grade.trim()
   const isItem = row.entityType === 'item'
   const name = row.name.trim()
@@ -158,27 +127,27 @@ export function EntityReadonlyDetail({
 
       <div className="wf-entity-detail__form-block wf-readonly-block">
         <dl className="wf-entity-detail__form">
-          <DetailField label={t('detail.type')} wide>
+          <ReadonlyField label={t('detail.type')} wide>
             <div className="wf-entity-detail__chips">
               <Tag tone="neutral" className={`chip-pill ${entityChipClass(row.entityType, '')}`}>
                 {t(TYPE_LABEL_KEYS[row.entityType])}
               </Tag>
             </div>
-          </DetailField>
+          </ReadonlyField>
 
           {isItem ? (
             <>
-              <DetailField label={tDossier('detail.gradeLabel')} muted={grade === ''}>
+              <ReadonlyField label={tDossier('detail.gradeLabel')} muted={grade === ''}>
                 {grade === '' ? tDossier('detail.emptyValue') : grade}
-              </DetailField>
-              <DetailField label={tDossier('detail.rankLabel')} muted={row.rank <= 0}>
+              </ReadonlyField>
+              <ReadonlyField label={tDossier('detail.rankLabel')} muted={row.rank <= 0}>
                 {row.rank > 0 ? String(row.rank) : tDossier('detail.emptyValue')}
-              </DetailField>
+              </ReadonlyField>
             </>
           ) : null}
 
           {firstAppearance === undefined ? null : (
-            <DetailField label={t('firstAppearance')} wide>
+            <ReadonlyField label={t('firstAppearance')} wide>
               {/* 位置串 / 未登场弱化态复用共享 `FirstAppearanceLine`；它自带的标签与本行
                 `dt` 重复，故传空串并在表单作用域内隐藏（见 CSS 例外注释）。 */}
               <FirstAppearanceLine
@@ -186,11 +155,11 @@ export function EntityReadonlyDetail({
                 label=""
                 emptyLabel={t('firstAppearanceNone')}
               />
-            </DetailField>
+            </ReadonlyField>
           )}
 
           {row.aliases.length === 0 ? null : (
-            <DetailField label={t('aliases')} wide>
+            <ReadonlyField label={t('aliases')} wide>
               <div className="wf-entity-detail__chips">
                 {row.aliases.map((alias, index) => (
                   <Tag
@@ -202,11 +171,11 @@ export function EntityReadonlyDetail({
                   </Tag>
                 ))}
               </div>
-            </DetailField>
+            </ReadonlyField>
           )}
 
           {relations.items.length === 0 ? null : (
-            <DetailField label={t('relations')} wide>
+            <ReadonlyField label={t('relations')} wide>
               <div className="wf-entity-detail__chips" role="group" aria-label={t('relations')}>
                 {relations.items.map((item, index) => (
                   <Tag
@@ -219,7 +188,7 @@ export function EntityReadonlyDetail({
                   </Tag>
                 ))}
               </div>
-            </DetailField>
+            </ReadonlyField>
           )}
         </dl>
       </div>

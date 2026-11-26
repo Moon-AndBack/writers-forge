@@ -1,0 +1,75 @@
+/* ============================================================
+   窗口材质 —— 画布透明、浮层实色、节点卡半透明（人物关系图 / 组织架构图 / 全书关系大图）
+   ------------------------------------------------------------------
+   三张画布的外壳共用 `.wf-canvas`，基础规则硬铺 `--pane` + 24px / 4.5% 点阵；
+   材质态下中栏已是 `--surface-pane`，画布却仍是实色贴片，壁纸只能从
+   栏缝透出。这里只清 `background-color`，点阵与全部布局 / 缩放 / 平移 /
+   包含块行为保持不变；缩放控件属浮层，仍用不透明的 `--pane`。
+   边标签描边原取 `--pane`（压线可读），画布透明后改取 `--surface-pane`，
+   与中栏底一致；关闭材质时本文件没有规则命中，回退基础值的 `--pane`。
+
+   画布透明不等于浮层透明：材质态 `--soft-solid` 已重派生为文字薄雾，
+   图例 / 数据问题条若继续消费它，会跟着画布一起透出壁纸，文字对比不足。
+   故浮层显式换回不透明 `--pane`；节点卡改取 `--surface-pane-card`（58%），
+   与中栏一起透出桌面，选中态按 §8.5 与 `--pane` 混品牌色，三张画布共用；
+   LOD 类型色块保持原数据色。
+   全书关系大图的画布 / 插槽透明见 material.css 的例外 #44，本文件只额外
+   负责其节点卡，不改插槽与画布底。
+   非材质态（`data-material='none'`）外观零变化。
+   ============================================================ */
+
+:root:is([data-material='acrylic'], [data-material='mica'])
+  :is(.wf-canvas.wf-character-graph, .wf-canvas.org-chart) {
+  background-color: transparent;
+}
+
+:root:is([data-material='acrylic'], [data-material='mica']) .wf-character-graph__edge-label {
+  stroke: var(--surface-pane);
+}
+
+/* ---------- 画布浮层：图例 / 数据问题条保持实色 ----------
+   两者都在 `.wf-canvas` 之外（画布视图根的兄弟节点），但身处已重派生
+   `--soft-solid` 的 `.editor-pane`，必须显式换回不透明 `--pane`；
+   圆角 / 投影档位不变，补 1px `--panel-ring` 保证浮层边界。 */
+:root:is([data-material='acrylic'], [data-material='mica'])
+  :is(.wf-character-graph__legend, .org-chart-conflicts) {
+  background: var(--pane);
+  box-shadow: var(--sh-sm), var(--panel-ring);
+}
+
+/* ---------- 画布节点卡：三张画布共用 ----------
+   `GraphNodeCard`（人物关系图 / 全书关系大图 / 未连线卡）与架构图主树卡
+   都复用 `.wf-entity-card` 的 `--soft-solid` 底；画布透明后改半透明
+   `--surface-pane-card`，卡片与中栏一起透出桌面。
+   选中态仍按 §8.5 品牌底公式与不透明 `--pane` 混色（保证选中可辨），
+   不叠第二套选中语言。缩放控件 `.wf-canvas__zoom` 不带 `.wf-entity-card`，
+   不在本规则范围。 */
+:root:is([data-material='acrylic'], [data-material='mica'])
+  .wf-canvas
+  :is(.wf-graph-node-card.wf-entity-card, .org-chart__card.wf-entity-card) {
+  background: var(--surface-pane-card);
+}
+
+:root:is([data-material='acrylic'], [data-material='mica'])
+  .wf-canvas
+  :is(.wf-graph-node-card.wf-entity-card.is-active, .org-chart__card.wf-entity-card.is-active) {
+  background: color-mix(in srgb, var(--brand) var(--select-tint), var(--pane));
+}
+
+/* 共享 LOD 通用类（域层把 is-lod-block 挂到卡根）同样保留实色类型块，
+   防止被上面的节点卡半透明底色规则覆盖。 */
+:root:is([data-material='acrylic'], [data-material='mica'])
+  .wf-canvas
+  .wf-graph-node-card.wf-entity-card.is-lod-block {
+  background: var(--chip-bg);
+}
+
+/* ---------- 未连线 zone ----------
+   材质态画布透明后 zone 仍是 transparent 派生薄雾（不消费被重派生的
+   `--soft-solid`），壁纸可直接透出；1px 环与边标签同口径改 `--surface-pane`。 */
+:root:is([data-material='acrylic'], [data-material='mica'])
+  .wf-canvas
+  :is(.wf-graph-unlinked__zone, .wf-graph-unlinked--flow) {
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+  box-shadow: 0 0 0 1px var(--surface-pane);
+}

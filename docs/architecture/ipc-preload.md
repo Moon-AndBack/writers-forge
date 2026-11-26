@@ -2,9 +2,9 @@
 
 Writer's Forge 的渲染层不直接接触 Node / Electron 能力：所有数据读写、系统能力调用都经 `ipcRenderer.invoke` 打到主进程，由 `ipcMain.handle` 承接；主进程主动推送只有 7 个事件。preload 用 `contextBridge` 暴露单个 `window.api` 对象，是渲染层唯一的跨进程入口。
 
-- 主进程通道实现：`src/main/ipc/`（33 个文件、5,600 行）
+- 主进程通道实现：`src/main/ipc/`（35 个文件、5,586 行）
 - 聚合注册：`src/main/ipc/index.ts` 的 `registerIpc(report)`
-- preload 暴露面：`src/preload/index.ts` + `src/preload/api/`（24 个文件、2,063 行）
+- preload 暴露面：`src/preload/index.ts` + `src/preload/api/`（24 个文件、2,124 行）
 - 类型真源：`src/preload/index.d.ts` + `src/preload/types/*.d.ts`
 
 > 口径：代码是唯一真源。本文的通道名、事件名、settings 键名、方法数均与源码逐字核对；与代码冲突时以代码为准。
@@ -38,7 +38,9 @@ Writer's Forge 的渲染层不直接接触 Node / Electron 能力：所有数据
 ```ts
 export function registerIpc(diagnosticsReport: DiagnosticsReport): void {
   registerAiIpc()
-  // …共 26 个 register 函数
+  registerAiProofreadIpc()
+  registerAppIpc()
+  // …共 28 个 register 函数
   registerWorldEntitiesIpc() // 内部再调 worldRefs / worldPowers
   registerWorldSubtypesIpc()
 }
@@ -72,51 +74,55 @@ export function registerIpc(diagnosticsReport: DiagnosticsReport): void {
 | 24  | `registerWindowIpc`              | `window.ts`        | 3              |
 | 25  | `registerWorldEntitiesIpc`       | `worldEntities.ts` | 13（另间接 8） |
 | 26  | `registerWorldSubtypesIpc`       | `worldSubtypes.ts` | 5              |
+| 27  | `registerAiProofreadIpc`         | `aiProofread.ts`   | 2              |
+| 28  | `registerAppIpc`                 | `app.ts`           | 1              |
 
-33 个文件 = `index.ts` + 上述 26 个注册文件 + `worldRefs.ts` / `worldPowers.ts`（间接注册，见 §9）+ 4 个无通道的辅助模块：
+35 个文件 = `index.ts` + 上述 28 个注册文件 + `worldRefs.ts` / `worldPowers.ts`（间接注册，见 §9）+ 4 个无通道的辅助模块：
 
 - `aiChat.ts`：在途对话表 `activeChats`、租约 `claimChat`、`abortChat`、`sendStreamEvent`（3 个 `ai:chat:*` 推送的唯一出口）。
 - `aiValidate.ts`：AI 域入参校验纯函数集合，零 electron 依赖。
 - `docLimit.ts`：单篇正文上限 `MAX_DOC_CHARS = 200_000` 与有效字数计算。
 - `worldSubtypeFields.ts`：子类字段白名单与规范化，只被 `worldSubtypes.ts` 调用。
 
-## 3. 194 个 handle 通道总表
+## 3. 197 个 handle 通道总表
 
-实测 `ipcMain.handle` 共 **194** 个（按通道名去重；含 `onedrive:backup`、`outline:saveContent`、`worldEntity:list` / `saveText` / `listIncomingRefs` 等跨行书写者）。按一级前缀（域）分布：
+实测 `ipcMain.handle` 共 **197** 个（按通道名去重；含 `onedrive:backup`、`outline:saveContent`、`worldEntity:list` / `saveText` / `listIncomingRefs` 等跨行书写者）。按一级前缀（域）分布：
 
-| 域             | 文件                                                            | 数量    |
-| -------------- | --------------------------------------------------------------- | ------- |
-| `ai`           | `ai.ts` + `aiCatalog.ts` + `aiComplete.ts` + `aiCompression.ts` | 20      |
-| `backup`       | `backup.ts`                                                     | 8       |
-| `books`        | `books.ts`                                                      | 10      |
-| `categories`   | `categories.ts`                                                 | 1       |
-| `chapters`     | `chapters.ts` + `chapterSearch.ts`                              | 28      |
-| `chipColors`   | `chipColors.ts`                                                 | 1       |
-| `cleanWords`   | `cleanWords.ts`                                                 | 7       |
-| `diagnostics`  | `diagnostics.ts`                                                | 1       |
-| `entities`     | `entities.ts`                                                   | 8       |
-| `foreshadow`   | `foreshadows.ts`                                                | 13      |
-| `images`       | `images.ts`                                                     | 5       |
-| `inspiration`  | `inspirations.ts`                                               | 5       |
-| `onedrive`     | `onedrive.ts`                                                   | 10      |
-| `outline`      | `outline.ts`                                                    | 22      |
-| `plot`         | `plot.ts`                                                       | 12      |
-| `settings`     | `settings.ts`                                                   | 4       |
-| `stats`        | `stats.ts`                                                      | 4       |
-| `theme`        | `theme.ts`                                                      | 2       |
-| `window`       | `window.ts` + `snap.ts`                                         | 7       |
-| `worldEntity`  | `worldEntities.ts` + `worldRefs.ts` + `worldPowers.ts`          | 21      |
-| `worldSubtype` | `worldSubtypes.ts`                                              | 5       |
-| **合计**       | 26 个注册文件                                                   | **194** |
+| 域             | 文件                                                                               | 数量    |
+| -------------- | ---------------------------------------------------------------------------------- | ------- |
+| `app`          | `app.ts`                                                                           | 1       |
+| `ai`           | `ai.ts` + `aiCatalog.ts` + `aiComplete.ts` + `aiCompression.ts` + `aiProofread.ts` | 22      |
+| `backup`       | `backup.ts`                                                                        | 8       |
+| `books`        | `books.ts`                                                                         | 10      |
+| `categories`   | `categories.ts`                                                                    | 1       |
+| `chapters`     | `chapters.ts` + `chapterSearch.ts`                                                 | 28      |
+| `chipColors`   | `chipColors.ts`                                                                    | 1       |
+| `cleanWords`   | `cleanWords.ts`                                                                    | 7       |
+| `diagnostics`  | `diagnostics.ts`                                                                   | 1       |
+| `entities`     | `entities.ts`                                                                      | 8       |
+| `foreshadow`   | `foreshadows.ts`                                                                   | 13      |
+| `images`       | `images.ts`                                                                        | 5       |
+| `inspiration`  | `inspirations.ts`                                                                  | 5       |
+| `onedrive`     | `onedrive.ts`                                                                      | 10      |
+| `outline`      | `outline.ts`                                                                       | 22      |
+| `plot`         | `plot.ts`                                                                          | 12      |
+| `settings`     | `settings.ts`                                                                      | 4       |
+| `stats`        | `stats.ts`                                                                         | 4       |
+| `theme`        | `theme.ts`                                                                         | 2       |
+| `window`       | `window.ts` + `snap.ts`                                                            | 7       |
+| `worldEntity`  | `worldEntities.ts` + `worldRefs.ts` + `worldPowers.ts`                             | 21      |
+| `worldSubtype` | `worldSubtypes.ts`                                                                 | 5       |
+| **合计**       | 28 个注册文件                                                                      | **197** |
 
-### 3.1 AI / 书稿 / 内容类（86）
+### 3.1 AI / 书稿 / 内容类（88）
 
 ```text
-# ai（20）
+# ai（22）
 ai:config:get · ai:config:set · ai:models:list · ai:test
 ai:catalog:get · ai:catalog:limit · ai:catalog:override · ai:catalog:overrides:list
 ai:compression:get · ai:compression:set
 ai:chat:start · ai:chat:abort · ai:chat:complete
+ai:proofread:run · ai:proofread:abort
 ai:sessions:list · ai:sessions:create · ai:sessions:delete · ai:sessions:rename
 ai:sessions:renameIfEmpty
 ai:messages:list · ai:messages:append
@@ -201,9 +207,12 @@ cleanWords:import · cleanWords:toggle · cleanWords:setCategoryEnabled
 cleanWords:delete
 ```
 
-### 3.3 系统 / 设置 / 统计类（36）
+### 3.3 系统 / 设置 / 统计类（37）
 
 ```text
+# app（1）
+app:getVersion
+
 # backup（8）
 backup:list · backup:create · backup:restore · backup:restoreFile
 backup:export · backup:openFolder · backup:rename · backup:delete
@@ -251,7 +260,7 @@ window:snap:set · window:snap:clear · window:snap:status · window:bounds:get
 - **`app:before-close` 是关窗握手**：`app.onBeforeClose` 直接注册 / 移除单次监听，不走 Set 分发；渲染层用 `app.notifyCloseReady()`（`ipcRenderer.send('app:close-ready')`）回执，主进程按 sender 精确比对，并有 3 秒超时强制关闭兜底。
 - **载荷逐字段复验**：`ai:chat:*` 与 `onedrive:progress` / `onedrive:restoreProgress` 在 preload 侧再次校验（`readAiError` / `readUsage` / `readProgress` / `readRestoreProgress`），字段缺失或类型不符直接丢弃，不把脏载荷交给渲染层。
 - **分发隔离**：遍历前复制订阅者数组，单个订阅者抛错被 `try/catch` 吞掉，不影响其它订阅者（preload 无日志落盘通道，静默是刻意选择）。
-- **生命周期**：AI 在途请求按 `${webContentsId}:${requestId}` 登记在 `aiChat.ts` 的 `activeChats`，窗口 `destroyed` 时统一 abort；`requestId` 复用视为重启，先中止旧请求。`done` / `error` 到达即释放租约，保证渲染层不会永远等不到终态。下发前一律判活，`sender.isDestroyed()` 为真时静默丢弃，避免 `send` 抛错。
+- **生命周期**：AI 对话在途请求按 `${webContentsId}:${requestId}` 登记在 `aiChat.ts` 的 `activeChats`；校对在 `aiProofread.ts` 的 `activeProofreads` 单独登记，两表互不共享。窗口 `destroyed` 时各自统一 abort；`requestId` 复用视为重启，先中止旧请求。对话的 `done` / `error` 到达即释放租约，保证渲染层不会永远等不到终态；校对随 invoke 返回即释放。下发前一律判活，`sender.isDestroyed()` 为真时静默丢弃，避免 `send` 抛错。
 
 ## 5. 入参校验与错误契约
 
@@ -259,7 +268,7 @@ window:snap:set · window:snap:clear · window:snap:status · window:bounds:get
 
 所有 handler 的事件参数之后一律声明为 `unknown`，先校验再调数据层，渲染层被视为不可信输入源：
 
-- **AI 域集中校验**：`aiValidate.ts` 导出 `isRecord` / `isPositiveInt` / `isTextWithin` / `readOpaqueId` 与 `readConfigPatch` / `readChatStartInput`（服务商判定复用 `main/ai` 的 `isAiProviderId`）；纯函数、零 electron 依赖，便于单测复用。上限：消息 200 条、单条正文 100,000 字符、`requestId` 128 字符且匹配 `/^[A-Za-z0-9._:-]+$/`、模型 id / 标题 200 字符、Base URL 2,048、API Key 8,192、`usageJson` 4,096；`temperature ∈ [0, 2]`，`maxTokens ≤ 1_000_000`。
+- **AI 域集中校验**：`aiValidate.ts` 导出 `isRecord` / `isPositiveInt` / `isTextWithin` / `readOpaqueId` 与 `readConfigPatch` / `readChatStartInput` / `readProofreadRunInput`（服务商判定复用 `main/ai` 的 `isAiProviderId`）；纯函数、零 electron 依赖，便于单测复用。上限：对话消息 200 条、校对消息 4 条、单条正文 100,000 字符、`requestId` 128 字符且匹配 `/^[A-Za-z0-9._:-]+$/`、模型 id / 标题 200 字符、Base URL 2,048、API Key 8,192、`usageJson` 4,096；`temperature ∈ [0, 2]`，`maxTokens ≤ 1_000_000`。校对的 90 s 超时、温度 0.2 与 4,096 输出上限由 `ipc/aiProofread.ts` 固定，不经入参。
 - **其它域本地判定**：各文件自带 `isPositiveInt` / `isNonEmptyString` / `isOrderIndex` / `isChapterStatus` / `isChapterPin` / `isEntityType` / `isOptionalString`，外加 `parseCreateInput` / `parseUpdatePatch` / `sanitizeLinePatch` 等逐字段解析器。
 - **整体拒绝，不做部分写入**：补丁类入参任一字段非法即整包返回 `null`（`readConfigPatch`、`parseUpdatePatch` 皆如此）。
 - **渲染层输入拦截 + 主进程兜底**：单篇正文上限 `MAX_DOC_CHARS = 200_000` 只在 `chapters:saveParagraphs` 与 `outline:saveContent` 落库前兜底，超限分别返回 `{ ok: false }` / `false`。
@@ -295,14 +304,21 @@ interface AiError {
     | 'rate_limit'
     | 'invalid_request'
     | 'upstream'
+    | 'invalid_response'
     | 'aborted'
     | 'unknown'
+    | 'plan_restricted'
+    | 'session_missing'
+    | 'auth_missing'
+    | 'auth_invalid'
+    | 'forbidden'
+    | 'insufficient_quota'
   status?: number // 上游 HTTP 状态，无则省略
   message: string // 英文技术描述，不得作为 UI 文案
 }
 ```
 
-`AiError` 只出现在 `ai:models:list` / `ai:test` 的 `{ ok: false, error }` 与 `ai:chat:error` 事件中。跨 IPC 会丢失 `Error` 自定义字段（只剩 `name` / `message`），所以 AI 与 OneDrive 都改为返回结构化对象，`code` 才是渲染层 i18n 映射的唯一依据。`message` 已脱敏，不含密钥与用户正文。日志同样只记键名 / 长度 / 类型（见 `settings:set` 与 `ai:config:set`），不落正文与密钥。
+`AiError` 出现在 `ai:models:list` / `ai:test` / `ai:proofread:run` 的 `{ ok: false, error }` 与 `ai:chat:error` 事件中；`invalid_response` 只由校对的渲染层解析判定，主进程不产生。跨 IPC 会丢失 `Error` 自定义字段（只剩 `name` / `message`），所以 AI 与 OneDrive 都改为返回结构化对象，`code` 才是渲染层 i18n 映射的唯一依据。`message` 已脱敏，不含密钥与用户正文。日志同样只记键名 / 长度 / 类型（见 `settings:set` 与 `ai:config:set`），不落正文与密钥。
 
 ## 6. preload 的 24 个命名空间
 
@@ -310,7 +326,7 @@ interface AiError {
 
 | 命名空间         | 成员数 | 代表方法                                            | 对应通道前缀                                      |
 | ---------------- | ------ | --------------------------------------------------- | ------------------------------------------------- |
-| `app`            | 2      | `onBeforeClose` / `notifyCloseReady`                | `app:*`                                           |
+| `app`            | 3      | `getVersion` / `onBeforeClose` / `notifyCloseReady` | `app:*`                                           |
 | `backup`         | 8      | `list` / `create` / `restore` / `rename`            | `backup:*`                                        |
 | `books`          | 11     | `list` / `cover.set` / `statsAll`                   | `books:*`（`statsAll` 复用 `stats:bookStatsAll`） |
 | `categories`     | 1      | `list`                                              | `categories:*`                                    |
@@ -327,7 +343,7 @@ interface AiError {
 | `stats`          | 4      | `totalWords` / `bookStatsAll`                       | `stats:*`                                         |
 | `diagnostics`    | 1      | `get`                                               | `diagnostics:*`                                   |
 | `settings`       | 4      | `get` / `set` / `remove`                            | `settings:*`（`remove` → `settings:delete`）      |
-| `ai`             | 21     | `config.get` / `catalog.override` / `chat.onStream` | `ai:*`                                            |
+| `ai`             | 23     | `config.get` / `proofread.run` / `chat.onStream`    | `ai:*`                                            |
 | `cleanWords`     | 7      | `import` / `toggle` / `setCategoryEnabled`          | `cleanWords:*`                                    |
 | `onedrive`       | 12     | `backup` / `deleteBackup` / `onRestoreProgress`     | `onedrive:*`                                      |
 | `titleBar`       | 1      | `setOverlay`                                        | `window:titlebar:*`                               |
@@ -335,7 +351,7 @@ interface AiError {
 | `windowSnap`     | 4      | `set` / `clear` / `boundsWidth`                     | `window:snap:*`、`window:bounds:get`              |
 | `systemTheme`    | 3      | `apply` / `getAccentColor` / `onAccentChange`       | `theme:*`                                         |
 
-合计 **201 个成员** = 195 个 invoke 调用点 + 4 个订阅方法（`ai.chat.onStream`、`onedrive.onProgress`、`onedrive.onRestoreProgress`、`systemTheme.onAccentChange`）+ 2 个 `app` 生命周期方法（`onBeforeClose` / `notifyCloseReady`）。调用点比通道多 1，是因为 `stats:bookStatsAll` 同时挂在 `books.statsAll` 与 `stats.bookStatsAll` 两个入口（书架批量取数，避免逐书 N+1）。
+合计 **204 个成员** = 198 个 invoke 调用点 + 4 个订阅方法（`ai.chat.onStream`、`onedrive.onProgress`、`onedrive.onRestoreProgress`、`systemTheme.onAccentChange`）+ 2 个 `app` 生命周期方法（`onBeforeClose` / `notifyCloseReady`）。调用点比通道多 1，是因为 `stats:bookStatsAll` 同时挂在 `books.statsAll` 与 `stats.bookStatsAll` 两个入口（书架批量取数，避免逐书 N+1）。
 
 - 大域拆文件：`ai` / `cleanWords` / `onedrive` / `worldEntity` / `worldSubtype` / `chipColors` 在 `api/*.ts`，用 `satisfies AiApi` / `satisfies Api['worldEntity']` 做结构校验，签名真源在 `types/*.d.ts`。
 - preload 可以**收紧**契约：`cleanWords.import` 把 `source: 'user'` 写死，渲染层无法把词写进 `builtin`；`ai` / `onedrive` 不暴露任何密钥明文或 token。
@@ -362,7 +378,7 @@ const SENSITIVE_KEY_PREFIXES = ['ai:', 'onedrive:credentials:'] as const
 - `onedrive:credentials:`：`onedrive:credentials:v1`（safeStorage 加密的 token 载荷）。
 - **明确放行**：`onedrive:account`（展示用邮箱）。新增敏感域必须在此登记，`startsWith` 对完整键等价。
 
-其余非敏感键由渲染层直接读写，代表：`locale`、`theme`、`windowMaterial`、`activityBarPinned`、`rightPaneHidden`、`typography`、`penName`、`onboardingCompleted`、`timeline:list[:bookId]` / `timeline:active[:bookId]`（书级动态键）。教学书重灌守卫键 `chapterData:v153:migrated` 同样存在此表，但只由主进程读写。
+其余非敏感键由渲染层直接读写，代表：`locale`、`theme`、`windowMaterial`、`activityBarPinned`、`rightPaneHidden`、`typography`、`penName`、`onboardingCompleted`、`timeline:list[:bookId]` / `timeline:active[:bookId]`（书级动态键）。教学书重灌守卫键 `chapterData:v204:migrated` 同样存在此表，但只由主进程读写。
 
 ## 8. 类型真源链路
 
@@ -400,7 +416,7 @@ registerWorldPowersIpc() // worldEntity:updatePowerSystem
 - 拆分动机是 §3 单文件 500 行上限：三个文件共享 `worldEntity:` 前缀与同一套实体校验，所以"文件拆开、注册入口只有一个"。
 - 排查顺序：`worldEntity:*` 通道缺失时，先看 `worldEntities.ts` 末尾两行是否存在，再看 `registerWorldEntitiesIpc` 是否被 `registerIpc` 调用。
 
-同理由此产生的计数陷阱：按文件统计会得到 `worldEntities.ts` 12 + `worldRefs.ts` 6 + `worldPowers.ts` 1 = 19，而 `registerIpc` 只有 20 个函数、22 个注册文件——文件数、注册函数数、通道数三者不相等是正常的。
+同理由此产生的计数陷阱：按文件统计会得到 `worldEntities.ts` 13 + `worldRefs.ts` 7 + `worldPowers.ts` 1 = 21，而 `registerIpc` 只有 28 个函数、30 个注册文件（含间接 2 个）——文件数、注册函数数、通道数三者不相等是正常的。
 
 ## 10. 变更与排查速查
 
@@ -423,4 +439,4 @@ registerWorldPowersIpc() // worldEntity:updatePowerSystem
 | 类型检查报命名空间缺方法                 | `index.ts` 与 `Api` 不同步，或 `satisfies` 约束未满足                       |
 | 事件回调触发多次                         | 订阅时注册监听而非复用顶层 Set 分发；或组件卸载未调用退订函数               |
 
-最后核对：2026-11-13
+最后核对：2026-11-20

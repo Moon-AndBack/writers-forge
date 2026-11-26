@@ -112,6 +112,34 @@
   box-shadow: var(--surface-panel-shadow);
 }
 
+/* ---------- 全书关系大图（例外 #44） ----------
+   插槽 / 画布只清 background-color，保留 24px / 4.5% 点阵；中栏强制走半透明面板，
+   覆盖 sage / honey 的章节 / 大纲纸面（地图可在任意模块打开）。
+   画布透明不代表浮层透明：大图节点卡由 material-canvas.css 改半透明 `--surface-pane-card`，随中栏一起透出壁纸；缩放控件等浮层仍保持不透明。 */
+:root:is([data-material='acrylic'], [data-material='mica'])
+  :is(.wf-map-slot, .workspace.is-map .wf-map-slot--canvas .wf-canvas) {
+  background-color: transparent;
+}
+
+/* 画布挂载后插槽与画布会各画一层 24px / 4.5% 点阵（相位相同，叠深一层）。
+   只保留画布自身点阵；loading / error / empty 三态没有画布，仍用插槽点阵。
+   CanvasGraph 与旧 `.wf-canvas` 同口径：根类不同，选择器同时兼容两种画布。 */
+:root:is([data-material='acrylic'], [data-material='mica'])
+  .wf-map-slot--canvas:has(.wf-canvas, .wf-canvas-graph) {
+  background-image: none;
+}
+
+:root:is([data-material='acrylic'], [data-material='mica']) .workspace.is-map .editor-pane {
+  background: var(--surface-pane);
+  box-shadow: var(--surface-panel-shadow);
+}
+
+:root:is([data-material='acrylic'], [data-material='mica'])
+  .workspace.is-map
+  .wf-world-map__edge-label {
+  stroke: var(--surface-pane);
+}
+
 /* ---------- 活动栏（悬浮态） ----------
    body:not(.act-pinned) 排除固定态：固定态保持 55% + blur(10px) 的既有例外
    （例外 #11，不改）。悬浮态的 .act-pill（8px 指示条）保持不透明 --pane：
@@ -177,6 +205,7 @@
     .rightpane,
     .bookshelf-view,
     .wf-welcome,
+    .workspace.is-map .editor-pane,
     .editor-pane:not([data-module='chapters']):not([data-module='outline'])
   ) {
   --soft-solid: color-mix(in srgb, var(--text) 6%, transparent);
@@ -194,6 +223,7 @@
     .rightpane,
     .bookshelf-view,
     .wf-welcome,
+    .workspace.is-map .editor-pane,
     .editor-pane:not([data-module='chapters']):not([data-module='outline'])
   ) {
   --soft-solid: color-mix(in srgb, var(--text) 6%, transparent);

@@ -101,6 +101,8 @@ export default function DossierRelationsDialog({
           incoming={incoming}
           onUpdate={update}
           onRemove={remove}
+          self={row}
+          personOf={draft.personOf}
         />
       )}
     </Modal>

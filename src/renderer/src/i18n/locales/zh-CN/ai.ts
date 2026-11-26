@@ -2,7 +2,7 @@
  * AI 文案命名空间（`ai`）：设置页 AI 配置分区，以及后续右栏 AI 对话面板。
  *
  * 约定：
- * - 错误码文案与主进程 `AiErrorCode` 的 14 个值一一对应（`error.*`），供设置页与
+ * - 错误码文案与主进程 `AiErrorCode` 的 15 个值一一对应（`error.*`），供设置页与
  *   对话面板共用；渲染层以静态映射取用，不做字符串拼接 key。
  * - 服务商展示名（DeepSeek / opencode）为品牌标识，保持原文。
  */
@@ -90,6 +90,7 @@ const ai = {
     rate_limit: '请求过于频繁，请稍后重试',
     invalid_request: '请求参数有误，请检查 Base URL 与模型 ID',
     upstream: '服务商返回错误，请稍后重试',
+    invalid_response: '模型返回的内容无法解析，请重试',
     aborted: '请求已取消',
     unknown: '未知错误，请稍后重试',
     plan_restricted: '当前档位不支持该模型，请更换模型或升级档位',
@@ -204,6 +205,101 @@ const ai = {
     },
     chat: {
       send: '发送'
+    },
+    proofread: {
+      entry: '校对',
+      entryAria: '校对本章正文',
+      title: '本章校对',
+      back: '返回对话',
+      strength: {
+        label: '校对强度',
+        conservative: '保守',
+        fluent: '通顺',
+        conservativeHint: '只报错别字、标点与明显语病，不改动可改可不改的表达',
+        fluentHint: '允许调整语序与搭配，但不改变原文信息'
+      },
+      summary: '共 {{segments}} 段 · {{chars}} 字 · 分 {{requests}} 次请求',
+      start: '开始校对',
+      stop: '停止',
+      rerun: '重新校对',
+      progress: {
+        text: '已完成 {{completed}} / {{total}} 段，失败 {{failed}} 段',
+        failed: '失败 {{count}} 段',
+        label: '校对进度',
+        retry: '重试失败段'
+      },
+      filter: {
+        label: '筛选校对结果',
+        all: '全部',
+        typo: '错别字',
+        punctuation: '标点',
+        grammar: '语病',
+        wording: '通顺',
+        unapplicable: '无法应用'
+      },
+      select: {
+        all: '全选可应用',
+        none: '全不选',
+        count: '已选 {{selected}} / {{total}} 条'
+      },
+      apply: {
+        action: '应用勾选（{{count}}）',
+        applied: '已应用 {{count}} 条修改',
+        partial: '已应用 {{count}} 条，另有 {{stale}} 条失效',
+        stale: '{{count}} 条已失效',
+        allStale: '全部条目已失效，建议重新校对',
+        none: '没有可应用的勾选条目',
+        readonly: '章节已定稿，无法应用修改',
+        changed: '正文或章节已改动，请重新校对',
+        failed: '应用失败，请重试'
+      },
+      issue: {
+        paragraph: '第 {{index}} 段',
+        toggleAria: '选择「{{original}}」这条修改',
+        deleted: '删除',
+        locate: '定位',
+        locateFailed: '未能在正文中定位该条目',
+        expand: '展开',
+        collapse: '收起',
+        invalid: '无法定位',
+        ambiguous: '多处出现',
+        overlap: '与其它条目重叠',
+        type: {
+          typo: '错别字',
+          punctuation: '标点',
+          grammar: '语病',
+          wording: '通顺',
+          other: '其他'
+        },
+        severity: {
+          high: '高',
+          medium: '中',
+          low: '低'
+        }
+      },
+      state: {
+        preparing: '正在读取本章正文…',
+        noChapter: '请先选择一个章节',
+        loading: '正文载入中，请稍候',
+        readonly: '当前正文只读，无法校对',
+        done: '本章已定稿，无法校对',
+        emptyChapter: '本章还没有正文，无法校对',
+        noKey: '尚未配置 API Key，请先在设置中填写',
+        configError: 'AI 配置不可用，请检查 API Key 与服务商设置',
+        chatBusy: '对话正在生成，请先停止后再校对',
+        recheck: '重新检查',
+        emptyResults: '未发现需要修改的问题',
+        failedAll: '所有分段都校对失败，请重试失败段',
+        filterEmpty: '当前筛选下没有条目',
+        cancelled: '校对已停止，已完成的结果保留'
+      },
+      confirmLong: {
+        title: '校对较长章节',
+        message:
+          '本章共 {{chars}} 字、{{segments}} 段，将分 {{requests}} 次请求，预计需要 1–3 分钟；校对期间可随时停止。',
+        confirm: '继续校对',
+        cancel: '取消'
+      }
     },
     apply: {
       replace: '替换选中',

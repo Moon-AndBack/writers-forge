@@ -126,7 +126,6 @@ function seedGuidePlot(bookId: string): void {
     for (const scene of line.scenes) {
       createPlotScene(bookId, createdLine.id, {
         timeText: scene.timeText,
-        timeEra: scene.timeEra,
         timeYear: scene.timeYear,
         timeDesc: scene.timeDesc,
         title: scene.title,

@@ -22,6 +22,10 @@ export interface EntityDetail {
   subType: string
   /** 子分类预设路由键（`worldEntity:get` 的 `presetKey`）：自定义分类 / 未分类为空串。当前未使用，保留备用。 */
   presetKey: string
+  /** 角色性别（`worldEntity:get` 的 `gender`）：`male` / `female` / 自定义原文；非角色或未设定为空串。 */
+  gender: string
+  /** 角色出生年（`worldEntity:get` 的 `characterBirths`）：非角色为空数组，供亲缘称谓比较。 */
+  characterBirths: WorldEntityDetail['characterBirths']
   body: string
   /** 富文本正文 JSON（Tiptap doc）：用于逐段渲染，空串表示未富文本化。 */
   bodyJson: string

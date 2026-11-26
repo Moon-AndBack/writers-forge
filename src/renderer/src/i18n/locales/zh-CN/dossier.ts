@@ -78,6 +78,16 @@ const dossier = {
     aliasesPlaceholder: '输入别名',
     addAlias: '添加别名'
   },
+  /** 角色基本信息（`world_character.gender`）：新建 / 编辑弹窗共用。 */
+  characterProfile: {
+    genderLabel: '性别',
+    genderUnset: '未设定',
+    genderMale: '男',
+    genderFemale: '女',
+    genderCustom: '自定义',
+    genderCustomLabel: '自定义性别',
+    genderCustomPlaceholder: '输入性别'
+  },
   /** 关联关系独立弹窗（标题 + 分区标题）。 */
   relationsDialog: {
     title: '关联关系'
@@ -94,22 +104,64 @@ const dossier = {
     fit: '适应画布',
     zoomPercent: '{{percent}}%',
     memberCount: '{{count}} 人',
-    childrenCount: '{{count}} 个下级',
     collapse: '收起 {{count}} 个下级',
     expand: '展开 {{count}} 个下级',
     reversed: '关系方向与预期相反',
     emptyTitle: '还没有可展示的层级',
     emptyDesc: '在势力的「关联关系」中添加「上级 / 下级」后，这里会自动拼出组织架构',
+    unlinkedTitle: '未连线势力',
+    unlinkedHint: '没有层级、归属或平级关系的势力，点击可查看详情',
+    legendPeer: '平级 · 虚线',
+    edgeSuperior: '上级',
+    edgeSubordinate: '下级',
+    edgeBelonging: '属于',
+    edgePeer: '平级',
     orphans: '未接入层级',
     orphanHint: '没有上级、也没有下级的势力',
     conflicts: {
       title: '数据问题（{{count}}）',
-      hint: '以下关系存在冲突，已按可渲染方向处理，不阻断展示；可在「关联关系」中修正。',
+      hint: '以下势力间层级关系存在冲突，已按可渲染方向处理，不阻断展示；可在「关联关系」中修正。',
       direction: '方向冲突',
       cycle: '环',
       line: '{{kind}}：{{names}}',
       multiParentLine: '多父：{{child}}（副父 {{parents}}）',
       refs: '关系 #{{ids}}'
+    }
+  },
+  /** 角色人物关系图（角色模块中栏的「卡片 / 关系图」切换）。 */
+  characterGraph: {
+    viewLabel: '角色视图',
+    viewCards: '卡片',
+    viewGraph: '关系图',
+    canvasLabel: '人物关系图画布',
+    zoomLabel: '画布缩放',
+    zoomIn: '放大',
+    zoomOut: '缩小',
+    fit: '适应画布',
+    zoomPercent: '{{percent}}%',
+    hint: '拖动节点调整位置，滚轮或右下角控件缩放；箭头表示有向关系（含可判长幼的兄弟姐妹），无箭头实线表示对称关系；无法判断长幼的兄弟姐妹按起点性别显示兄弟 / 姐妹，不画箭头',
+    counts: '{{characters}} 位角色 · {{relations}} 条关系',
+    relationCount: '{{count}} 条关系',
+    typeLabel: '角色',
+    unlinkedTitle: '未连线角色',
+    unlinkedHint: '还没有人物关系的角色，点击可查看详情',
+    resetLayout: '重新布局',
+    emptyNoRelationsTitle: '还没有人物关系',
+    emptyNoRelationsDesc:
+      '切回卡片视图，在角色卡片的「关联关系」中添加人物关系后，这里会自动生成关系图',
+    duplicateWarning: '有 {{count}} 对角色存在多条关系，图中只显示其中一条',
+    legend: {
+      arrow: '箭头 = 有向关系（含可判长幼的兄弟姐妹）',
+      line: '无箭头实线 = 对称关系（兄弟姐妹未定长幼时也是）',
+      groups: '关系分组计数'
+    },
+    group: {
+      kin: '亲缘',
+      mentorship: '师承',
+      rank: '上下级',
+      friendly: '友好',
+      hostile: '敌对',
+      other: '其他'
     }
   },
   dialog: {
@@ -134,18 +186,17 @@ const dossier = {
     gradePlaceholder: '如：上品',
     rankLabel: '档位',
     rankPlaceholder: '如：3',
-    /** 角色年龄锚点（仅角色右栏；按时间线独立，不存出生年）。 */
+    /** 角色出生年（仅角色右栏；按时间线独立，数值为带符号整数）。 */
     characterAge: {
-      title: '年龄',
+      title: '出生年',
       timeline: '时间线',
-      era: '纪元',
-      eraUnset: '未设置',
-      year: '年份',
-      yearPlaceholder: '如：123',
-      age: '年龄',
-      agePlaceholder: '如：12',
-      birthYear: '推算出生于 {{year}}',
-      unsetHint: '每条时间线独立记录；填好纪元、年份与年龄后，点底部「保存」落库。'
+      birthYearLabel: '出生年',
+      birthYearPlaceholder: '如：111 或 -20',
+      birthYear: '出生年：{{year}}',
+      unsetHint: '每条时间线独立记录出生年；填好出生年后，点底部「保存」落库。',
+      incompleteHint: '出生年尚未填写或输入非法：输入尚未生效；该时间线已有出生年会保留到填好。',
+      birthYearInvalid: '出生年需为整数',
+      clearAnchor: '清除此时间线出生年'
     },
     /** 境界体系唯一专属字段（`world_power_system.kind`）。 */
     powerKindLabel: '体系类型',
@@ -165,7 +216,8 @@ const dossier = {
       categoryPlaceholder: '选择类别',
       categoryAll: '全部',
       targetLabel: '具体项目',
-      targetSearchPlaceholder: '输入名称搜索具体项目',
+      targetSearchPlaceholder: '输入名称或别名搜索具体项目',
+      alreadyRelated: '已关联',
       typeLabel: '关系类型',
       typePlaceholder: '选择关系类型',
       /**
@@ -176,23 +228,87 @@ const dossier = {
         superior: '上级',
         subordinate: '下级',
         peer: '平级',
-        belongs_to: '属于'
+        belongs_to: '属于',
+        parent_of: '父母',
+        child_of: '子女',
+        mentor_of: '师父',
+        apprentice_of: '徒弟',
+        leader_of: '上司',
+        reports_to: '下属',
+        sibling_of: '兄弟姐妹',
+        spouse_of: '配偶',
+        friend_of: '朋友',
+        ally_of: '盟友',
+        fellow_disciple_of: '同门',
+        enemy_of: '敌人',
+        rival_of: '对手',
+        lover_of: '恋人'
       },
       /**
        * 对端身份标签：直接描述**对端**的身份（不以「我」为中心），与对端名拼成
        * 「标签 对端名」。`out` = 当前条目是 `from`，`in` = 当前条目是 `to`；`peer` 不建 key
        * （无前缀，只显示对端名）。`belongs_to` 同样不建 key：归属关系一律只显示对端名，
        * 不留「属于 / 所属」前缀（类型名仍取上面的 `typeName.belongs_to`）。
+       *
+       * 人物对称码（兄弟姐妹 / 配偶 / 朋友 / 盟友 / 同门 / 敌人 / 对手 / 恋人）只建 `out`
+       * key，`inLabels` 回退 `outLabels`，出 / 入边显示同一标签；有向码 6 个 `out` / `in`
+       * 各建 key，标签随方向对调（如 `parent_of`：出「子女」、入「父母」）。
        */
       peerLabel: {
         out: {
           superior: '下级',
-          subordinate: '上级'
+          subordinate: '上级',
+          parent_of: '子女',
+          child_of: '父母',
+          mentor_of: '徒弟',
+          apprentice_of: '师父',
+          leader_of: '下属',
+          reports_to: '上司',
+          sibling_of: '兄弟姐妹',
+          spouse_of: '配偶',
+          friend_of: '朋友',
+          ally_of: '盟友',
+          fellow_disciple_of: '同门',
+          enemy_of: '敌人',
+          rival_of: '对手',
+          lover_of: '恋人'
         },
         in: {
           superior: '上级',
-          subordinate: '下级'
+          subordinate: '下级',
+          parent_of: '父母',
+          child_of: '子女',
+          mentor_of: '师父',
+          apprentice_of: '徒弟',
+          leader_of: '上司',
+          reports_to: '下属'
         }
+      },
+      /**
+       * 亲缘称谓（父母 / 子女按对端性别；兄弟姐妹按双方共同时间线的出生年比较长幼）。
+       *
+       * - 父母 / 子女：`father` / `mother` / `son` / `daughter`；
+       * - 兄弟姐妹：可比长幼时用 `elderBrother` / `youngerBrother` / `elderSister` /
+       *   `youngerSister`，无法比较（无共同时间线 / 结论冲突 / 缺出生年）时按性别回退
+       *   `brother` / `sister`，缺性别回退 `sibling`；
+       * - 亲缘边标签：有向边（父母 / 子女）与可判长幼的兄弟姐妹都由 `relationKin` 直接取
+       *   起点称谓（`父亲` / `哥哥` 等），不再拼模板；`edgeDirected` / `edgeSymmetric`
+       *   模板暂无调用，保留待扩展。
+       */
+      kin: {
+        father: '父亲',
+        mother: '母亲',
+        son: '儿子',
+        daughter: '女儿',
+        elderBrother: '哥哥',
+        youngerBrother: '弟弟',
+        elderSister: '姐姐',
+        youngerSister: '妹妹',
+        brother: '兄弟',
+        sister: '姐妹',
+        sibling: '兄弟姐妹',
+        edgeDirected: '{{from}} → {{to}}',
+        edgeSymmetric: '{{elder}} ↔ {{younger}}'
       },
       /** 关系按「当前条目 → 对端」记录时的层级方向提示（新增关系类型下拉下方）。 */
       hierarchyHint:
@@ -210,7 +326,7 @@ const dossier = {
       incomingHint: '这些关系由对方条目发起：可改类型 / 备注，或删除；关联对象只读。',
       /** 入边类型下拉提示：语义码仍读「对方 → 当前条目」。 */
       incomingTypeHint:
-        '类型按「对方 → 当前条目」记录：选「上级」即对方是当前条目的上级，胶囊显示「上级 对方名」；选「属于」即对方属于当前条目，胶囊只显示对方名（归属关系不带「属于 / 所属」前缀）。',
+        '类型按「对方 → 当前条目」记录：选「上级」即对方是当前条目的上级，胶囊显示「上级 对方名」；人物关系按同一口径读作「父母 对方名」「子女 对方名」等；选「属于」即对方属于当前条目，胶囊只显示对方名（归属关系不带「属于 / 所属」前缀）。',
       /** 删除关系二次确认（出边 / 入边共用，`name` 为对端名称）。 */
       removeMessage: '确定删除与「{{name}}」的这条关系？删除后不可恢复。',
       /** 胶囊删除按钮的无障碍标签（`name` 为对端名称）。 */

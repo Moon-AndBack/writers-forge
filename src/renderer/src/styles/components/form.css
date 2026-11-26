@@ -238,7 +238,9 @@
 .wf-radio__label {
   line-height: 1.4;
 }
-.wf-checkbox:hover .wf-checkbox__input:not(:disabled):not(:checked) + .wf-checkbox__box,
+.wf-checkbox:hover
+  .wf-checkbox__input:not(:disabled):not(:checked):not(:indeterminate)
+  + .wf-checkbox__box,
 .wf-radio:hover .wf-radio__input:not(:disabled):not(:checked) + .wf-radio__dot {
   background: var(--soft-hover-solid);
   border-color: color-mix(in srgb, var(--brand) 45%, transparent);
@@ -263,6 +265,17 @@
 .wf-checkbox__input:checked + .wf-checkbox__box {
   background: var(--brand);
   border-color: var(--brand);
+}
+/* 半选态：与选中同色，内部显示短横线（全选控件用）。 */
+.wf-checkbox__input:indeterminate + .wf-checkbox__box {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+.wf-checkbox__dash {
+  width: 8px;
+  height: 2px;
+  background: currentColor;
+  border-radius: var(--r-pill);
 }
 .wf-checkbox__tick {
   width: 11px;

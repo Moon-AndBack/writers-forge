@@ -113,11 +113,16 @@
      不是令牌失配。58% 是「能看出壁纸颜色与纹理、文字仍清晰」的折中值。 */
   --pane-surface-alpha: 58%;
 
+  /* 非材质态回退：--surface-pane 默认等于不透明面板底；材质态由 material.css 按
+     --pane-surface-alpha 覆写为半透明。非材质态不会解析失败，外观不变。 */
+  --surface-pane: var(--pane);
+
   /* 面板之上浮卡的材质态令牌：material.css 覆写为 `--text` 10% 薄雾 +
      1px 文字色环；默认回退 `--pane` / `none`，非材质态与改前一致。
-     `--surface-pane-card` 只留给直接叠在页面底上的卡（书架卡 / 欢迎页引导卡）
-     与需保持实底的只读正文块，面板上的浮卡不再消费它，避免与 58% 面板同色
-     叠加变实。 */
+     `--surface-pane-card` 只留给直接叠在页面底上的卡（书架卡 / 欢迎页引导卡）、
+     需保持实底的只读正文块，以及画布节点卡（例外 #44 / #45；叠在 58% 面板上
+     复合约 82%，是有意保留的轻微透出）；其余面板上的浮卡不再消费它，避免与
+     58% 面板同色叠加变实。 */
   --surface-pane-float: var(--pane);
   --surface-pane-float-ring: none;
 
@@ -146,6 +151,34 @@
   --chrome-active: color-mix(in srgb, var(--brand) 18%, var(--pane));
   --chrome-active-soft: color-mix(in srgb, var(--brand) 12%, var(--pane));
   --chrome-ring: none;
+
+  /* CanvasGraph 共享画布（B1）：
+     几何 / LOD 为图形尺寸令牌，JS 模拟与 Canvas 绘制读取；颜色相关令牌
+     （--graph-dot-color / --graph-glow-strength）在四套主题块各自声明。
+     节点尺寸按形状固定：世界观 / 势力圆角矩形 120×48 / 圆 56 / 物品六边形 96×40；
+     hexagon / diamond 为旧模型兼容键，不再参与默认映射。 */
+  --graph-dot-gap: 24px;
+  --graph-edge-width: 1.25px;
+  --graph-node-fill-mix: 18%;
+  --graph-focus-opacity: 0.24;
+  --graph-node-worldview-width: 120px;
+  --graph-node-worldview-height: 48px;
+  --graph-node-faction-width: 120px;
+  --graph-node-faction-height: 48px;
+  --graph-node-character-width: 56px;
+  --graph-node-character-height: 56px;
+  --graph-node-item-width: 96px;
+  --graph-node-item-height: 40px;
+  --graph-lod-name-scale: 0.45;
+  --graph-lod-dot-scale: 0.25;
+  /* 未连线托盘：`--text` 3% 薄雾 + 8% 环；标题 / 说明 / 组标题 / 计数沿用
+     正文层级。材质态下薄雾直接叠在透明画布上，节点仍为不透明实色。 */
+  --graph-unlinked-fill: color-mix(in srgb, var(--text) 3%, transparent);
+  --graph-unlinked-ring: color-mix(in srgb, var(--text) 8%, transparent);
+  --graph-unlinked-title: var(--text);
+  --graph-unlinked-hint: var(--text-mute);
+  --graph-unlinked-group: var(--text-dim);
+  --graph-unlinked-count: var(--text-mute);
 }
 
 /* ---------- 亮色（默认） ---------- */
@@ -242,6 +275,10 @@
   /* 浮层遮罩（Modal / Drawer 通用）：纯黑固定浓度，明暗同值；
      组件侧一律引用 --overlay-mask，不再硬编码 rgba。 */
   --overlay-mask: rgba(0, 0, 0, 0.32);
+
+  /* CanvasGraph：浅色主题发光较弱，点阵沿用画布 4.5% 文字薄雾。 */
+  --graph-glow-strength: 0.55;
+  --graph-dot-color: color-mix(in srgb, var(--text) 4.5%, transparent);
 }
 
 /* ---------- 暗色 ---------- */
@@ -316,6 +353,10 @@
      提到 30%（#8b7ff0 30% 混 --pane 约 #403d5e，对面板底对比约 1.59:1，
      浅色主题同为 1.38:1 量级观感）。 */
   --selection-bg: color-mix(in srgb, var(--brand) 30%, transparent);
+
+  /* CanvasGraph：暗色主题发光更强、点阵略提亮（5%）。 */
+  --graph-glow-strength: 1;
+  --graph-dot-color: color-mix(in srgb, var(--text) 5%, transparent);
 }
 
 /* ---------- 浅绿 ---------- */
@@ -378,6 +419,10 @@
   --caret: var(--brand);
 
   --panel-ring: 0 0 0 1px rgba(30, 60, 40, 0.06);
+
+  /* CanvasGraph：浅绿主题发光较弱，点阵沿用 4.5% 文字薄雾。 */
+  --graph-glow-strength: 0.55;
+  --graph-dot-color: color-mix(in srgb, var(--text) 4.5%, transparent);
 }
 
 /* ---------- 浅黄 ---------- */
@@ -447,4 +492,8 @@
   /* 文本选区（::selection）：品牌 #c99426 与米色面板底明度接近，22% 混出近奶油色、
      边界偏弱；提到 28%（约 #f0e0be，对面板底对比约 1.30:1）后暖黄选区清晰可辨。 */
   --selection-bg: color-mix(in srgb, var(--brand) 28%, transparent);
+
+  /* CanvasGraph：浅黄主题发光较弱，点阵沿用 4.5% 文字薄雾。 */
+  --graph-glow-strength: 0.55;
+  --graph-dot-color: color-mix(in srgb, var(--text) 4.5%, transparent);
 }

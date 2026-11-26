@@ -8,11 +8,13 @@ const titlebar = {
   bookshelf: 'Bookshelf',
   settings: 'Settings',
   backToBookshelf: 'Back to bookshelf',
+  worldMap: 'Open world map',
+  closeWorldMap: 'Close world map',
+  worldMapTitle: 'World map',
   showRightPane: 'Show right pane',
   hideRightPane: 'Hide right pane',
   rightPaneNarrow: 'Window is too narrow; right pane unavailable',
   help: 'Help',
-  helpComingSoon: 'Help (coming soon)',
   moduleBar: 'Module bar',
   moduleBarAria: 'Writing modules'
 } satisfies ZhCNResources['titlebar']

@@ -67,8 +67,8 @@
 }
 
 /* ---------- 通用工具类 ----------
-   仅供新代码 / 后续收敛批次取用；当前无任何元素挂载该工具类，
-   因此本文件对现有界面零视觉影响。 */
+   仅供新代码 / 后续收敛批次取用；设定档案的架构图 / 关系图切换容器
+   （`DossierView` 的 `.dossier-graph-stage`）已挂载本类。 */
 .wf-enter-fade {
   animation: wf-enter-fade var(--dur-slow) var(--ease-out) both;
 }

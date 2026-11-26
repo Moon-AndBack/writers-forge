@@ -57,6 +57,19 @@ export interface WorldEntityRelationSummary {
    * 自定义子类或未分类为空串。
    */
   peerPresetKey: string
+  /**
+   * 对端角色性别（`world_character.gender`）：预设 code `male` / `female`，
+   * 自定义性别存用户原文，空串 = 未设定；非角色恒为空串。
+   *
+   * 供亲缘胶囊按对端性别显示父亲 / 母亲、儿子 / 女儿。
+   */
+  peerGender: string
+  /**
+   * 对端角色出生年（按时间线）；非角色或未填写为 `[]`。
+   *
+   * 供兄弟姐妹称谓按双方共同时间线比较年龄（哥哥 / 弟弟 / 姐姐 / 妹妹）。
+   */
+  peerBirths: CharacterBirthAnchor[]
 }
 
 /** 主表行：统一身份 + 元信息（含别名 / 正文 excerpt 源，不含标签）。 */
@@ -79,10 +92,24 @@ export interface WorldEntityRow {
    */
   presetKey: string
   name: string
+  /**
+   * 角色性别（`world_character.gender`）：预设 code `male` / `female`，
+   * 自定义性别存用户原文，空串 = 未设定；非角色恒为空串。
+   *
+   * 列表与详情均返回，供卡片 meta 行展示。
+   */
+  gender: string
   /** 别名（`world_aliases.alias`，按 sort_order, id 排序；列表直接透出，供卡片取前 3 展示）。 */
   aliases: string[]
   /** 长文本正文（`world_texts.body`，无行时为空串；列表经 JOIN 直接透出，供卡片截断用）。 */
   body: string
+  /**
+   * 角色出生年（`world_character_age`，按时间线独立）。
+   *
+   * 仅 `entityType = 'character'` 有值，其余实体为 `[]`。列表与详情都返回；
+   * 关系称谓（父母 / 子女按性别、兄弟姐妹按共同时间线年龄）依赖本字段。
+   */
+  characterBirths: CharacterBirthAnchor[]
   /**
    * 关系摘要（出边 + 入边，出边在前；各方向按 `sort_order, id`）。
    *
@@ -212,16 +239,14 @@ export {
 } from '../../shared/worldSubtypeFields'
 
 /**
- * 角色年龄锚点：某条时间线上的「绝对年 → 年龄」。
+ * 角色出生年：某条时间线上的**带符号出生年**。
  *
- * 不存出生年，只存一个可反推出生年的锚点：
- * `出生年 = anchorYear - age`；同一年龄 = `age + (目标年 - anchorYear)`。
- * 绝对年口径与剧情场景一致：纪前为负、元年 0、纪后为正。
+ * 口径与剧情场景一致：纪前为负、元年 0、纪后为正。
+ * 展示层统一格式化为「纪前 N 年 / 元年 / 纪后 N 年」；推算年龄 = 目标年 − 出生年。
  */
-export interface CharacterAgeAnchor {
+export interface CharacterBirthAnchor {
   timelineId: string
-  anchorYear: number
-  age: number
+  birthYear: number
 }
 
 /**
@@ -229,14 +254,6 @@ export interface CharacterAgeAnchor {
  * + 别名 / 标签 / 正文。
  */
 export interface WorldEntityDetail extends WorldEntityRow {
-  /** 角色专属（`world_character.role`）。 */
-  role: string
-  /**
-   * 角色年龄锚点（`world_character_age`，按时间线独立）。
-   *
-   * 仅 `entityType = 'character'` 有值，其余实体为 `[]`。
-   */
-  characterAges: CharacterAgeAnchor[]
   /**
    * @deprecated 批 L1 起废弃，恒为 `''`。
    *
@@ -285,9 +302,10 @@ export interface CreateWorldEntityInput {
    * 一致（IPC 与数据层双重校验，不满足视为未分类）。
    */
   subtypeId?: number | null
-  role?: string
-  /** 角色年龄锚点（整体替换：提交的数组即全部时间线的锚点；缺省表示不改动）。 */
-  characterAges?: CharacterAgeAnchor[]
+  /** 角色性别：`male` / `female` 或自定义原文（≤64 字符），空串 = 未设定。 */
+  gender?: string
+  /** 角色出生年（整体替换：提交的数组即全部时间线的出生年；缺省表示不改动）。 */
+  characterBirths?: CharacterBirthAnchor[]
   /**
    * @deprecated 批 L1 起废弃，数据层忽略、IPC 不再解析。
    *
@@ -313,9 +331,10 @@ export interface UpdateWorldEntityPatch {
   name?: string
   /** 子类分类外键（可空，`null` = 置为未分类）；缺省表示不变更。 */
   subtypeId?: number | null
-  role?: string
-  /** 角色年龄锚点（整体替换：提交的数组即全部时间线的锚点；缺省表示不变更）。 */
-  characterAges?: CharacterAgeAnchor[]
+  /** 角色性别：`male` / `female` 或自定义原文（≤64 字符），空串 = 未设定。 */
+  gender?: string
+  /** 角色出生年（整体替换：提交的数组即全部时间线的出生年；缺省表示不变更）。 */
+  characterBirths?: CharacterBirthAnchor[]
   /** @deprecated 批 L1 起废弃，数据层忽略、IPC 不再解析；子类真源为 `subtypeId`。 */
   kind?: string
   /**
@@ -375,10 +394,10 @@ export interface WorldRefRow {
 /**
  * 新增通用引用入参（第 7 批起 `semanticCode` **必填**）。
  *
- * 字典四码：层级三码 `superior` / `subordinate` / `peer`（仅势力之间可选）+ 归属码
- * `belongs_to`（属于，其他模块组合通用）；具体组合由渲染层过滤，写路径只校验码存在。
- * 补充说明写 `role`；老库中 `semantic_code IS NULL` 的行已由
- * `worldRefs:hierarchy:v1` 迁移清空，写路径不再产生空码。
+ * 字典 = 组织四码（层级三码 `superior` / `subordinate` / `peer` + 归属码 `belongs_to`）
+ * + 人物关系十四码（两端均 `character`，同一对人物只允许一条关系）。具体组合由渲染层
+ * 过滤，写路径校验码存在、端点类型匹配与人物对去重。补充说明写 `role`；老库中
+ * `semantic_code IS NULL` 的行已由 `worldRefs:hierarchy:v1` 迁移清空，写路径不再产生空码。
  */
 export interface WorldRefInput {
   bookId: string
@@ -405,11 +424,11 @@ export interface UpdateWorldRefPatch {
 /** 语义码字典行（`world_semantic_codes`，供界面关系类型下拉）。 */
 export interface WorldSemanticCodeRow {
   code: string
-  /** 建议的源实体类型（元数据，不强制约束）；`null` = 通用。 */
+  /** 源实体类型（非 `null` 时写入校验两端类型；`null` = 通用）。 */
   fromType: string | null
-  /** 建议的目标实体类型（元数据，不强制约束）；`null` = 通用。 */
+  /** 目标实体类型（非 `null` 时写入校验两端类型；`null` = 通用）。 */
   toType: string | null
-  /** 展示名（关系类型：上级 / 下级 / 平级 / 属于）。 */
+  /** 展示名兜底（未知 / 自定义码；内置码展示名走渲染层 i18n）。 */
   note: string
 }
 

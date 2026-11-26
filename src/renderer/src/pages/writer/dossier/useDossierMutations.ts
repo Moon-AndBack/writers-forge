@@ -77,7 +77,9 @@ export function useDossierMutations({
           entityType: MODULE_ENTITY_TYPE[active],
           name,
           // 角色 / 境界体系不传分类，由主进程自动补默认预设分类；null 不再下传。
-          ...(input.subtypeId != null ? { subtypeId: input.subtypeId } : {})
+          ...(input.subtypeId != null ? { subtypeId: input.subtypeId } : {}),
+          // 角色基本信息：空串由弹窗省略，未提供时保持 schema 默认值。
+          ...(input.gender !== undefined ? { gender: input.gender } : {})
         })
         if (created === null) {
           log.warn('新建设定档案未落库（主进程守卫回 null）', { module: active, bookId })

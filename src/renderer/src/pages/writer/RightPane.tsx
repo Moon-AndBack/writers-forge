@@ -40,26 +40,14 @@ const EMPTY_SAVE_REF: RefObject<(() => void | Promise<boolean>) | null> = { curr
  * 写作页右栏：按模块渲染对应 `.rp-view`（内容统一为 `.rp-body`；各模块均不设面板头，
  * 模块标题由中栏承载，首块直接从栏级内衬起排）。
  *
- * - **章节模块 / 大纲模块**：两模块共用**同一套**右栏页签容器与面板实例（只切换页签子集，
- *   不重复挂载面板）。
- *   - 章节模块：六页签「大纲 / 剧情 / 伏笔 / 灵感 / 实体 / AI」（页签条 + 大纲面板 +
- *     剧情面板 + 伏笔总览面板 + 灵感总览面板 + 实体总览面板 + AI 面板）；页签状态
- *     `chapterTab`，默认「大纲」。设置里关闭「启用 AI 助手」（键 `aiAssistantEnabled`）
- *     时页签集剔除「AI」，页签条变五项、面板卸载（在途请求随卸载中止）。
- *   - 大纲模块：四页签「剧情 / 伏笔 / 灵感 / 实体」（与章节页同款，不含「大纲」与「AI」）；
- *     页签状态 `outlineTab`，默认「剧情」。
- *   六个面板**始终挂载**，只用 `hidden` 切换显隐，列表滚动位置不因页签切换丢失；大纲模块下
- *   「大纲」页签不在可见集内，`OutlineRightPanel` 常驻但恒隐藏。剧情页签走 `PlotFilterPanel`
- *   （时间线 + 剧情线双下拉筛选 + 只读时间轴卡片 + 悬停正文浮窗），两模块同款面板。
- *   AI 页签挂载 `AiPanel`（模型 / 功能下拉 + 快捷结果 / 对话两种模式，结果可回插正文），
- *   惰性加载：`active` 仅在「章节模块 + 页签可见」时为真，不可见时不发起任何模型 / 会话请求。
- *   总开关关闭时不渲染该面板（条件卸载，与「切页签只 hidden」不同），确保退订流式并中止在途请求。
- *   伏笔页签挂载 `ForeshadowOverviewPanel`（全书伏笔按派生状态分组的只读卡片总览），
- *   同样惰性加载，且切离这两个模块时不拉数据。
- *   灵感页签挂载 `InspirationOverviewPanel`（全书灵感平铺的只读卡片总览，点卡片在右栏内
- *   展开只读详情），同样惰性加载，且切离这两个模块时不拉数据。
- *   实体页签挂载 `EntitiesOverviewPanel`（全书五域实体按设定域分组的只读卡片总览，点卡片在
- *   右栏内展开富文本只读详情），同样惰性加载，且切离这两个模块时不拉数据。
+ * - **章节模块 / 大纲模块**：共用同一套右栏页签容器与面板实例（只切换页签子集，不重复挂载）。
+ *   章节六页签「大纲 / 剧情 / 伏笔 / 灵感 / 实体 / AI」，大纲四页签「剧情 / 伏笔 / 灵感 / 实体」；
+ *   页签状态分别由 `chapterTab` / `outlineTab` 持有，六面板始终挂载，只用 `hidden` 切换显隐，
+ *   列表滚动位置不因页签切换丢失。AI 总开关关闭时剔除 AI 页签并卸载面板（在途中止）。
+ *   剧情页签走 `PlotFilterPanel`（双下拉筛选 + 只读时间轴卡片 + 悬停正文浮窗）；
+ *   伏笔 / 灵感 / 实体页签分别挂载对应总览面板（只读卡片，点卡片在右栏内展开详情）；
+ *   三者均惰性加载，切离章节 / 大纲模块时不拉数据。AI 页签挂载 `AiPanel`（对话 / 校对），
+ *   结果可回插正文；进入校对视图时页签文案随内部视图显示「校对」（不新增页签）。
  * - **剧情模块**：右栏为节点正文富文本编辑器（`PlotEditor`：正文 + 底部保存条；
  *   未保存切换由 `ConfirmDialog` 两态确认）。
  * - **伏笔模块**：右栏为详情表单（名称 / 描述 / 状态 + 只读锚点 + 底部保存条；
@@ -73,6 +61,7 @@ const EMPTY_SAVE_REF: RefObject<(() => void | Promise<boolean>) | null> = { curr
 export function RightPane({
   module,
   paneRef,
+  mapSlotRef,
   hidden = false,
   bookId,
   chapterId = null,
@@ -107,6 +96,8 @@ export function RightPane({
 }: {
   module: WriterModule
   paneRef: RefObject<HTMLElement | null>
+  /** 关系大图右栏插槽（常驻；`?map=1` 时显示详情）。 */
+  mapSlotRef: RefObject<HTMLDivElement | null>
   /** 是否隐藏（标题栏面板开关的偏好；隐藏时挂 `.is-hidden`）。 */
   hidden?: boolean
   /** 书籍 id（路由参数）；时间线起点按书键读取。 */
@@ -176,6 +167,7 @@ export function RightPane({
   // 面板标题 / aria / 分段按钮为固定标签（i18n）；面板内容为演示数据或子组件（不译）。
   const { t } = useTranslation('writer')
   const { t: tCommon } = useTranslation('common')
+  const { t: tAi } = useTranslation('ai')
   const { t: tPlot } = useTranslation('plot')
   const { t: tDossier } = useTranslation('dossier')
   const { t: tForeshadow } = useTranslation('foreshadow')
@@ -187,6 +179,8 @@ export function RightPane({
   // 页签状态按模块隔离：章节默认「大纲」，大纲默认「剧情」；两模块共用同一套面板实例。
   const [chapterTab, setChapterTab] = useState<RightPaneTab>('outline')
   const [outlineTab, setOutlineTab] = useState<RightPaneTab>('plot')
+  // AI 面板内部视图（对话 / 校对）：只影响 AI 页签文案，不新增页签、不改页签值。
+  const [aiMode, setAiMode] = useState<'chat' | 'proofread'>('chat')
 
   // AI 气泡的「卷名 · 章名」：与正文编辑头 / 伏笔关联串同源（见 EditorPane 的拼法）。
   const chapterLabels = useChapterLabels()
@@ -199,6 +193,12 @@ export function RightPane({
       ? `${chapterLabels.volumeLabel(volume)} · ${chapterLabels.chapterLabel(chapter)}`
       : chapterLabels.chapterLabel(chapter)
   }, [chapterId, chapters, volumes, chapterLabels])
+
+  // 当前章状态（定稿只读）：AI 校对前置检查用；章不在列表（加载 / 已删）时为 null。
+  const aiChapterStatus = useMemo(() => {
+    if (chapterId === null) return null
+    return chapters.find((row) => row.id === chapterId)?.status ?? null
+  }, [chapterId, chapters])
 
   // 跨章 AI 回复的来源位置：只传「章 id → 位置串」映射，面板不持有整棵章节树。
   // 依赖只在章节 / 卷 / 语言变化时更新（`useChapterLabels` 返回按语言记忆化的稳定对象）。
@@ -244,7 +244,16 @@ export function RightPane({
         className={`rp-view${isChapterView || isOutlineView ? ' is-active' : ''}`}
         data-view={isOutlineView ? 'outline' : 'chapters'}
       >
-        <RightPaneTabs value={activeTab} onChange={handleTabChange} tabs={paneTabs} />
+        <RightPaneTabs
+          value={activeTab}
+          onChange={handleTabChange}
+          tabs={paneTabs}
+          labelOverrides={
+            isChapterView && activeTab === 'ai' && aiMode === 'proofread'
+              ? { ai: tAi('panel.proofread.entry') }
+              : undefined
+          }
+        />
         {/* 大纲页签：仅章节模块可见（大纲模块页签集不含 outline，此处恒 hidden，但保持挂载）。 */}
         <div className="rp-tabpanel" hidden={!isChapterView || activeTab !== 'outline'}>
           <OutlineRightPanel
@@ -309,9 +318,11 @@ export function RightPane({
               bookId={bookId ?? ''}
               chapterId={chapterId}
               chapterPath={aiChapterPath}
+              chapterStatus={aiChapterStatus}
               chapterPlaces={aiChapterPlaces}
               onOpenChapter={onOpenChapter}
               active={isChapterView && activeTab === 'ai'}
+              onModeChange={setAiMode}
             />
           </div>
         ) : null}
@@ -473,6 +484,8 @@ export function RightPane({
 
       {/* 域内切换「保存」失败提示：剧情 / 设定档案 / 伏笔 / 灵感共用，toast 走 portal，位置不影响视觉。 */}
       {saveFailedToast}
+
+      <div ref={mapSlotRef} className="wf-map-slot wf-map-slot--details rp-body" />
     </aside>
   )
 }

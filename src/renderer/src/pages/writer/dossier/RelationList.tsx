@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Input, Select, Tag } from '../../../components/ui'
 import ConfirmDialog from '@renderer/components/ui/ConfirmDialog'
 import type { DossierRelationPatch, WorldRefRow } from './dossierTree'
+import type { KinPerson } from './relationKin'
 import { isRelationPrefixSuppressed } from './relationChip'
 import { useRelationLabels } from './useRelationLabels'
 
@@ -15,7 +16,7 @@ export interface RelationTypeOption {
   label: string
 }
 
-/** 语义码 → 胶囊配色变体（四码各一色；空码 / 未知码回退中性）。 */
+/** 语义码 → 胶囊配色变体（组织四码各一色；人物关系码与空码 / 未知码统一回退中性）。 */
 function pillTone(code: string | null): string {
   switch (code) {
     case 'superior':
@@ -47,6 +48,10 @@ export interface RelationListProps {
   onUpdate: (refId: number, patch: DossierRelationPatch) => void
   /** 删除关系。 */
   onRemove: (refId: number) => void
+  /** 当前条目自身（性别 / 出生年），供亲缘称谓按共同时间线比较。 */
+  self: KinPerson
+  /** 按对端 id 取性别 / 出生年；候选未加载时返回 `null`（回退中性标签）。 */
+  personOf: (peerId: number) => KinPerson | null
 }
 
 /**
@@ -57,16 +62,18 @@ export interface RelationListProps {
  * - **文案前缀**：出边 / 入边共用同一套「对端身份」映射（`useRelationLabels().peerLabel`，
  *   由 i18n 提供，不以「我」为中心）：当前条目是 `from` 时 `superior` 读作「下级 对端名」，
  *   是 `to` 时同一码读作「上级 对端名」；平级（`peer`）与未知 / 空码只显示对端名。
+ *   亲缘码先按对端性别 / 共同时间线出生年取更具体的称谓（`kinPeerLabel`，如「哥哥 对端名」），
+ *   取不到再回退 `peerLabel`。
  *   `belongs_to` 一律免前缀（只显示对端名，所有实体类型、出边入边同款），与卡片摘要
  *   （`dossierCardRelations.ts` 的 `relationChipLabel`）共用同一判断（`relationChip.ts` 的
  *   `isRelationPrefixSuppressed`），两边口径一致。
  *
  * 两端可编辑范围一致：胶囊内 ▸/▾ 展开就地改类型 / 备注，× 删除（二次确认，入边删除的
  * 是对方发起的那条 `world_refs` 行）；**关联对象不可改**——端点由发起方决定。
- * 胶囊配色分两层：`dossier-rel-pill--*` 按语义码取主题令牌派生（superior / subordinate /
- * peer / belongs_to 四色，供圆点 / 描边），可选的 `pillClassOf` 追加 `chip-m-*` / `chip-p-*`
- * 作底色（预设子类取独立色，自定义分类回落模块色；未提供时回落 `:root` 默认模块色）；
- * 悬停显示备注（空备注不挂 tip）；
+ * 胶囊配色分两层：`dossier-rel-pill--*` 按语义码取主题令牌派生（组织四码四色，供圆点 /
+ * 描边；人物关系码统一 `neutral`，不新增颜色令牌），可选的 `pillClassOf` 追加 `chip-m-*` /
+ * `chip-p-*` 作底色（预设子类取独立色，自定义分类回落模块色；未提供时回落 `:root` 默认
+ * 模块色）；悬停显示备注（空备注不挂 tip）；
  * 容器 `flex-wrap` 自动换行。
  *
  * 使用方：`RelationEditor` 的出边列表与「被引用」（入边）列表。
@@ -77,11 +84,13 @@ export default function RelationList({
   optionsFor,
   pillClassOf,
   onUpdate,
-  onRemove
+  onRemove,
+  self,
+  personOf
 }: RelationListProps) {
   const { t } = useTranslation('dossier')
   const { t: tCommon } = useTranslation('common')
-  const { peerLabel } = useRelationLabels()
+  const { peerLabel, kinPeerLabel } = useRelationLabels()
   /** 当前展开编辑的行（同一列表内只展开一行）。 */
   const [editingId, setEditingId] = useState<number | null>(null)
   /** 待确认删除的行（null = 未弹确认）。 */
@@ -100,7 +109,11 @@ export default function RelationList({
   const pillPrefix = (rel: WorldRefRow): string => {
     const code = rel.semanticCode ?? ''
     if (isRelationPrefixSuppressed(code)) return ''
-    const label = peerLabel(code, direction)
+    // 亲缘码先按对端性别 / 共同时间线年龄取称谓；取不到再回退中性对端标签。
+    const peerId = direction === 'out' ? rel.toId : rel.fromId
+    const peer = personOf(peerId)
+    const kin = peer === null ? '' : kinPeerLabel(code, direction, peer, self)
+    const label = kin !== '' ? kin : peerLabel(code, direction)
     if (label !== '' || code === '' || code === 'peer') return label
     return rel.semanticNote.trim() !== '' ? rel.semanticNote : t('detail.relation.custom')
   }

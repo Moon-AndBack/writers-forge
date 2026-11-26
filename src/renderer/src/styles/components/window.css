@@ -37,7 +37,8 @@
   max-width: 640px;
 }
 
-/* 设置弹窗（SettingsDialog）：左侧 200px 分区导航 + 右侧内容两栏，640px 过窄。 */
+/* 设置弹窗（SettingsDialog，左导航 + 右内容）与帮助弹窗（HelpDialog，快捷键双栏）：
+   640px 过窄，统一用 880px。 */
 .wf-window--xl {
   max-width: 880px;
 }

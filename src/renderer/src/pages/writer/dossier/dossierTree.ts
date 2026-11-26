@@ -13,7 +13,7 @@
  */
 import type { RefObject } from 'react'
 import type {
-  CharacterAgeAnchor,
+  CharacterBirthAnchor,
   WorldCustomField,
   WorldCustomFieldInput,
   WorldEntityDetail as UnifiedEntityDetail,
@@ -29,9 +29,10 @@ import {
   isDossierModule,
   type DossierModule
 } from '../../../shell/activityBarModules'
+import { CHARACTER_RELATION_CODES } from '../../../../../shared/worldRelationCodes'
 
 export type {
-  CharacterAgeAnchor,
+  CharacterBirthAnchor,
   WorldCustomField,
   WorldCustomFieldInput,
   WorldEntityType,
@@ -79,13 +80,18 @@ export const RELATION_TARGET_MODULES: readonly RelationTargetModule[] = [
  */
 const HIERARCHY_RELATION_CODES: readonly string[] = ['superior', 'subordinate', 'peer']
 
-/** 归属码：语义为「from 属于 to」，其余模块组合通用。 */
+/** 归属码：语义为「from 属于 to」，组织 / 通用组合使用。 */
 export const BELONGS_TO_RELATION_CODE = 'belongs_to'
 
-/** 全部关系码（目标模块未选时的下拉兜底，顺序同字典）。 */
+/**
+ * 全部关系码（目标模块未选时的下拉兜底，顺序同字典：组织四码 → 人物十四码）。
+ * 人物码真源在共享层 `src/shared/worldRelationCodes.ts`（分组顺序：亲缘 / 师承 /
+ * 上下级 / 友好 / 敌对）。
+ */
 const ALL_RELATION_CODES: readonly string[] = [
   ...HIERARCHY_RELATION_CODES,
-  BELONGS_TO_RELATION_CODE
+  BELONGS_TO_RELATION_CODE,
+  ...CHARACTER_RELATION_CODES
 ]
 
 /** 是否世界层实体（势力或世界观）：两者之间适用层级三码。 */
@@ -93,22 +99,34 @@ function isWorldLayer(type: WorldEntityType | null): boolean {
   return type === 'faction' || type === 'worldview'
 }
 
+/** 是否人物 ↔ 人物组合：只给人物关系码，不再提供 `belongs_to`。 */
+export function isCharacterRelationPair(
+  fromType: WorldEntityType,
+  toType: WorldEntityType | null
+): boolean {
+  return fromType === 'character' && toType === 'character'
+}
+
 /**
  * 按「当前实体模块 C + 目标模块 T」计算可选关系类型（按下表规则，顺序即下拉顺序）：
  *
  * | C | T | 可选 |
  * |---|---|---|
+ * | 角色 | 角色 | 人物关系十四码（亲缘 / 师承 / 上下级 / 友好 / 敌对） |
  * | 世界观 / 势力 | 世界观 / 势力 | 上级 / 下级 / 平级 |
- * | 其他任意组合（含 character / item / power_system） | 其他 | 属于 |
+ * | 其他任意组合（含角色与物品功法 / 境界体系等） | 其他 | 属于 |
  *
- * `toType === null`（尚未选目标模块）时返回全部四码，供先选类型后选目标；
- * 调用方在目标模块变更后必须把已选类型重置为该组合首项，避免残留非法组合。
+ * 人物 ↔ 人物不再返回 `belongs_to`（历史存量行仍在列表中按原码展示）；
+ * `toType === null`（尚未选目标模块）时返回全部码，供先选类型后选目标；
+ * 调用方在目标模块变更后必须把已选类型重置为该组合首项（人物组合除外：保持未选，
+ * 不自动默认某个具体人物码）。
  */
 export function relationCodesForPair(
   fromType: WorldEntityType,
   toType: WorldEntityType | null
 ): readonly string[] {
   if (toType === null) return ALL_RELATION_CODES
+  if (isCharacterRelationPair(fromType, toType)) return CHARACTER_RELATION_CODES
   if (isWorldLayer(fromType) && isWorldLayer(toType)) return HIERARCHY_RELATION_CODES
   return [BELONGS_TO_RELATION_CODE]
 }
@@ -172,6 +190,8 @@ export interface DossierCreateInput {
   name: string
   /** 子类分类 id；null 不再合法（仅类型兼容历史调用）。 */
   subtypeId?: number | null
+  /** 角色性别：预设 code `male` / `female`、自定义原文或空串（未设定）；非角色省略。 */
+  gender?: string
 }
 
 /** 更新补丁：字段缺省保持不变；提供 aliases / tags / body / 各域字段则整体替换。 */
@@ -190,8 +210,10 @@ export interface DossierUpdatePatch {
   bodyJson?: string
   /** 境界体系类型（`world_power_system.kind`）；仅境界体系条目写入，其余类型忽略。 */
   powerKind?: string
-  /** 角色年龄锚点（整体替换：提交的数组即全部时间线的锚点；非角色忽略）。 */
-  characterAges?: CharacterAgeAnchor[]
+  /** 角色性别（预设 code `male` / `female` / 自定义原文 / 空串）；非角色忽略。 */
+  gender?: string
+  /** 角色出生年（整体替换：提交的数组即全部时间线的出生年；非角色忽略）。 */
+  characterBirths?: CharacterBirthAnchor[]
   worldviewFields?: Record<string, string>
   itemFields?: Record<string, string>
   /** 物品品阶（等级显示标签）；仅物品预设子类（weapon/skill/pill/talent/equipment）写入。 */
@@ -206,7 +228,8 @@ export interface DossierUpdatePatch {
 /**
  * 新增关系入参（第 7 批）：关系类型取自语义码字典（`semanticCode` 必填）。
  * 可选码由「当前实体模块 + 目标模块」组合决定（见 `relationCodesForPair`）：
- * 世界观与势力之间为 `superior` / `subordinate` / `peer`，其余组合为 `belongs_to`。
+ * 人物 ↔ 人物为人物关系十四码，世界观与势力之间为 `superior` / `subordinate` / `peer`，
+ * 其余组合为 `belongs_to`。
  * 补充说明（`role`）已从交互中移除，写库时由装配层固定传空串（老库存量值不再展示）。
  */
 export interface DossierRelationInput {

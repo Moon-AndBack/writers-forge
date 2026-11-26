@@ -244,7 +244,6 @@ export const EXPECTED_TABLES: readonly ExpectedTable[] = [
       'book_id',
       'line_id',
       'time_text',
-      'time_era',
       'time_year',
       'time_desc',
       'title',
@@ -343,14 +342,15 @@ export const EXPECTED_TABLES: readonly ExpectedTable[] = [
   ...EXPECTED_WORLD_SUBTYPE_TABLES,
   // 世界观六种子类专属子表（批 K1）：见 `./expectedWorldviewSubtypes`
   ...EXPECTED_WORLDVIEW_SUBTYPE_TABLES,
+  // 角色专属字段：性别（预设 code / 自定义原文）；历史 `identity` 已删除。
   {
     name: 'world_character',
-    columns: ['entity_id', 'role']
+    columns: ['entity_id', 'gender']
   },
-  // 角色年龄锚点（按时间线独立）：绝对年 + 年龄，主键 (entity_id, timeline_id)。
+  // 角色出生年（按时间线独立）：带符号整数，主键 (entity_id, timeline_id)。
   {
     name: 'world_character_age',
-    columns: ['entity_id', 'timeline_id', 'anchor_year', 'age']
+    columns: ['entity_id', 'timeline_id', 'birth_year']
   },
   // 物品功法 / 势力子类专属子表（批 L1，物品前 5 张含 grade / rank）：
   // 见 `./expectedItemFactionSubtypes`

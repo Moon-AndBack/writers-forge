@@ -18,8 +18,9 @@ import type Database from 'better-sqlite3'
  * - **场景 ↔ 统一设定库实体**：`plot_scene_world_entities` 连接表（多对多，`PRIMARY KEY
  *   (scene_id, entity_id)`，两端 FK CASCADE，`role` / `sort_order` 为预留扩展位），
  *   承载「手动关联设定」（与正文自动匹配的胶囊互不影响）；
- * - `plot_scenes` 时间结构化三列：`time_era`（''/bc/zero/ad）+ `time_year`（INTEGER NULL）
- *   + `time_desc`（补充说明），`time_text` 保留原文兼容（结构化为空时回退展示）；
+ * - `plot_scenes` 时间结构化两列：`time_year`（**带符号整数**，负 = 纪前 / 0 = 元年 /
+ *   正 = 纪后；NULL = 未定年）+ `time_desc`（补充说明），`time_text` 保留原文兼容
+ *   （未定年时回退展示）；
  * - **场景正文富文本化**（与大纲正文同口径）：`description` 保留为**派生纯文本摘要**
  *   （字数 / 搜索 / 卡片摘要真源），`description_json`（TEXT，可空）存**整条块级 Tiptap
  *   JSON**，`NULL` = 空正文。老库既有纯文本 `description` 由一次性迁移包成合法富文本
@@ -49,7 +50,6 @@ export function createPlotSchema(db: Database.Database): void {
       book_id TEXT NOT NULL,
       line_id INTEGER NOT NULL REFERENCES plot_lines(id) ON DELETE CASCADE,
       time_text TEXT NOT NULL DEFAULT '',
-      time_era TEXT NOT NULL DEFAULT '',
       time_year INTEGER,
       time_desc TEXT NOT NULL DEFAULT '',
       title TEXT NOT NULL DEFAULT '',
@@ -80,7 +80,6 @@ export function createPlotSchema(db: Database.Database): void {
   ensureColumn(db, 'plot_lines', 'timeline_id', "TEXT NOT NULL DEFAULT 'default'")
   ensureColumn(db, 'plot_lines', 'default_origin', "TEXT NOT NULL DEFAULT ''")
   ensureColumn(db, 'plot_scenes', 'time_text', "TEXT NOT NULL DEFAULT ''")
-  ensureColumn(db, 'plot_scenes', 'time_era', "TEXT NOT NULL DEFAULT ''")
   ensureColumn(db, 'plot_scenes', 'time_year', 'INTEGER')
   ensureColumn(db, 'plot_scenes', 'time_desc', "TEXT NOT NULL DEFAULT ''")
   ensureColumn(db, 'plot_scenes', 'title', "TEXT NOT NULL DEFAULT ''")
