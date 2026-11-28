@@ -23,6 +23,9 @@
   position: absolute;
   inset: 0;
   display: none;
+  /* 防御：未开图时插槽不接收指针事件。默认 display:none 本已不参与命中，
+     此声明防止未来某条变体规则误开显示后再次吃掉右栏 / 左栏点击。 */
+  pointer-events: none;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
@@ -31,6 +34,7 @@
 
 .workspace.is-map .wf-map-slot {
   display: flex;
+  pointer-events: auto;
   /* 打开关系大图：三栏插槽纯淡入；reduced-motion 由 base.css 全局兜底。
      关闭时 `is-map` 立即移除、插槽随之隐藏，暂不播放退场动画。 */
   animation: wf-enter-fade var(--dur-slow) var(--ease-out) both;
@@ -43,10 +47,12 @@
   overflow-y: auto;
 }
 
-/* 复合类提高特异性：`.rp-body`（writer.css，后加载）同样声明 overflow-y，
-   必须用 (0,2,0) 覆盖为 hidden。 */
+/* 复合类只用于覆盖 `.rp-body`（writer.css，后加载）的 overflow-y：
+   必须用 (0,2,0) 覆盖为 hidden。此处不得再声明 display —— 开图显示统一由
+   `.workspace.is-map .wf-map-slot` 提供；若在此写 display:flex，(0,2,0) 会压过
+   基础 `.wf-map-slot` 的 display:none，关闭大图后详情插槽仍铺满右栏、透明吃掉
+   AI 面板全部点击。 */
 .wf-map-slot--details.rp-body {
-  display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;

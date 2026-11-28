@@ -113,6 +113,50 @@ span.entity-highlight:hover {
   font-size: var(--fs-body);
 }
 
+/* 卡片主体：无专属字段时保持普通块；有字段时两栏。
+   左列 312 = 340 窄卡的内容宽（340 − 左右内衬 28），保证加字段后左侧内容不重排；
+   右列 208、间距 12，合计 532，加内衬后整卡 560。 */
+.entity-card-body {
+  min-width: 0;
+}
+
+.entity-card-body--split {
+  display: grid;
+  /* 右列无滚动条时恰为 208；整卡出现纵向滚动条（12px）时让右列收缩，避免两栏横向溢出。 */
+  grid-template-columns: 312px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.entity-card-main {
+  min-width: 0;
+}
+
+/* 右列分类专属字段：L2 软底卡，标题弱化，字段单列堆叠。 */
+.entity-card-fields {
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--soft-solid);
+  border-radius: var(--r-lg);
+}
+
+.entity-card-fields__title {
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
+.entity-card-fields__form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
 .entity-card-head {
   display: flex;
   align-items: center;
@@ -268,6 +312,22 @@ span.entity-highlight:hover {
   margin-right: 6px;
   font-weight: 600;
   color: var(--text-dim);
+}
+
+@media (width < 620px) {
+  /* 视口不足两栏：字段区落到左列内容下方，用顶部分隔线与主体分开。 */
+  .entity-card-body--split {
+    display: block;
+  }
+
+  .entity-card-body--split .entity-card-main {
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .entity-card-fields {
+    margin-top: 8px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -78,7 +78,7 @@ function seedGuideChapter(bookId: string, volumeId: number, chapter: SeedChapter
   if (chapter.paragraphs && chapter.paragraphs.length > 0) {
     // 正文直接以 chapterId 落 paragraphs（documents 表已删除）。
     saveParagraphs(createdChapter.id, chapter.paragraphs)
-    // 落库成功后再标记内容版本（此时首次登场索引尚未建立，标记本身无害；提前标记则可能
+    // 落库成功后再标记内容版本（此时实体登场索引尚未建立，标记本身无害；提前标记则可能
     // 让索引记录一个尚未真正落盘的版本）。
     markChapterContentChanged(createdChapter.id)
   }

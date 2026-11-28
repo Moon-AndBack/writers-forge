@@ -20,10 +20,11 @@ import { EntityCardMorePopup } from '../entities/EntityCardMorePopup'
 import { PencilIcon } from '../icons'
 import { characterGenderLabel } from './characterGender'
 import { dossierCardRelations } from './dossierCardRelations'
+import { AppearanceLines } from './AppearanceLine'
+import { hasAppearanceData } from './appearanceRows'
 import type { DossierRow } from './dossierTree'
-import { FirstAppearanceLine } from './FirstAppearanceLine'
 import { entityChipClass } from './relationChip'
-import { useFirstAppearances } from './useFirstAppearances'
+import { readEntityAppearances, useEntityAppearances } from './useEntityAppearances'
 import { useRelationLabels } from './useRelationLabels'
 
 /**
@@ -34,7 +35,7 @@ const MORE_CHIP_CLASS = 'dossier-card__chip--more'
 
 export interface DossierCardProps {
   row: DossierRow
-  /** 所属书籍 id（首次登场映射按书缓存）。 */
+  /** 所属书籍 id（登场位置映射按书缓存）。 */
   bookId: string
   active: boolean
   /**
@@ -104,14 +105,10 @@ export const DossierCard = memo(function DossierCard({
   // 关系胶囊数据（全量；出边「下级 文心城」+ 入边「上级 砚境」同口径，映射走 i18n；
   // `belongs_to` 一律只显示对端名，不再带「属于 / 所属」前缀）。
   const relationLabels = useRelationLabels()
-  // 首次登场：全书映射按书缓存（同书所有卡共享一次 IPC）；`undefined` = 无数据
+  // 登场位置：全书映射按书缓存（同书所有卡共享一次 IPC）；`undefined` = 无数据
   // （加载中 / 失败）→ 不渲染该行，避免出现空行后再跳变或把失败说成「尚未登场」。
-  const firstAppearances = useFirstAppearances(bookId)
-  const firstAppearance =
-    firstAppearances.map !== null &&
-    Object.prototype.hasOwnProperty.call(firstAppearances.map, row.id)
-      ? firstAppearances.map[row.id]
-      : undefined
+  const appearances = useEntityAppearances(bookId)
+  const { first, last } = readEntityAppearances(appearances.map, row.id)
   const relations = dossierCardRelations(row.relations, relationLabels, row)
   // 本卡自身（实体模块 + 预设分类）的色系类名：仅右上类别标签使用。
   const ownChipClass = entityChipClass(row.entityType, row.presetKey)
@@ -255,13 +252,15 @@ export const DossierCard = memo(function DossierCard({
       }
       descriptionClassName="dossier-card__desc"
       info={
-        firstAppearance === undefined ? undefined : (
-          <FirstAppearanceLine
-            place={firstAppearance}
-            label={t('firstAppearance')}
+        hasAppearanceData(first, last) ? (
+          <AppearanceLines
+            first={first}
+            last={last}
+            firstLabel={t('firstAppearance')}
+            lastLabel={t('lastAppearance')}
             emptyLabel={t('firstAppearanceNone')}
           />
-        )
+        ) : undefined
       }
       chips={
         relations.items.length > 0 ? (

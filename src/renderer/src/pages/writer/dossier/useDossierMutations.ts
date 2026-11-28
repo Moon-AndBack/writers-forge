@@ -19,6 +19,7 @@ import {
   type DossierUpdatePatch
 } from './dossierTree'
 import type { DossierSelectionApi } from './useDossierSelection'
+import { invalidateEntityAppearances } from './useEntityAppearances'
 
 /** 设定档案装配日志（转发至主进程落盘）。 */
 const log = createLogger('dossier')
@@ -88,6 +89,8 @@ export function useDossierMutations({
         writeBack.seedDetail(active, created)
         await reload()
         writeBack.markSelected(active, created.id)
+        // 词表新增实体：登场映射需要按新 revision 重建（否则改名 / 新建后仍显示旧位置）。
+        invalidateEntityAppearances()
         return created.id
       } catch (error) {
         log.warn('新建设定档案失败', error)
@@ -126,6 +129,8 @@ export function useDossierMutations({
           // 详情不携带列表关系摘要（见 `WorldEntityRow.relations`），沿用行上既有摘要。
           writeBack.patchRow(active, id, updated)
           writeBack.patchDetail(active, updated)
+          // 改名 / 别名变化会改变匹配词表：立即失效登场映射并后台重取。
+          invalidateEntityAppearances()
           ok = true
         } catch (error) {
           log.warn('更新设定档案失败', error)
@@ -144,7 +149,9 @@ export function useDossierMutations({
       const api = window.api?.worldEntity
       if (!api) return
       try {
-        await api.delete(id)
+        const deleted = await api.delete(id)
+        // 软删会移除词表条目并改变信号：成功后立即失效登场映射。
+        if (deleted) invalidateEntityAppearances()
         // 选中被删后由派生口径自动回退首行；详情随 `activeId` 变化重载。
         writeBack.dropSelected(active, id)
         await reload()

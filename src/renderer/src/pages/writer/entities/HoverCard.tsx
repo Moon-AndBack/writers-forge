@@ -4,12 +4,15 @@ import { useTranslation } from 'react-i18next'
 // （函数级依赖，不引入 dossier 组件；上提到共享层时此处随之改路径即可）。
 import { entityChipClass } from '../dossier/relationChip'
 import { characterGenderLabel } from '../dossier/characterGender'
-import { FirstAppearanceLine } from '../dossier/FirstAppearanceLine'
-import { useFirstAppearances } from '../dossier/useFirstAppearances'
+import { AppearanceLines } from '../dossier/AppearanceLine'
+import { hasAppearanceData, resolveAppearanceRows } from '../dossier/appearanceRows'
+import { readEntityAppearances, useEntityAppearances } from '../dossier/useEntityAppearances'
 import { useRichTextEditor } from '../../../components/editor/richTextEditorContext'
 import { HoverPopupShell } from '../../../components/HoverPopupShell'
-import { CARD_WIDTH } from '../../../components/popoverGeometry'
+import { CARD_WIDTH, CARD_WIDTH_WITH_FIELDS } from '../../../components/popoverGeometry'
 import { POPOVER_HIDE_DELAY, POPOVER_SHOW_DELAY } from '../../../components/popoverTiming'
+import EntityCardFields from './EntityCardFields'
+import { collectEntityCardFieldSources } from './entityCardFieldEntries'
 import { EntityCardRelations } from './EntityCardRelations'
 import { resolveBodyParagraphs } from './entityCardBody'
 // 详情 LRU 缓存已迁出（`entityDetailCache.ts`）：容量淘汰 + 显式失效两条出口，无 TTL。
@@ -82,11 +85,16 @@ export function HoverCard({
   const { t: tCommon } = useTranslation('common')
   // 性别文案复用档案域 key（与设定库卡片共用同一 code → 文案映射）。
   const { t: tDossier } = useTranslation('dossier')
-  // 当前写作书（Provider 级 bookId，与设定库工具栏同源）：首次登场映射按书缓存。
+  // 当前写作书（Provider 级 bookId，与设定库工具栏同源）：登场位置映射按书缓存。
   const { bookId } = useRichTextEditor('chapter')
-  const firstAppearances = useFirstAppearances(bookId)
-  const [detail, setDetail] = useState<EntityDetail | null>(null)
+  const appearances = useEntityAppearances(bookId)
+  const [loadedDetail, setLoadedDetail] = useState<EntityDetail | null>(null)
   const [loading, setLoading] = useState(false)
+  // 只认当前锚点实体的详情：切换实体时即使 effect 尚未清空，也不会短暂显示上一实体内容 / 旧宽度。
+  const detail =
+    loadedDetail !== null && anchor !== null && loadedDetail.id === anchor.entityId
+      ? loadedDetail
+      : null
   const cardRef = useRef<HTMLDivElement | null>(null)
   // Shell 根节点回调 ref：Shell 只回调节点，ref 写入留在本组件（内容宽 ResizeObserver 用）。
   const setCardRef = useCallback((node: HTMLDivElement | null): void => {
@@ -118,20 +126,22 @@ export function HoverCard({
       .then(() => {
         if (cancelled) return
         if (cached !== undefined) {
-          setDetail(cached)
+          setLoadedDetail(cached)
           setLoading(false)
           return
         }
+        // 未命中：先清掉上一实体详情，避免旧字段 / 旧宽度在加载期间残留。
+        setLoadedDetail(null)
         setLoading(true)
         return window.api.worldEntity.get(entityId)
       })
       .then((result) => {
         if (cancelled || result === undefined) return
         cacheSet(entityId, result)
-        setDetail(result)
+        setLoadedDetail(result)
       })
       .catch(() => {
-        if (!cancelled) setDetail(null)
+        if (!cancelled) setLoadedDetail(null)
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -209,38 +219,40 @@ export function HoverCard({
     setNestedHover(null)
   }, [clearNestedTimers])
 
-  // 卡片内容宽实测（含滚动条占宽变化）：关系行按此重测容量
+  // 卡片内容宽实测（含滚动条占宽变化）：关系行按此重测容量。
+  // 两栏时关系行只在左列，必须量 `.entity-card-main`；量整卡会把右列宽度也算进去。
   useEffect(() => {
     const card = cardRef.current
     if (!card || typeof ResizeObserver === 'undefined') return undefined
+    const target = card.querySelector<HTMLElement>('.entity-card-main') ?? card
     const observer = new ResizeObserver((entries) => {
       const width = entries[0]?.contentRect.width
       if (width === undefined) return
       setContentWidth(Math.round(width))
     })
-    observer.observe(card)
+    observer.observe(target)
     return () => observer.disconnect()
-  }, [anchor])
+  }, [anchor, detail])
 
   /** 视觉重定位（实测口径）统一由 HoverPopupShell 负责：本组件只声明内容变化键（详情 / 加载态会改变卡片高度）。 */
-  // 首次登场：`undefined` = 无数据（加载中 / 失败 / 实体不在映射内）→ 不渲染该行；
-  // `null` = 已匹配且未登场；有值 = 位置串。三者都计入 contentKey：异步到达后
-  // 卡片高度从「无行」变「有行」时必须重新贴合锚点。
-  const firstAppearance =
-    detail !== null &&
-    firstAppearances.map !== null &&
-    Object.prototype.hasOwnProperty.call(firstAppearances.map, detail.id)
-      ? firstAppearances.map[detail.id]
-      : undefined
-  const firstAppearanceKey =
-    firstAppearances.map === null
-      ? firstAppearances.loading
+  // 登场位置：`undefined` = 无数据（加载中 / 失败 / 实体不在映射内）→ 不渲染该行；
+  // `null` = 已匹配且未登场；有值 = 位置串。首次 / 最后两行的出现与高度都计入
+  // contentKey：异步到达后卡片高度从「无行」变「一行 / 两行」时必须重新贴合锚点。
+  const { first, last } = readEntityAppearances(appearances.map, detail !== null ? detail.id : -1)
+  const appearanceRows = resolveAppearanceRows(first, last)
+  const appearanceKey =
+    appearances.map === null
+      ? appearances.loading
         ? 'pending'
         : 'hidden'
-      : firstAppearance === undefined
-        ? 'hidden'
-        : 'ready'
-  const contentKey = `${detail !== null ? detail.id : 'none'}|${loading ? 'loading' : 'idle'}|fa:${firstAppearanceKey}`
+      : hasAppearanceData(first, last)
+        ? appearanceRows.kind
+        : 'hidden'
+  // 分类专属字段：字段数量同时决定卡片宽度与 contentKey（异步详情到达后重新贴合）。
+  const fieldCount = detail !== null ? collectEntityCardFieldSources(detail).length : 0
+  const hasFields = fieldCount > 0
+  const cardWidth = hasFields ? CARD_WIDTH_WITH_FIELDS : CARD_WIDTH
+  const contentKey = `${detail !== null ? detail.id : 'none'}|${loading ? 'loading' : 'idle'}|fa:${appearanceKey}|fields:${fieldCount}`
 
   if (!anchor) return null
 
@@ -256,7 +268,7 @@ export function HoverCard({
       anchorEl={resolvedAnchorEl}
       elementRef={setCardRef}
       className={`entity-card${nested ? ' entity-card--nested' : ''}`}
-      width={CARD_WIDTH}
+      width={cardWidth}
       align="left"
       // 根卡（锚在正文标记行）参与上方堆叠：与伏笔提示同时显示时本卡叠到提示上方
       // （本卡 → 8px → 提示 → 10px → 标记行）；单侧显示时位置与改造前一致。
@@ -267,68 +279,73 @@ export function HoverCard({
       onPointerLeave={scheduleRootClose}
     >
       {detail ? (
-        <>
-          {/* 名字 + 性别靠左、模块胶囊贴右：名字是卡片主标题，DOM 顺序同步屏幕阅读器朗读顺序。 */}
-          <div className="entity-card-head">
-            <span className="entity-card-head-main">
-              <span className="entity-card-name">{detail.name}</span>
-              {genderLabel !== null ? (
-                <span className="entity-card-chip entity-card-gender">{genderLabel}</span>
-              ) : null}
-            </span>
-            {/* `chip-m-*` 让徽标跟随数据库模块色（--chip-bg / --chip-fg），与胶囊、正文高亮同口径。 */}
-            <span
-              className={`entity-card-type entity-card-${detail.entityType} chip-m-${detail.entityType}`}
-            >
-              {t(`type.${detail.entityType}`)}
-            </span>
-          </div>
-          {detail.aliases.length > 0 && (
-            <div className="entity-card-aliases">
-              <span className="entity-card-label">{t('aliases')}</span>
-              <span className="entity-card-chips">
-                {detail.aliases.map((alias) => (
-                  <span
-                    key={alias}
-                    className={`entity-card-chip chip-pill ${entityChipClass(detail.entityType, detail.presetKey)}`}
-                  >
-                    {alias}
-                  </span>
-                ))}
+        <div className={`entity-card-body${hasFields ? ' entity-card-body--split' : ''}`}>
+          <div className="entity-card-main">
+            {/* 名字 + 性别靠左、模块胶囊贴右：名字是卡片主标题，DOM 顺序同步屏幕阅读器朗读顺序。 */}
+            <div className="entity-card-head">
+              <span className="entity-card-head-main">
+                <span className="entity-card-name">{detail.name}</span>
+                {genderLabel !== null ? (
+                  <span className="entity-card-chip entity-card-gender">{genderLabel}</span>
+                ) : null}
+              </span>
+              {/* `chip-m-*` 让徽标跟随数据库模块色（--chip-bg / --chip-fg），与胶囊、正文高亮同口径。 */}
+              <span
+                className={`entity-card-type entity-card-${detail.entityType} chip-m-${detail.entityType}`}
+              >
+                {t(`type.${detail.entityType}`)}
               </span>
             </div>
-          )}
-          {bodyParagraphs.length > 0 ? (
-            <div className="entity-card-desc">
-              {bodyParagraphs.map((paragraph, index) => (
-                <p key={`p-${index}`} className="entity-card-para">
-                  {paragraph}
-                </p>
-              ))}
-            </div>
-          ) : null}
-          {firstAppearance === undefined ? null : (
-            <FirstAppearanceLine
-              place={firstAppearance}
-              label={t('firstAppearance')}
-              emptyLabel={t('firstAppearanceNone')}
-            />
-          )}
-          {detail.relations.length > 0 && (
-            <EntityCardRelations
-              relations={detail.relations}
-              self={detail}
-              layoutKey={contentWidth}
-              expandable={relationsExpandable}
-              onChipEnter={handleChipEnter}
-              onChipLeave={handleChipLeave}
-              onMoreItemEnter={handleChipEnter}
-              onMoreItemLeave={handleChipLeave}
-              onPopupEnter={cancelRootClose}
-              onPopupLeave={scheduleRootClose}
-            />
-          )}
-        </>
+            {detail.aliases.length > 0 && (
+              <div className="entity-card-aliases">
+                <span className="entity-card-label">{t('aliases')}</span>
+                <span className="entity-card-chips">
+                  {detail.aliases.map((alias) => (
+                    <span
+                      key={alias}
+                      className={`entity-card-chip chip-pill ${entityChipClass(detail.entityType, detail.presetKey)}`}
+                    >
+                      {alias}
+                    </span>
+                  ))}
+                </span>
+              </div>
+            )}
+            {bodyParagraphs.length > 0 ? (
+              <div className="entity-card-desc">
+                {bodyParagraphs.map((paragraph, index) => (
+                  <p key={`p-${index}`} className="entity-card-para">
+                    {paragraph}
+                  </p>
+                ))}
+              </div>
+            ) : null}
+            {hasAppearanceData(first, last) ? (
+              <AppearanceLines
+                first={first}
+                last={last}
+                firstLabel={t('firstAppearance')}
+                lastLabel={t('lastAppearance')}
+                emptyLabel={t('firstAppearanceNone')}
+              />
+            ) : null}
+            {detail.relations.length > 0 && (
+              <EntityCardRelations
+                relations={detail.relations}
+                self={detail}
+                layoutKey={contentWidth}
+                expandable={relationsExpandable}
+                onChipEnter={handleChipEnter}
+                onChipLeave={handleChipLeave}
+                onMoreItemEnter={handleChipEnter}
+                onMoreItemLeave={handleChipLeave}
+                onPopupEnter={cancelRootClose}
+                onPopupLeave={scheduleRootClose}
+              />
+            )}
+          </div>
+          {hasFields ? <EntityCardFields detail={detail} /> : null}
+        </div>
       ) : loading ? (
         <div className="entity-card-loading">{tCommon('loading')}</div>
       ) : (

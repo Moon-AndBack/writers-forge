@@ -1,7 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import type { SaveStatus } from '@renderer/components/editor/useRichTextAutoSave'
 import { useRichTextAutoSave } from '@renderer/components/editor/useRichTextAutoSave'
-import { FIRST_APPEARANCES_INVALIDATE_EVENT } from '../dossier/useFirstAppearances'
+import { ENTITY_APPEARANCES_INVALIDATE_EVENT } from '../dossier/useEntityAppearances'
 import { docToParagraphs, paragraphsToDocJSON } from './docParagraphs'
 import type { DocParagraph } from './docParagraphs'
 
@@ -62,9 +62,9 @@ async function saveChapter(id: number, paragraphs: DocParagraph[]): Promise<bool
   return result.ok
 }
 
-/** 章节正文落库后广播首次登场失效（主进程按内容版本增量重扫，渲染层后台重取）。 */
-function invalidateFirstAppearances(): void {
-  window.dispatchEvent(new Event(FIRST_APPEARANCES_INVALIDATE_EVENT))
+/** 章节正文落库后广播实体登场失效（主进程按内容版本增量重扫，渲染层后台重取）。 */
+function invalidateEntityAppearances(): void {
+  window.dispatchEvent(new Event(ENTITY_APPEARANCES_INVALIDATE_EVENT))
 }
 
 /**
@@ -81,7 +81,7 @@ export function useChapterDoc({ chapterId, editor }: UseChapterDocOptions) {
     load: loadChapter,
     save: saveChapter,
     capture: captureChapter,
-    onSaved: invalidateFirstAppearances,
+    onSaved: invalidateEntityAppearances,
     label: '章节正文'
   })
 }

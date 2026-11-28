@@ -5,7 +5,7 @@ import { seedBulletList, seedParagraph, seedRichParagraph } from '../seedBlocks'
  * 卷五「设定档案」第 7 章：全书关系大图（独立文件，§3 单文件 ≤500 行）。
  *
  * 由 `./volumesEntities.ts` 展开进卷五，位于「势力组织架构」之后、
- * `./volumesSubtypes.ts` 的子类 / 境界 / 首登三章之前。本章只讲只读总览的
+ * `./volumesSubtypes.ts` 的子类 / 境界 / 登场位置三章之前。本章只讲只读总览的
  * 入口、布局、筛选、交互与视图边界；关系编辑仍归卡片「关联关系」弹窗。
  *
  * 章节页只渲染纯段落：小节标题用加粗段落，要点用 `seedBulletList`，

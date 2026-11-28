@@ -64,8 +64,12 @@ const dossier = {
   cardEmptyDesc: '暂无简介',
   /** 卡片「首次登场」位置行（仅匹配章节正文）。 */
   firstAppearance: '首次登场',
+  /** 卡片「最后登场」位置行（与首次同章时不单独显示）。 */
+  lastAppearance: '最后登场',
   /** 实体尚未在章节正文中出现（弱化色）。 */
   firstAppearanceNone: '尚未登场',
+  /** 最后登场空态文案（从未登场时与首次共用一行）。 */
+  lastAppearanceNone: '尚未登场',
   editAction: '编辑',
   /** 卡片「关联关系」按钮（aria-label / title）。 */
   relationsAction: '关联关系',

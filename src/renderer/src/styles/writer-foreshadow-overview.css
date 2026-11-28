@@ -2,43 +2,26 @@
    章节模块右栏「伏笔」页签：全书伏笔只读总览
    ------------------------------------------------------------------
    自 writer-foreshadow.css 抽出（该文件受 AGENTS §3 的单文件 500 行上限约束），
-   规则逐字未改；导入顺序仍在 writer-foreshadow.css 之后、writer-trash.css 之前。
+   导入顺序仍在 writer-foreshadow.css 之后、writer-trash.css 之前。
    ------------------------------------------------------------------
-   列表卡（`.rp-card--list`）内按派生状态分组：组容器沿用回收站视图既有的
-   `.trash-group` 块级语义，但**不渲染组标题与条数**（状态由卡片自带胶囊表达）；
-   组间间距由本面板专属的 `.foreshadow-overview-group` 覆盖，不改动
-   `styles/writer-trash.css` 的 `.trash-group`（两处回收站仍在用其 18px 底距）。
+   列表卡（`.rp-card--list`）内是**一张平铺网格**：全书伏笔按派生状态排序
+   （埋设中 → 已回收 → 建设中 → 已废弃）后连续排布，状态只由卡片自带胶囊表达，
+   不渲染组标题与组容器；跨状态卡片可同行，列数规则与实体页签同构。
    卡片复用 `ForeshadowItem` 的 `readonly` / `compact` 变体，只做右栏
    覆盖，不另造平行卡片（AGENTS §9）。`readonly` 只隐藏删除按钮，卡片传入
    `onSelect` 后仍是可点 / 可键盘选中的卡（点击进只读详情），故恢复 hover / 键盘
    焦点的边缘光晕（仅描边 / 阴影，无 transform，AGENTS §8）。
    ============================================================ */
 
-/* 组间距：原 `.trash-group` 的 18px 底距按「组标题（10.5px 字号 + 上下衬 4 / 8px）
-   + 列表」设计，删标题后直接用会显得松散。此处收到 14px——略大于网格自身的
-   12px `gap`，使组内卡片与组间形成 12 / 14 的可辨认层级；两个类连写把特异性
-   提到 (0,2,0)，压过后加载的 `.trash-group` 同特异性规则，无需 !important；
-   末组归零，避免滚动到底部多出一段空白。 */
-.trash-group.foreshadow-overview-group {
-  margin-bottom: 14px;
-}
-
-.trash-group.foreshadow-overview-group:last-child {
-  margin-bottom: 0;
-}
-
-/* 右栏网格：轨道上限由 320px 放开为 `1fr`——最窄右栏（内容宽约 422px）下
-   `.wf-card-grid` 的单列会被封在 320px、右侧留白约 100px；改 `1fr` 后单列
-   吃满容器，两列及以上仍按下限自动分列。
-   用 `auto-fill` 而非 `auto-fit`：总览按派生状态分组，各组条数不均（经常每组
-   只有一张）。`auto-fit` 会折叠空轨道，把组内单卡拉成整行宽，观感就是「一排
-   一张、右侧没有并排」；`auto-fill` 保留空轨道，单卡仍是标准列宽，跨组卡片宽度
-   一致。最窄栏只有一条轨道时该轨道仍被 `1fr` 拉满，「单列吃满容器」的意图不变。
-   下限取 240px：右栏默认 600px（内容宽约 570px）时落 2 列（每列约 276px），800px
-   栏宽（内容宽约 772px）时稳定落 3 列（每列约 249px，与原设计 2 列约 255px
-   同级）；2 列阈值随之降到内容宽约 492px，避免栏宽略窄时直接掉成单列。 */
+/* 右栏网格：所有状态卡片共用一张网格，轨道下限取 200px（不改实体页签的 240px）：
+   450px 右栏（内容宽约 410px）落 2 列，600px（约 560px）落 2 列，850px（约 810px）
+   落 3 列（4 列需 836px，不触发）。`min(200px, calc((100% - 12px) / 2))` 把轨道封顶
+   在「两列恰好放下的半宽」：410px 下轨道收至 199px，仍排 2 列；560px 以上恢复 200px，
+   不影响常规宽度。12px 与 `.wf-card-grid` 的 gap 一致。
+   用 `auto-fill` 而非 `auto-fit`：保留空轨道，条目不足时单卡仍是标准列宽，不被拉成
+   整行宽；列数收敛与 sparse 封顶由 `VirtualCardGrid` 统一处理。 */
 .wf-card-grid.foreshadow-overview-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, calc((100% - 12px) / 2)), 1fr));
 }
 
 /* 总览卡底色改 `--pane`：列表卡已由通用 `pane-region` 提供 `--soft-solid` 软底

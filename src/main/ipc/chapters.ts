@@ -305,7 +305,7 @@ export function registerChaptersIpc(): void {
       // 字数只看 text（marks 为格式 JSON，不参与统计）。
       const before = docEffectiveChars(getParagraphs(chapterId).map((row) => row.text))
       const count = saveParagraphs(chapterId, paragraphs)
-      // 正文已成功落库：递增该章内容版本，供实体首次登场索引增量重扫（见 chapterContentVersion.ts）。
+      // 正文已成功落库：递增该章内容版本，供实体登场索引增量重扫（见 chapterContentVersion.ts）。
       markChapterContentChanged(chapterId)
       const delta = recordDailyDelta(
         before,

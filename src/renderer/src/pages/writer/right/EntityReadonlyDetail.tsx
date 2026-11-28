@@ -1,7 +1,7 @@
 /**
  * 章节 / 大纲模块右栏「实体」页签的**只读详情**（列表 → 详情两级视图的第二级）。
  *
- * - 结构：标题块（名称 + 类别）→ **属性表**（类型 / 品阶与档位（仅物品）/ 首次登场 /
+ * - 结构：标题块（名称 + 类别）→ **属性表**（类型 / 品阶与档位（仅物品）/ 首次与最后登场 /
  *   别名 / 全量关系）→ **富文本正文**；壳复用共享 `ReadonlyDetailShell`（灵感页签同款，
  *   CSS 在 `styles/writer-right-panels.css`）；
  * - **属性表**：两列 `label-left` 网格（物品的品阶 / 档位同行、其余字段跨整行），
@@ -10,8 +10,8 @@
  *   交给 `EntityReadonlyRichText`（保留标题 / 列表 / 加粗；`hoverCard={false}`——整个面板
  *   只挂一个 `HoverCard`，正文与关系胶囊共用同一套事件委托）。读取中显示通用加载文案；
  *   读取失败回退列表行纯文本，不把失败说成「暂无正文」；
- * - **首次登场**：与设定档案卡同源（`useFirstAppearances` 按书缓存一次 IPC），
- *   加载 / 失败时不渲染该行；
+ * - **登场位置**：与设定档案卡同源（`useEntityAppearances` 按书缓存一次 IPC），
+ *   加载 / 失败时不渲染该行；同章只显示首次一行，从未登场只显示一行「尚未登场」；
  * - **只读**：无 Input、无保存条、无删除 / 编辑入口，唯一操作是底部「返回」。
  */
 import { useEffect, useState } from 'react'
@@ -20,12 +20,12 @@ import { useTranslation } from 'react-i18next'
 import { Tag } from '../../../components/ui'
 import type { DossierRow, WorldEntityType } from '../dossier/dossierTree'
 import { dossierCardRelations } from '../dossier/dossierCardRelations'
-import { FirstAppearanceLine } from '../dossier/FirstAppearanceLine'
 import { entityChipClass } from '../dossier/relationChip'
-import { useFirstAppearances } from '../dossier/useFirstAppearances'
+import { readEntityAppearances, useEntityAppearances } from '../dossier/useEntityAppearances'
 import { useRelationLabels } from '../dossier/useRelationLabels'
 import { EntityReadonlyRichText } from '../entities/EntityReadonlyRichText'
 import type { useEntityHover } from '../entities/useEntityHover'
+import { AppearanceFields } from './AppearanceFields'
 import { ReadonlyDetailShell } from './ReadonlyDetailShell'
 import { ReadonlyField } from './ReadonlyField'
 
@@ -58,7 +58,7 @@ export interface EntityReadonlyDetailProps {
   onBack: () => void
 }
 
-/** 只读详情：标题块（名称 + 类别）+ 属性表（类型 / 品阶档位 / 首次登场 / 别名 / 关联）+ 富文本正文。 */
+/** 只读详情：标题块（名称 + 类别）+ 属性表（类型 / 品阶档位 / 首次与最后登场 / 别名 / 关联）+ 富文本正文。 */
 export function EntityReadonlyDetail({
   row,
   bookId,
@@ -93,13 +93,9 @@ export function EntityReadonlyDetail({
   }, [row.id])
   const currentBody = body !== null && body.id === row.id ? body : null
 
-  // 首次登场：`undefined` = 无数据（加载中 / 失败）→ 不渲染，避免空行跳变。
-  const firstAppearances = useFirstAppearances(bookId)
-  const firstAppearance =
-    firstAppearances.map !== null &&
-    Object.prototype.hasOwnProperty.call(firstAppearances.map, row.id)
-      ? firstAppearances.map[row.id]
-      : undefined
+  // 登场位置：`undefined` = 无数据（加载中 / 失败）→ 不渲染，避免空行跳变。
+  const appearances = useEntityAppearances(bookId)
+  const { first, last } = readEntityAppearances(appearances.map, row.id)
 
   const relationLabels = useRelationLabels()
   const relations = dossierCardRelations(row.relations, relationLabels, row)
@@ -146,17 +142,13 @@ export function EntityReadonlyDetail({
             </>
           ) : null}
 
-          {firstAppearance === undefined ? null : (
-            <ReadonlyField label={t('firstAppearance')} wide>
-              {/* 位置串 / 未登场弱化态复用共享 `FirstAppearanceLine`；它自带的标签与本行
-                `dt` 重复，故传空串并在表单作用域内隐藏（见 CSS 例外注释）。 */}
-              <FirstAppearanceLine
-                place={firstAppearance}
-                label=""
-                emptyLabel={t('firstAppearanceNone')}
-              />
-            </ReadonlyField>
-          )}
+          <AppearanceFields
+            first={first}
+            last={last}
+            firstLabel={t('firstAppearance')}
+            lastLabel={t('lastAppearance')}
+            emptyLabel={t('firstAppearanceNone')}
+          />
 
           {row.aliases.length === 0 ? null : (
             <ReadonlyField label={t('aliases')} wide>

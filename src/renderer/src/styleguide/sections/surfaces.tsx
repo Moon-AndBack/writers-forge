@@ -130,7 +130,12 @@ export function SurfacesSection() {
               </>
             }
             description="沉默寡言的天文台守夜人，能听见星轨偏移时极轻的摩擦声。为寻找失踪的师父，独自踏上了北境的长夜。"
-            info={<span>首次登场：第一卷 · 第 3 章</span>}
+            info={
+              <>
+                <span>首次登场：第一卷 · 第 3 章</span>
+                <span>最后登场：第二卷 · 第 7 章</span>
+              </>
+            }
             chips={
               <>
                 <Tag tone="neutral">苏晚 · 同门</Tag>

@@ -8,10 +8,12 @@ import { Button, Tag } from '../../../components/ui'
 import { formatBirthYear } from '../dossier/characterAge'
 import { characterGenderLabel } from '../dossier/characterGender'
 import { entityChipClass } from '../dossier/relationChip'
+import { readEntityAppearances, useEntityAppearances } from '../dossier/useEntityAppearances'
 import SubtypeFieldsReadonly from '../dossier/SubtypeFieldsReadonly'
 import { useRelationLabels } from '../dossier/useRelationLabels'
 import type { RelationPeerDirection } from '../dossier/useRelationLabels'
 import { EntityReadonlyRichText } from '../entities/EntityReadonlyRichText'
+import { AppearanceFields } from '../right/AppearanceFields'
 import { DetailSection } from '../right/DetailSection'
 import { ReadonlyField } from '../right/ReadonlyField'
 import { WORLD_GRAPH_GROUP_ORDER } from './worldGraph'
@@ -52,6 +54,7 @@ interface RelationEntry {
  *
  * - 列表行 `row` 先提供名称 / 别名 / 性别 / 出生年 / 品阶档位 / 纯文本正文；选中时按需
  *   `worldEntity:get` 补标签、分类专属字段与 `bodyJson`（LRU 缓存，快速切换丢弃旧结果）；
+ * - 基本信息追加首次 / 最后登场（与卡片同源，按书缓存一次 IPC；同章只显示首次一行）；
  * - 人物追加性别与按时间线的出生年（多时间线显示时间线 id），物品追加品阶 / 档位；
  * - 关系取全量边分组，不随画布关系开关裁剪；每组以胶囊展示「关系文案 + 对端名」，
  *   点击胶囊选中并居中对端；
@@ -73,6 +76,7 @@ export default function WorldMapDetails({
   const { t: tPlot } = useTranslation('plot')
   const { typeName, peerLabel, kinPeerLabel } = useRelationLabels()
   const detailState = useWorldMapEntityDetail(dataSignature, node?.id ?? null)
+  const appearances = useEntityAppearances(bookId)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const selectedId = node?.id ?? null
 
@@ -103,6 +107,7 @@ export default function WorldMapDetails({
 
   const nameRaw = row?.name ?? node.name
   const name = nameRaw.trim() === '' ? t('unnamed') : nameRaw
+  const { first, last } = readEntityAppearances(appearances.map, node.id)
   const typeLabel = t(WORLD_MAP_TYPE_LABEL_KEYS[node.type])
   const subtype = (row?.subType ?? node.subType).trim()
   const presetKey = row?.presetKey ?? node.presetKey
@@ -242,6 +247,13 @@ export default function WorldMapDetails({
                 {chips(aliases, 'alias')}
               </ReadonlyField>
             )}
+            <AppearanceFields
+              first={first}
+              last={last}
+              firstLabel={tEntities('firstAppearance')}
+              lastLabel={tEntities('lastAppearance')}
+              emptyLabel={tEntities('firstAppearanceNone')}
+            />
             {tags.length === 0 ? null : (
               <ReadonlyField label={t('detailsTags')} wide>
                 {chips(tags, 'tag')}

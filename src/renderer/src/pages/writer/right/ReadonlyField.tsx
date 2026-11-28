@@ -11,10 +11,12 @@
 import type { ReactElement, ReactNode } from 'react'
 
 export interface ReadonlyFieldProps {
-  /** 左侧标签（`dt`）。 */
+  /** 左侧标签（`dt`）；空串 = 无标签行（`dt` 隐藏不占位，值从首列起跨满整行）。 */
   label: string
   /** 值跨整行：从标签列之后一直延伸到右缘（长列表 / 位置串）。 */
   wide?: boolean
+  /** 标签在上、值在下（单列窄容器用；悬停卡右栏）。 */
+  stacked?: boolean
   /** 值弱化（空值占位，如「暂无」）。 */
   muted?: boolean
   children: ReactNode
@@ -24,12 +26,23 @@ export interface ReadonlyFieldProps {
 export function ReadonlyField({
   label,
   wide = false,
+  stacked = false,
   muted = false,
   children
 }: ReadonlyFieldProps): ReactElement {
+  const hasLabel = label !== ''
   return (
-    <div className={`wf-entity-detail__field${wide ? ' wf-entity-detail__field--wide' : ''}`}>
-      <dt className="wf-entity-detail__label">{label}</dt>
+    <div
+      className={`wf-entity-detail__field${wide ? ' wf-entity-detail__field--wide' : ''}${
+        stacked ? ' wf-entity-detail__field--stacked' : ''
+      }${hasLabel ? '' : ' wf-entity-detail__field--no-label'}`}
+    >
+      {/* 无标签行仍保留空 `dt`，维持 `dl > div` 的 dt + dd 分组结构。 */}
+      {hasLabel ? (
+        <dt className="wf-entity-detail__label">{label}</dt>
+      ) : (
+        <dt className="wf-entity-detail__label" hidden />
+      )}
       <dd className={`wf-entity-detail__value${muted ? ' wf-entity-detail__value--muted' : ''}`}>
         {children}
       </dd>

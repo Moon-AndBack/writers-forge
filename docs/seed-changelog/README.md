@@ -47,8 +47,10 @@
 | v200        | [v200.md](./v200.md)           |
 | v201        | [v201.md](./v201.md)           |
 | v202        | [v202.md](./v202.md)           |
+| v203        | [v203.md](./v203.md)           |
+| v204        | [v204.md](./v204.md)           |
 
-当前版本（v204）与上一版（v203）的摘要见
+当前版本（v206）与上一版（v205）的摘要见
 [`chapterSeedLog.ts`](../../src/main/database/chapterSeedLog.ts)。
 
 ## 维护规则

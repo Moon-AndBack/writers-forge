@@ -46,7 +46,9 @@ const dossier = {
   },
   cardEmptyDesc: 'No summary',
   firstAppearance: 'First appearance',
+  lastAppearance: 'Last appearance',
   firstAppearanceNone: 'Not yet appeared',
+  lastAppearanceNone: 'Not yet appeared',
   editAction: 'Edit',
   relationsAction: 'Relations',
   editDialog: {

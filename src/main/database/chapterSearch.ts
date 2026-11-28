@@ -383,7 +383,7 @@ export function replaceHit(bookId: string, input: ChapterReplaceInput): ChapterR
 
   const before = chapterEffectiveWords(input.chapterId)
   saveParagraphs(input.chapterId, paragraphs)
-  // 替换已成功落库：递增该章内容版本，供实体首次登场索引增量重扫。
+  // 替换已成功落库：递增该章内容版本，供实体登场索引增量重扫。
   markChapterContentChanged(input.chapterId)
   recordDailyDelta(before, nextTexts)
   invalidateChapterSearchCache()
@@ -476,7 +476,7 @@ export function replaceAllChapters(
   })
 
   const { replaced, chapterIds } = run()
-  // 事务已提交：逐章递增内容版本（供实体首次登场索引增量重扫；回滚时不会走到这里）。
+  // 事务已提交：逐章递增内容版本（供实体登场索引增量重扫；回滚时不会走到这里）。
   for (const chapterId of chapterIds) markChapterContentChanged(chapterId)
   if (chapterIds.length > 0) invalidateChapterSearchCache()
   return { replaced, chapters: chapterIds.length, chapterIds }

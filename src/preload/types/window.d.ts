@@ -80,7 +80,7 @@ import type { ImageDisplayPayload, ImagePayload, ImageRow, ImageThumbInput } fro
 import type {
   BookRefRow,
   CreateWorldEntityInput,
-  FirstAppearanceMap,
+  EntityAppearances,
   UpdateWorldEntityPatch,
   UpdateWorldPowerSystemPatch,
   UpdateWorldRefPatch,
@@ -268,8 +268,8 @@ export interface Api {
     updateRef: (id: number, patch: UpdateWorldRefPatch) => Promise<WorldRefRow | null>
     removeRef: (id: number) => Promise<boolean>
     listPowerSystems: (bookId: string) => Promise<WorldPowerSystemRow[]>
-    /** 实体首次登场（按阅读序扫描章节正文；未登场为 null） */
-    firstAppearances: (bookId: string) => Promise<FirstAppearanceMap>
+    /** 实体登场位置（按阅读序扫描章节正文，一次返回首次 + 最后；未登场为 null） */
+    appearances: (bookId: string) => Promise<EntityAppearances>
     updatePowerSystem: (
       entityId: number,
       patch: UpdateWorldPowerSystemPatch

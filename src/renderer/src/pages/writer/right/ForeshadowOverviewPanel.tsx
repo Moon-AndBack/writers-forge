@@ -1,10 +1,11 @@
 /**
  * 章节模块右栏「伏笔」页签：**全书伏笔只读总览**。
  *
- * - 数据经 `useBookForeshadowGroups` 拉取并按派生状态分组（空组不渲染）；
- * - 分组只保留容器 `section`（复用 `.trash-group` 的块级语义），**不显示分组标题与
- *   条数**——状态已由卡片自带的胶囊（`ForeshadowItem` 内 `Tag`）表达；组间间距由
- *   本面板专属类 `.foreshadow-overview-group` 覆盖（不改进两处回收站共用的 `.trash-group`）；
+ * - 数据经 `useBookForeshadowGroups` 拉取并按派生状态排序（埋设中 → 已回收 →
+ *   建设中 → 已废弃），空组不产生卡片；
+ * - **平铺单网格**：所有状态卡片共用一张 `VirtualCardGrid`（与实体页签同构），按状态
+ *   顺序连续排列、可跨组同行；状态只由卡片自带的胶囊（`ForeshadowItem` 内 `Tag`）表达，
+ *   不渲染组标题与组容器；
  * - **两级视图**：列表 → 只读详情（选中态走共享 `useReadonlyOverviewSelection`，右栏内完成，
  *   不离开章节模块）；有选中行时渲染 `ForeshadowReadonlyDetail`（无任何编辑 / 保存 / 废弃 /
  *   删除 / 移除入口，底部独立底色返回栏回列表）。列表只被 `hidden`、常驻挂载，返回时
@@ -12,13 +13,13 @@
  *   列表壳与三态顺序由共享 `ReadonlyOverviewList` 提供（loading → error → empty → content）。
  *   **详情壳例外**：`ForeshadowReadonlyDetail` 复用 `.foreshadow-panel` 与伏笔编辑面板同款
  *   结构（锚点块等域内块），故不迁入共享 `ReadonlyDetailShell`（AGENTS §9 域差异例外）。
- * - 每组 = 卡片网格；卡片复用中栏 `ForeshadowItem` 的
+ * - 卡片复用中栏 `ForeshadowItem` 的
  *   `readonly` / `compact` 变体（AGENTS §9：不复制平行组件）——`readonly` 仅隐藏删除按钮，
  *   传 `onSelect` 后卡片仍保留按钮语义（点击进只读详情）；
- * - **相关实体同中栏口径**：三组卡片先摊平成 `rows` 交 `useForeshadowEntityMatches`
+ * - **相关实体同中栏口径**：全部卡片先摊平成 `rows` 交 `useForeshadowEntityMatches`
  *   批量匹配（缓存共享，一次 `entities:revision` + 一次 `entities:matchMany`），
- *   每卡传自己的胶囊；悬停实体胶囊经事件委托（整组网格挂一个 `HoverCard`）显示实体卡；
- * - **布局签名**：观察首个分组网格的单卡内容可用宽（`useStableMeasure`），拖宽右栏后
+ *   每卡传自己的胶囊；悬停实体胶囊经事件委托（整张网格挂一个 `HoverCard`）显示实体卡；
+ * - **布局签名**：观察网格的单卡内容可用宽（`useStableMeasure`），拖宽右栏后
  *   触发实体胶囊容量重测，否则「+N」收口会停在旧宽度；
  * - 全书无伏笔时显示空态；首次加载且无数据时显示通用加载文案；读取失败且无数据时
  *   显示通用失败态（可重试），与灵感总览一致。
@@ -27,6 +28,7 @@ import { useCallback, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { readGridCardWidth } from '../../../components/cardGridMetrics'
+import { VirtualCardGrid } from '../../../components/VirtualCardGrid'
 import { useStableMeasure } from '../../../components/useStableMeasure'
 import type { ChapterRow, VolumeRow } from '../chapters/chapterTree'
 import { HoverCard } from '../entities/HoverCard'
@@ -67,18 +69,17 @@ export function ForeshadowOverviewPanel({
 }: ForeshadowOverviewPanelProps): ReactElement {
   const { t } = useTranslation('foreshadow')
   const { groups, total, loading, loadError, reload } = useBookForeshadowGroups(bookId, active)
-  // 摊平分组：实体匹配按「行」批量计算（与中栏共用同一批量通道与段落缓存）。
+  // 按状态排序后摊平：实体匹配按「行」批量计算（与中栏共用同一批量通道与段落缓存）。
   const rows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
   // 列表 → 只读详情：选中态与灵感 / 实体总览共用（行被删 / 刷新后自动回落列表）。
   const { selectedRow, listHidden, select, back } = useReadonlyOverviewSelection(rows)
   const entityMatches = useForeshadowEntityMatches(bookId, rows)
-  // 布局签名：首个分组网格的单卡内容可用宽（各组同宽）。`gridNode` 变化时重建 RefObject，
-  // 让 `useStableMeasure` 重新绑定观察目标——分组状态变化会让首个 `section` 换 key，
-  // 只挂固定 RefObject 会继续观察已卸载的旧网格。
+  // 布局签名：网格的单卡内容可用宽。`gridNode` 变化时重建 RefObject，让
+  // `useStableMeasure` 重新绑定观察目标（空态与网格切换会重挂 ref）。
   const [gridNode, setGridNode] = useState<HTMLDivElement | null>(null)
   const gridRef = useMemo(() => ({ current: gridNode }), [gridNode])
   const layoutKey = useStableMeasure(gridRef, rows.length > 0, readGridCardWidth)
-  // 实体悬停卡：所有分组共用一个控制器 + 一个 `HoverCard`，胶囊经事件委托定位。
+  // 实体悬停卡：整张网格共用一个控制器 + 一个 `HoverCard`，胶囊经事件委托定位。
   const entityHover = useEntityHover()
   // 卡片回调保持稳定引用：`ForeshadowItem` 已 `memo`，内联箭头会击穿记忆化。
   const handleSelect = useCallback(
@@ -103,35 +104,32 @@ export function ForeshadowOverviewPanel({
           emptyText={t('overview.empty')}
           onRetry={reload}
         >
-          {groups.map((group, groupIndex) => {
-            return (
-              <section key={group.status} className="trash-group foreshadow-overview-group">
-                <div
-                  className="wf-card-grid foreshadow-overview-grid"
-                  ref={groupIndex === 0 ? setGridNode : undefined}
-                  onMouseOver={entityHover.onMouseOver}
-                  onMouseLeave={entityHover.onMouseLeave}
-                >
-                  {group.rows.map((row: ForeshadowRow) => (
-                    <ForeshadowItem
-                      key={row.id}
-                      row={row}
-                      active={false}
-                      readonly
-                      compact
-                      chapters={chapters}
-                      volumes={volumes}
-                      outlineItems={outlineItems}
-                      entities={entityMatches.get(row.id) ?? EMPTY_ENTITIES}
-                      layoutKey={layoutKey}
-                      entityHover={entityHover}
-                      onSelect={handleSelect}
-                    />
-                  ))}
-                </div>
-              </section>
-            )
-          })}
+          <VirtualCardGrid
+            className="wf-card-grid foreshadow-overview-grid"
+            gridRef={setGridNode}
+            gridProps={{
+              onMouseOver: entityHover.onMouseOver,
+              onMouseLeave: entityHover.onMouseLeave
+            }}
+            onScroll={entityHover.close}
+            items={rows}
+            getKey={(row) => row.id}
+            renderCard={(row: ForeshadowRow) => (
+              <ForeshadowItem
+                row={row}
+                active={false}
+                readonly
+                compact
+                chapters={chapters}
+                volumes={volumes}
+                outlineItems={outlineItems}
+                entities={entityMatches.get(row.id) ?? EMPTY_ENTITIES}
+                layoutKey={layoutKey}
+                entityHover={entityHover}
+                onSelect={handleSelect}
+              />
+            )}
+          />
         </ReadonlyOverviewList>
 
         {/* 只读详情：与列表共用一个实体悬停控制器（`HoverCard` 仍只挂在本面板一次）。 */}

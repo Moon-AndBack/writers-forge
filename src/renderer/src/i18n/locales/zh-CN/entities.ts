@@ -14,11 +14,17 @@ const entities = {
     power_system: '境界体系'
   },
   aliases: '别名',
+  /** 悬停卡右侧分类专属字段区的兜底标题（有子类名时优先显示子类名）。 */
+  fieldsTitle: '分类专属字段',
   relations: '关联',
   /** 悬停卡「首次登场」位置行（仅匹配章节正文）。 */
   firstAppearance: '首次登场',
+  /** 悬停卡「最后登场」位置行（与首次同章时不单独显示）。 */
+  lastAppearance: '最后登场',
   /** 实体尚未在章节正文中出现（弱化色）。 */
   firstAppearanceNone: '尚未登场',
+  /** 最后登场空态文案（从未登场时与首次共用一行）。 */
+  lastAppearanceNone: '尚未登场',
   notFound: '未找到该实体',
   /** 章节 / 大纲右栏「实体」页签（只读总览）。 */
   overview: {

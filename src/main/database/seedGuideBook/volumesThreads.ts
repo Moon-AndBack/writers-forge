@@ -202,7 +202,7 @@ export const VOLUME_THREADS: SeedVolume = {
         ]),
         seedRichParagraph([{ text: '章节右栏的伏笔页签', bold: true }]),
         seedParagraph(
-          '章节编辑页右栏有「伏笔」页签：全书伏笔按状态分组，以只读卡展示，不显示删除按钮。点卡进入只读详情，能看到三处锚点与相关实体，但没有编辑、保存、废弃与删除入口。'
+          '章节编辑页右栏有「伏笔」页签：全书伏笔按状态排序后平铺，以只读卡展示，状态由卡片胶囊标识，不显示删除按钮。点卡进入只读详情，能看到三处锚点与相关实体，但没有编辑、保存、废弃与删除入口。'
         ),
         seedParagraph('它是总览，不替代伏笔模块：要改内容还是回伏笔模块的右栏。'),
         seedRichParagraph([{ text: '注意', bold: true }]),

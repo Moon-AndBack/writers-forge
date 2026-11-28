@@ -15,6 +15,12 @@
 export const CARD_WIDTH = 340
 
 /**
+ * 有分类专属字段时的浮层宽度：左列保持 312（与窄卡内容宽一致）+ 间距 12 +
+ * 右列 208 + 左右内衬 28 = 560。无字段时仍用 {@link CARD_WIDTH}。
+ */
+export const CARD_WIDTH_WITH_FIELDS = 560
+
+/**
  * 浮层与视口边缘的间距（px）。
  *
  * 原 `HoverCard` 的 `CARD_MARGIN` 与原 `EntityCardMorePopup` 的 `VIEWPORT_MARGIN` 数值与语义

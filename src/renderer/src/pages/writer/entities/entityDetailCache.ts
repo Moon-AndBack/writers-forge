@@ -18,14 +18,30 @@ export interface EntityDetail {
   bookId: string
   name: string
   entityType: EntityType
-  /** 子分类展示名（`worldEntity:get` 的 `subType`，来自 `world_subtypes.name`）；未分类为空串。当前未使用，保留备用。 */
+  /** 子分类展示名（`worldEntity:get` 的 `subType`，来自 `world_subtypes.name`）；未分类为空串。 */
   subType: string
-  /** 子分类预设路由键（`worldEntity:get` 的 `presetKey`）：自定义分类 / 未分类为空串。当前未使用，保留备用。 */
+  /** 子分类分类外键（`worldEntity:get` 的 `subtypeId`）；`null` = 未分类。 */
+  subtypeId: number | null
+  /** 子分类预设路由键（`worldEntity:get` 的 `presetKey`）：自定义分类 / 未分类为空串。 */
   presetKey: string
   /** 角色性别（`worldEntity:get` 的 `gender`）：`male` / `female` / 自定义原文；非角色或未设定为空串。 */
   gender: string
   /** 角色出生年（`worldEntity:get` 的 `characterBirths`）：非角色为空数组，供亲缘称谓比较。 */
   characterBirths: WorldEntityDetail['characterBirths']
+  /** 物品 / 天赋等级显示标签；非物品或未命中预设子类为空串。 */
+  grade: string
+  /** 物品 / 天赋可比较档位（0 = 未定级）。 */
+  rank: number
+  /** 境界体系类型（`world_power_system.kind`）；非境界体系为空串。 */
+  powerKind: string
+  /** 世界观预设子类专属字段（键为共享白名单字段名）；其余类型为空对象。 */
+  worldviewFields: WorldEntityDetail['worldviewFields']
+  /** 物品预设子类专属字段；其余类型为空对象。 */
+  itemFields: WorldEntityDetail['itemFields']
+  /** 势力预设子类专属字段；其余类型为空对象。 */
+  factionFields: WorldEntityDetail['factionFields']
+  /** 用户自定义子类键值行（物品 / 势力自定义子类）；其余类型为空数组。 */
+  customFields: WorldEntityDetail['customFields']
   body: string
   /** 富文本正文 JSON（Tiptap doc）：用于逐段渲染，空串表示未富文本化。 */
   bodyJson: string

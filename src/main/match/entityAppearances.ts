@@ -1,38 +1,38 @@
 /**
- * 实体首次登场索引（主进程，按书内存缓存）。
+ * 实体登场索引（主进程，按书内存缓存）：首次 + 最后登场。
  *
  * ## 口径
  * - **只扫章节正文**：`paragraphs.text`（不含章名 / 大纲 / 剧情）；段落按 `idx` 升序，
- *   取该实体在全书中**阅读序最靠前**的章节及其段内首次命中；
+ *   按阅读序一次遍历同时记录**最早**与**最晚**命中的章节；
  * - **阅读序** = 卷展示序（自定义卷置顶、未分卷置底）→ 卷内 `PIN_RANK`
  *   （top 特殊章 → 普通章 → 无 pin 特殊章 → bottom）→ `sort_order, id`，与章节页展示序一致；
  * - **词表复用** `entityMatcher`（实体名 + 别名、`foldForMatch` 规范化、重叠消解），
- *   软删实体不参与；返回 `Record<entityId, FirstAppearancePlace | null>`，未登场为 `null`。
+ *   软删实体不参与；返回 `{ first, last }` 两张 `Record<entityId, 位置 | null>`，未登场为 `null`；
+ * - 每章只保留「该章每个实体的首次命中」，首次 = 阅读序第一个有命中的章，
+ *   最后 = 阅读序最后一个有命中的章；**不做第二遍正文扫描**。
  *
  * ## 性能与缓存
  * - 首次构建逐章匹配（100 万字约 455ms 量级），每 {@link YIELD_CHAPTERS} 章让出事件循环，
  *   避免阻塞主进程 IPC；构建后正文结果常驻内存，不再重复扫描；
- * - 每章只保留「该章每个实体的首次命中」，全书首次由阅读序一遍推导；
  * - 实体词表变化（`getEntityRevision`）或章节结构签名（增删 / 移动 / 重排 / 置顶 / 改名）
- *   变化 → 整书重建；仅正文变化（`chapterContentVersion`）→ 只重扫变化章并重算首次；
+ *   变化 → 整书重建；仅正文变化（`chapterContentVersion`）→ 只重扫变化章并重算首次 / 最后；
  * - 构建 / 重扫期间可能发生写入：完成后重新校验词表、结构、各章内容版本，不一致则重试
  *   （最多 {@link MAX_ATTEMPTS} 轮），避免把混合结果写入缓存。
  *
  * ## 已知局限（沿用既有匹配器语义，本批不特殊处理）
  * - **单字实体名**：只要词表里有单字名（如「城」「剑」），正文中任意同字都会命中，
- *   首次登场可能远早于真实叙事出场；是否屏蔽单字名由后续产品批次决定；
+ *   首次 / 最后登场可能远早 / 远晚于真实叙事出场；是否屏蔽单字名由后续产品批次决定；
  * - **同名实体 / 别名**：多个实体共用同一词条时，重叠消解按「最早起点 → 最长 → 类型优先级 →
  *   实体 id 小」只保留一个命中，故这些实体可能共享同一位置；
- * - **短名被长名吞并**：同一区间被更长词覆盖时短名不单独计为首次登场。
+ * - **短名被长名吞并**：同一区间被更长词覆盖时短名不单独计为登场。
  */
 import { getDb } from '../database/index'
-import { CHAPTER_VISIBLE_VOLUME_KINDS } from '../database/chapterTypes'
-import type { ChapterKind, VolumeKind } from '../database/chapterTypes'
-import { coerceChapterKind, coerceVolumeKind } from '../database/chapterMappers'
 import { getChapterContentVersion } from '../database/chapterContentVersion'
-import { getEntityRevision, listMatchEntries } from '../database/entities'
-import { VOLUME_DISPLAY_ORDER_SQL } from '../database/chapterOrdering'
+import { listMatchEntries } from '../database/entities'
 import { matchEntitiesMany } from './entityMatcher'
+import { readSnapshot } from './appearanceSnapshot'
+import type { ChapterSkeleton, ReadingSnapshot, VolumeSkeleton } from './appearanceSnapshot'
+import type { ChapterKind, VolumeKind } from '../database/chapterTypes'
 
 /** 每处理这么多章让出一次事件循环（单章约 1ms，8 章约 8ms 的连续占用）。 */
 const YIELD_CHAPTERS = 8
@@ -40,11 +40,8 @@ const YIELD_CHAPTERS = 8
 /** 构建 / 重扫后的一致性校验最多重试轮数（持续写入时兜底返回最新构建结果）。 */
 const MAX_ATTEMPTS = 3
 
-/** 章节页可见卷 kind 的 SQL 字面量（与 `listVolumes` 同口径：排除仅大纲页可见的分组容器）。 */
-const VISIBLE_VOLUME_KINDS_SQL = CHAPTER_VISIBLE_VOLUME_KINDS.map((kind) => `'${kind}'`).join(', ')
-
-/** 首次登场位置：本批只提供「可显示位置串所需的字段」，不做跳转。 */
-export interface FirstAppearancePlace {
+/** 登场位置：只提供「可显示位置串所需的字段」，不做跳转。 */
+export interface EntityAppearancePlace {
   chapterId: number
   chapterTitle: string
   chapterKind: ChapterKind
@@ -57,44 +54,20 @@ export interface FirstAppearancePlace {
   volumeKind: VolumeKind
   /** 卷动态编号（正文卷 1..n；自定义卷 / 未分卷 0）。 */
   volumeNumberIndex: number
-  /** 命中所在段落 `paragraphs.idx`。 */
+  /** 命中所在段落 `paragraphs.idx`（最后登场取该章首次命中）。 */
   paragraphIdx: number
   /** 段内 UTF-16 下标（左闭右开），可直接用于 `text.slice`。 */
   charStart: number
   charEnd: number
 }
 
-/** 实体 id → 首次登场位置；未在正文登场为 `null`。JSON 序列化后键为字符串。 */
-export type FirstAppearanceMap = Record<number, FirstAppearancePlace | null>
+/** 实体 id → 登场位置；未在正文登场为 `null`。JSON 序列化后键为字符串。 */
+export type EntityAppearanceMap = Record<number, EntityAppearancePlace | null>
 
-/** 卷骨架（阅读序 + 动态卷号）。 */
-interface VolumeSkeleton {
-  id: number
-  kind: VolumeKind
-  title: string
-  isUnfiled: boolean
-  sortOrder: number
-  numberIndex: number
-}
-
-/** 章骨架（阅读序 + 卷内动态章号）。 */
-interface ChapterSkeleton {
-  id: number
-  volumeId: number
-  kind: ChapterKind
-  title: string
-  specialPrefix: string | null
-  sortOrder: number
-  pin: string | null
-  numberIndex: number
-}
-
-/** 一次结构快照：词表版本 + 阅读序骨架 + 结构签名（签名用于防漏挂的整书失效兜底）。 */
-interface ReadingSnapshot {
-  revision: string
-  signature: string
-  volumes: VolumeSkeleton[]
-  chapters: ChapterSkeleton[]
+/** 全书登场映射：首次与最后各一张。 */
+export interface EntityAppearances {
+  first: EntityAppearanceMap
+  last: EntityAppearanceMap
 }
 
 /** 单章内某实体的首次命中。 */
@@ -104,8 +77,8 @@ interface MatchSpot {
   charEnd: number
 }
 
-/** 全书首次：章节骨架 + 段内位置。 */
-interface FirstSpot {
+/** 全书登场位置：章节骨架 + 段内位置。 */
+interface AppearanceSpot {
   chapter: ChapterSkeleton
   spot: MatchSpot
 }
@@ -124,26 +97,10 @@ interface BookIndex {
   chapterMatches: Map<number, Map<number, MatchSpot>>
   /** chapterId → 扫描时的正文内容版本（用于增量重扫）。 */
   contentVersions: Map<number, number>
-  /** entityId → 全书首次。 */
-  firsts: Map<number, FirstSpot>
-}
-
-interface VolumeDbRow {
-  id: number
-  kind: string
-  title: string
-  isUnfiled: number
-  sortOrder: number
-}
-
-interface ChapterDbRow {
-  id: number
-  volumeId: number
-  kind: string
-  title: string
-  specialPrefix: string | null
-  sortOrder: number
-  pin: string | null
+  /** entityId → 全书首次（阅读序第一个有命中的章）。 */
+  firsts: Map<number, AppearanceSpot>
+  /** entityId → 全书最后（阅读序最后一个有命中的章）。 */
+  lasts: Map<number, AppearanceSpot>
 }
 
 /** 按书缓存；键为 bookId。 */
@@ -155,92 +112,6 @@ let queue: Promise<unknown> = Promise.resolve()
 /** 让出事件循环（`setImmediate` 在当前 I/O 回调之后执行，不阻塞 IPC）。 */
 function yieldToEventLoop(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve))
-}
-
-/** 读取阅读序骨架与词表版本；架查询只取必要列，成本远低于正文扫描。 */
-function readSnapshot(bookId: string): ReadingSnapshot {
-  const db = getDb()
-  const revision = getEntityRevision(bookId)
-
-  // 卷：与 `listVolumes` 同口径（排除分组容器；自定义卷置顶、未分卷置底）。
-  const volumeRows = db
-    .prepare(
-      `SELECT id, kind, title, is_unfiled AS isUnfiled, sort_order AS sortOrder
-       FROM volumes
-       WHERE book_id = ? AND deleted_at IS NULL AND kind IN (${VISIBLE_VOLUME_KINDS_SQL})
-       ORDER BY ${VOLUME_DISPLAY_ORDER_SQL}`
-    )
-    .all(bookId) as VolumeDbRow[]
-
-  let volumeNumber = 0
-  const volumes: VolumeSkeleton[] = volumeRows.map((row) => {
-    const kind = coerceVolumeKind(row.kind)
-    if (kind === 'normal') volumeNumber += 1
-    return {
-      id: row.id,
-      kind,
-      title: row.title,
-      isUnfiled: row.isUnfiled === 1,
-      sortOrder: row.sortOrder,
-      numberIndex: kind === 'normal' ? volumeNumber : 0
-    }
-  })
-
-  // 章：一条 JOIN 按阅读序取全量（卷展示序 → PIN_RANK → sort_order, id）。
-  // JOIN 后 `kind` / `sort_order` 等列名重复，故 PIN_RANK / 卷序表达式必须带 `c.` / `v.` 前缀，
-  // 不能直接复用无前缀的 `PIN_RANK_SQL` / `VOLUME_DISPLAY_ORDER_SQL` 字面量。
-  const chapterRows = db
-    .prepare(
-      `SELECT c.id AS id, c.volume_id AS volumeId, c.kind AS kind, c.title AS title,
-              c.special_prefix AS specialPrefix, c.sort_order AS sortOrder, c.pin AS pin
-       FROM chapters c
-       JOIN volumes v ON v.id = c.volume_id
-       WHERE c.book_id = ? AND c.deleted_at IS NULL AND v.deleted_at IS NULL
-         AND v.kind IN (${VISIBLE_VOLUME_KINDS_SQL})
-       ORDER BY CASE WHEN v.is_unfiled = 1 THEN 2 WHEN v.kind = 'custom' THEN 0 ELSE 1 END,
-                v.sort_order, v.id,
-                CASE WHEN c.pin = 'top' THEN 0 WHEN c.kind = 'normal' THEN 1
-                     WHEN c.pin IS NULL THEN 2 ELSE 3 END,
-                c.sort_order, c.id`
-    )
-    .all(bookId) as ChapterDbRow[]
-
-  const chapterCounters = new Map<number, number>()
-  const chapters: ChapterSkeleton[] = chapterRows.map((row) => {
-    const kind = coerceChapterKind(row.kind)
-    if (kind === 'special') {
-      return {
-        id: row.id,
-        volumeId: row.volumeId,
-        kind,
-        title: row.title,
-        specialPrefix: row.specialPrefix,
-        sortOrder: row.sortOrder,
-        pin: row.pin,
-        numberIndex: 0
-      }
-    }
-    const next = (chapterCounters.get(row.volumeId) ?? 0) + 1
-    chapterCounters.set(row.volumeId, next)
-    return {
-      id: row.id,
-      volumeId: row.volumeId,
-      kind,
-      title: row.title,
-      specialPrefix: row.specialPrefix,
-      sortOrder: row.sortOrder,
-      pin: row.pin,
-      numberIndex: next
-    }
-  })
-
-  return {
-    revision,
-    // 结构签名：标题 / 归属 / 排序 / pin 任一变化都会改变签名（正文写入不在此列）。
-    signature: JSON.stringify({ volumes, chapters }),
-    volumes,
-    chapters
-  }
 }
 
 /**
@@ -277,17 +148,28 @@ function scanChapter(
   return { spots, version: getChapterContentVersion(chapterId) }
 }
 
-/** 按阅读序推导全书首次（先遇到的章即首次）。 */
-function computeFirsts(index: BookIndex): Map<number, FirstSpot> {
-  const firsts = new Map<number, FirstSpot>()
+/**
+ * 按阅读序一次推导全书首次与最后：首次只在未记录时写入，最后每次覆盖。
+ *
+ * 两个映射共用同一次章节 / 实体命中遍历，禁止为最后再跑一遍正文。
+ * 最后登场精确到章；段内位置沿用该章首次命中（`scanChapter` 每章每实体只保留首个命中）。
+ */
+function computeAppearances(index: BookIndex): {
+  firsts: Map<number, AppearanceSpot>
+  lasts: Map<number, AppearanceSpot>
+} {
+  const firsts = new Map<number, AppearanceSpot>()
+  const lasts = new Map<number, AppearanceSpot>()
   for (const chapter of index.chapters) {
     const matches = index.chapterMatches.get(chapter.id)
     if (!matches) continue
     for (const [entityId, spot] of matches) {
-      if (!firsts.has(entityId)) firsts.set(entityId, { chapter, spot })
+      const appearance = { chapter, spot }
+      if (!firsts.has(entityId)) firsts.set(entityId, appearance)
+      lasts.set(entityId, appearance)
     }
   }
-  return firsts
+  return { firsts, lasts }
 }
 
 /** 整书构建（逐章扫描；每 N 章让出事件循环）。 */
@@ -318,9 +200,12 @@ async function buildIndex(bookId: string, snapshot: ReadingSnapshot): Promise<Bo
     entityIds,
     chapterMatches,
     contentVersions,
-    firsts: new Map()
+    firsts: new Map(),
+    lasts: new Map()
   }
-  index.firsts = computeFirsts(index)
+  const appearances = computeAppearances(index)
+  index.firsts = appearances.firsts
+  index.lasts = appearances.lasts
   return index
 }
 
@@ -335,7 +220,7 @@ function diffChapters(index: BookIndex): number[] {
   return dirty
 }
 
-/** 增量重扫指定章并重算首次（仍按阅读序，每 N 章让出）。 */
+/** 增量重扫指定章并重算首次 / 最后（仍按阅读序，每 N 章让出）。 */
 async function rescanChapters(
   bookId: string,
   index: BookIndex,
@@ -354,35 +239,48 @@ async function rescanChapters(
       await yieldToEventLoop()
     }
   }
-  index.firsts = computeFirsts(index)
+  const appearances = computeAppearances(index)
+  index.firsts = appearances.firsts
+  index.lasts = appearances.lasts
 }
 
-/** 索引 → IPC 返回（含全部词表实体，未登场为 null）。 */
-function toFirstAppearanceMap(index: BookIndex): FirstAppearanceMap {
-  const result: FirstAppearanceMap = {}
+/** 单张映射：索引 → IPC 返回（含全部词表实体，未登场为 null）。 */
+function toAppearanceMap(
+  index: BookIndex,
+  spots: ReadonlyMap<number, AppearanceSpot>
+): EntityAppearanceMap {
+  const result: EntityAppearanceMap = {}
   for (const entityId of index.entityIds) {
-    const first = index.firsts.get(entityId)
-    if (!first) {
+    const appearance = spots.get(entityId)
+    if (!appearance) {
       result[entityId] = null
       continue
     }
-    const volume = index.volumeById.get(first.chapter.volumeId)
+    const volume = index.volumeById.get(appearance.chapter.volumeId)
     result[entityId] = {
-      chapterId: first.chapter.id,
-      chapterTitle: first.chapter.title,
-      chapterKind: first.chapter.kind,
-      chapterNumberIndex: first.chapter.numberIndex,
-      specialPrefix: first.chapter.specialPrefix,
-      volumeId: first.chapter.volumeId,
+      chapterId: appearance.chapter.id,
+      chapterTitle: appearance.chapter.title,
+      chapterKind: appearance.chapter.kind,
+      chapterNumberIndex: appearance.chapter.numberIndex,
+      specialPrefix: appearance.chapter.specialPrefix,
+      volumeId: appearance.chapter.volumeId,
       volumeTitle: volume?.title ?? '',
       volumeKind: volume?.kind ?? 'custom',
       volumeNumberIndex: volume?.numberIndex ?? 0,
-      paragraphIdx: first.spot.paragraphIdx,
-      charStart: first.spot.charStart,
-      charEnd: first.spot.charEnd
+      paragraphIdx: appearance.spot.paragraphIdx,
+      charStart: appearance.spot.charStart,
+      charEnd: appearance.spot.charEnd
     }
   }
   return result
+}
+
+/** 索引 → IPC 返回：首次 / 最后两张映射一次产出。 */
+function toAppearances(index: BookIndex): EntityAppearances {
+  return {
+    first: toAppearanceMap(index, index.firsts),
+    last: toAppearanceMap(index, index.lasts)
+  }
 }
 
 /**
@@ -443,13 +341,13 @@ async function refresh(bookId: string): Promise<BookIndex> {
 }
 
 /**
- * 取某书全部实体的首次登场位置（首次构建约数百 ms，之后走内存索引）。
+ * 取某书全部实体的首次 / 最后登场位置（首次构建约数百 ms，之后走内存索引）。
  * 查询经模块级队列串行执行，避免同书并发构建。
  */
-export function getFirstAppearances(bookId: string): Promise<FirstAppearanceMap> {
+export function getEntityAppearances(bookId: string): Promise<EntityAppearances> {
   const task = queue.then(async () => {
     const index = await refresh(bookId)
-    return toFirstAppearanceMap(index)
+    return toAppearances(index)
   })
   // 队列吞掉失败，避免一次异常阻断后续查询；调用方仍收到原始 rejection。
   queue = task.catch(() => undefined)

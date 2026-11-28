@@ -1,38 +1,42 @@
 /**
- * 实体首次登场（渲染层缓存 + 失效广播）。
+ * 实体登场位置（首次 + 最后，渲染层缓存 + 失效广播）。
  *
- * 数据真源在主进程 `match/firstAppearance.ts`：每次查询都会按词表版本、章节结构签名与
+ * 数据真源在主进程 `match/entityAppearances.ts`：每次查询都会按词表版本、章节结构签名与
  * 各章内容版本校验，必要时整书构建或增量重扫，故渲染层只负责**按书缓存一次 IPC**，
  * 不再维护匹配逻辑。
  *
- * - 缓存：模块级 `Map<bookId, Entry>`，同书所有卡片（设定档案卡 / 悬停卡）共享；
+ * - 缓存：模块级 `Map<bookId, Entry>`，同书所有卡片（设定档案卡 / 悬停卡 / 右栏详情）共享；
  *   并发请求按 `inflight` 去重，避免每张卡各发一次。
- * - 失效：章节正文保存成功后由 `useChapterDoc` 派发 {@link FIRST_APPEARANCES_INVALIDATE_EVENT}；
+ * - 失效：章节正文保存成功后由 `useChapterDoc` 派发 {@link ENTITY_APPEARANCES_INVALIDATE_EVENT}；
+ *   实体新建 / 更新 / 删除成功后由 `useDossierMutations` 调用 {@link invalidateEntityAppearances}。
  *   订阅方保留旧值并在后台重取（不闪空）。章节结构变化（改名 / 增删）不在广播范围内，
  *   重新进入设定库或重新触发查询后由主进程按结构签名自愈。
  * - 状态：`map === null` 表示尚无可用结果（加载中或失败，由 `loading` / `error` 区分）；
  *   调用方在此之前不应渲染「尚未登场」，避免把加载失败说成没登场。
  */
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import type { FirstAppearanceMap } from '../../../../../preload/types/worldEntity'
+import type {
+  EntityAppearancePlace,
+  EntityAppearances
+} from '../../../../../preload/types/worldEntity'
 
-export interface FirstAppearancesState {
-  /** 全书映射；`null` = 尚无结果（加载中或失败）。键为实体 id。 */
-  map: FirstAppearanceMap | null
+export interface EntityAppearancesState {
+  /** 全书映射；`null` = 尚无结果（加载中或失败）。首次 / 最后各一张，键为实体 id。 */
+  map: EntityAppearances | null
   /** 是否正在请求（首次加载或后台刷新均置位；后台刷新时 `map` 保留旧值）。 */
   loading: boolean
   /** 最近一次请求是否失败（失败时保留旧 `map`，从未成功则 `map` 为 `null`）。 */
   error: boolean
 }
 
-/** 章节正文保存成功后派发：各书缓存保留旧值并后台重取。 */
-export const FIRST_APPEARANCES_INVALIDATE_EVENT = 'wf:first-appearances-invalidate'
+/** 章节正文保存 / 实体写操作成功后派发：各书缓存保留旧值并后台重取。 */
+export const ENTITY_APPEARANCES_INVALIDATE_EVENT = 'wf:entity-appearances-invalidate'
 
-/** 初始状态：请求尚未发起，按「加载中」处理（调用方不渲染首登行）。 */
-const INITIAL_STATE: FirstAppearancesState = { map: null, loading: true, error: false }
+/** 初始状态：请求尚未发起，按「加载中」处理（调用方不渲染登场行）。 */
+const INITIAL_STATE: EntityAppearancesState = { map: null, loading: true, error: false }
 
 interface Entry {
-  state: FirstAppearancesState
+  state: EntityAppearancesState
   listeners: Set<() => void>
   inflight: Promise<void> | null
   /** 请求期间又收到失效：结束后补一次，避免漏掉最新正文。 */
@@ -50,9 +54,15 @@ function entryOf(bookId: string): Entry {
   return entry
 }
 
-function emit(entry: Entry, state: FirstAppearancesState): void {
+function emit(entry: Entry, state: EntityAppearancesState): void {
   entry.state = state
   for (const listener of entry.listeners) listener()
+}
+
+/** 主进程失败时回空对象：归一化成两张空映射，调用方按「无数据」处理。 */
+function normalizeAppearances(result: EntityAppearances): EntityAppearances {
+  const partial = result as Partial<EntityAppearances>
+  return { first: partial.first ?? {}, last: partial.last ?? {} }
 }
 
 /**
@@ -76,9 +86,9 @@ function request(bookId: string, force: boolean): void {
   }
 
   entry.inflight = window.api.worldEntity
-    .firstAppearances(bookId)
-    .then((map) => {
-      emit(entry, { map, loading: false, error: false })
+    .appearances(bookId)
+    .then((result) => {
+      emit(entry, { map: normalizeAppearances(result), loading: false, error: false })
     })
     .catch(() => {
       emit(entry, { map: previous.map, loading: false, error: true })
@@ -92,18 +102,37 @@ function request(bookId: string, force: boolean): void {
     })
 }
 
-/** 全套书缓存失效（章节正文保存成功后由写作页调用）：保留旧值并后台重取。 */
-export function invalidateFirstAppearances(): void {
+/** 全套书缓存失效（正文保存 / 实体写操作后调用）：保留旧值并后台重取。 */
+export function invalidateEntityAppearances(): void {
   for (const bookId of entries.keys()) request(bookId, true)
 }
 
+/** 单实体登场数据：`undefined` = 无数据（加载中 / 失败 / 不在映射内）；`null` = 未登场。 */
+export interface EntityAppearanceEntry {
+  first: EntityAppearancePlace | null | undefined
+  last: EntityAppearancePlace | null | undefined
+}
+
+const NO_APPEARANCE: EntityAppearanceEntry = { first: undefined, last: undefined }
+
+/** 从全书映射取某实体的首次 / 最后；实体不在映射内时视为无数据。 */
+export function readEntityAppearances(
+  map: EntityAppearances | null,
+  entityId: number
+): EntityAppearanceEntry {
+  if (map === null || !Object.prototype.hasOwnProperty.call(map.first, entityId)) {
+    return NO_APPEARANCE
+  }
+  return { first: map.first[entityId], last: map.last[entityId] ?? null }
+}
+
 /**
- * 订阅某书的首次登场映射。
+ * 订阅某书的登场位置映射。
  *
- * `bookId` 为空时不发请求，返回初始加载态（调用方据此隐藏首登行）。
+ * `bookId` 为空时不发请求，返回初始加载态（调用方据此隐藏登场行）。
  * 同书多张卡共享同一份缓存与请求。
  */
-export function useFirstAppearances(bookId: string | undefined): FirstAppearancesState {
+export function useEntityAppearances(bookId: string | undefined): EntityAppearancesState {
   const subscribe = useCallback(
     (onChange: () => void): (() => void) => {
       if (!bookId) return () => undefined
@@ -116,7 +145,7 @@ export function useFirstAppearances(bookId: string | undefined): FirstAppearance
     [bookId]
   )
 
-  const getSnapshot = useCallback((): FirstAppearancesState => {
+  const getSnapshot = useCallback((): EntityAppearancesState => {
     if (!bookId) return INITIAL_STATE
     return entries.get(bookId)?.state ?? INITIAL_STATE
   }, [bookId])
@@ -127,9 +156,9 @@ export function useFirstAppearances(bookId: string | undefined): FirstAppearance
     if (!bookId) return undefined
     request(bookId, false)
     const onInvalidate = (): void => request(bookId, true)
-    window.addEventListener(FIRST_APPEARANCES_INVALIDATE_EVENT, onInvalidate)
+    window.addEventListener(ENTITY_APPEARANCES_INVALIDATE_EVENT, onInvalidate)
     return () => {
-      window.removeEventListener(FIRST_APPEARANCES_INVALIDATE_EVENT, onInvalidate)
+      window.removeEventListener(ENTITY_APPEARANCES_INVALIDATE_EVENT, onInvalidate)
     }
   }, [bookId])
 

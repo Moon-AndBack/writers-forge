@@ -14,9 +14,12 @@ const entities = {
     power_system: 'Power system'
   },
   aliases: 'Aliases',
+  fieldsTitle: 'Category fields',
   relations: 'Relations',
   firstAppearance: 'First appearance',
+  lastAppearance: 'Last appearance',
   firstAppearanceNone: 'Not yet appeared',
+  lastAppearanceNone: 'Not yet appeared',
   notFound: 'Entity not found',
   overview: {
     empty: 'No settings entries in this book yet'
