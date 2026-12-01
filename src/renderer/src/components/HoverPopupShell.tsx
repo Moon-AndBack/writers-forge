@@ -39,8 +39,13 @@ export interface HoverPopupShellProps {
    * `.rp-plot-hover` 的 CSS 声明，此处不重复设置（避免内联样式覆盖后续 CSS 调整）。
    */
   interactive?: boolean
-  /** 浮层根节点类名（`.entity-card` / `.entity-card-more` / `.rp-plot-hover`）。 */
+  /** 浮层根节点类名（`.entity-card-cluster` / `.entity-card-more` / `.rp-plot-hover`）。 */
   className: string
+  /**
+   * 追加到浮层根节点的内联样式（如调用方注入的 CSS 变量）。
+   * `left` / `top` 仍由 Shell 的定位逻辑写入，调用方不要依赖这两个属性。
+   */
+  style?: CSSProperties
   /**
    * 内联宽度（浮层宽度固定时传，如悬停卡 340）；不传则交给 CSS。
    * 仅决定内联宽度：定位宽度一律取浮层实测 `offsetWidth`（与改造前逐字一致，
@@ -67,7 +72,7 @@ export interface HoverPopupShellProps {
  * 浮层宿主外壳（portal + fixed 定位 + 跟随重定位）。
  *
  * 收敛自三处逐字同型的宿主逻辑：
- * - 实体悬停卡 `HoverCard`（`.entity-card`，`above`，定宽 340，可交互）；
+ * - 实体悬停卡 `HoverCard`（`.entity-card-cluster`，`above`，定宽 340 / 588，可交互）；
  * - 「+N」关系浮窗 `EntityCardMorePopup`（`.entity-card-more`，`more`，宽度随内容，可交互）；
  * - 剧情正文浮窗 `PlotSceneHoverCard`（`.rp-plot-hover`，`right`，宽度由 CSS 定 360，`pointer-events: none`）。
  *
@@ -87,6 +92,7 @@ export function HoverPopupShell({
   stackAbove = false,
   interactive = true,
   className,
+  style: extraStyle,
   width,
   role = 'tooltip',
   contentKey,
@@ -163,7 +169,7 @@ export function HoverPopupShell({
     return subscribeAboveAnchorPopover(reposition)
   }, [stackAbove, reposition])
 
-  const style: CSSProperties = { left: 0, top: 0 }
+  const style: CSSProperties = { left: 0, top: 0, ...extraStyle }
   if (width !== undefined) style.width = width
   if (interactive === false) style.pointerEvents = 'none'
 

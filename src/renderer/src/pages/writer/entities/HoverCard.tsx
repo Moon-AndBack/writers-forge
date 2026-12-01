@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 // 跨域复用档案域的胶囊纯函数（entities → dossier）：别名胶囊按模块 + 分类取色
 // （函数级依赖，不引入 dossier 组件；上提到共享层时此处随之改路径即可）。
@@ -9,7 +10,12 @@ import { hasAppearanceData, resolveAppearanceRows } from '../dossier/appearanceR
 import { readEntityAppearances, useEntityAppearances } from '../dossier/useEntityAppearances'
 import { useRichTextEditor } from '../../../components/editor/richTextEditorContext'
 import { HoverPopupShell } from '../../../components/HoverPopupShell'
-import { CARD_WIDTH, CARD_WIDTH_WITH_FIELDS } from '../../../components/popoverGeometry'
+import {
+  CARD_WIDTH,
+  CARD_WIDTH_WITH_FIELDS,
+  FIELDS_CARD_GAP,
+  FIELDS_CARD_WIDTH
+} from '../../../components/popoverGeometry'
 import { POPOVER_HIDE_DELAY, POPOVER_SHOW_DELAY } from '../../../components/popoverTiming'
 import EntityCardFields from './EntityCardFields'
 import { collectEntityCardFieldSources } from './entityCardFieldEntries'
@@ -220,7 +226,7 @@ export function HoverCard({
   }, [clearNestedTimers])
 
   // 卡片内容宽实测（含滚动条占宽变化）：关系行按此重测容量。
-  // 两栏时关系行只在左列，必须量 `.entity-card-main`；量整卡会把右列宽度也算进去。
+  // 关系行只在主卡内，必须量 `.entity-card-main`；量整簇会把字段卡宽度也算进去。
   useEffect(() => {
     const card = cardRef.current
     if (!card || typeof ResizeObserver === 'undefined') return undefined
@@ -248,10 +254,16 @@ export function HoverCard({
       : hasAppearanceData(first, last)
         ? appearanceRows.kind
         : 'hidden'
-  // 分类专属字段：字段数量同时决定卡片宽度与 contentKey（异步详情到达后重新贴合）。
+  // 分类专属字段：字段数量同时决定整簇宽度与 contentKey（异步详情到达后重新贴合）。
   const fieldCount = detail !== null ? collectEntityCardFieldSources(detail).length : 0
   const hasFields = fieldCount > 0
   const cardWidth = hasFields ? CARD_WIDTH_WITH_FIELDS : CARD_WIDTH
+  // 双卡宽度与间距由几何常量注入 CSS 变量：CSS 只负责布局，不在样式表重复 340 / 240 / 8。
+  const clusterStyle = {
+    '--entity-card-main-width': `${CARD_WIDTH}px`,
+    '--entity-card-fields-width': `${FIELDS_CARD_WIDTH}px`,
+    '--entity-card-gap': `${FIELDS_CARD_GAP}px`
+  } as CSSProperties
   const contentKey = `${detail !== null ? detail.id : 'none'}|${loading ? 'loading' : 'idle'}|fa:${appearanceKey}|fields:${fieldCount}`
 
   if (!anchor) return null
@@ -267,7 +279,8 @@ export function HoverCard({
       anchorRect={anchor.rect}
       anchorEl={resolvedAnchorEl}
       elementRef={setCardRef}
-      className={`entity-card${nested ? ' entity-card--nested' : ''}`}
+      className={`entity-card-cluster${nested ? ' entity-card-cluster--nested' : ''}`}
+      style={clusterStyle}
       width={cardWidth}
       align="left"
       // 根卡（锚在正文标记行）参与上方堆叠：与伏笔提示同时显示时本卡叠到提示上方
@@ -278,79 +291,85 @@ export function HoverCard({
       onPointerEnter={handleRootEnter}
       onPointerLeave={scheduleRootClose}
     >
-      {detail ? (
-        <div className={`entity-card-body${hasFields ? ' entity-card-body--split' : ''}`}>
-          <div className="entity-card-main">
-            {/* 名字 + 性别靠左、模块胶囊贴右：名字是卡片主标题，DOM 顺序同步屏幕阅读器朗读顺序。 */}
-            <div className="entity-card-head">
-              <span className="entity-card-head-main">
-                <span className="entity-card-name">{detail.name}</span>
-                {genderLabel !== null ? (
-                  <span className="entity-card-chip entity-card-gender">{genderLabel}</span>
-                ) : null}
-              </span>
-              {/* `chip-m-*` 让徽标跟随数据库模块色（--chip-bg / --chip-fg），与胶囊、正文高亮同口径。 */}
-              <span
-                className={`entity-card-type entity-card-${detail.entityType} chip-m-${detail.entityType}`}
-              >
-                {t(`type.${detail.entityType}`)}
-              </span>
-            </div>
-            {detail.aliases.length > 0 && (
-              <div className="entity-card-aliases">
-                <span className="entity-card-label">{t('aliases')}</span>
-                <span className="entity-card-chips">
-                  {detail.aliases.map((alias) => (
-                    <span
-                      key={alias}
-                      className={`entity-card-chip chip-pill ${entityChipClass(detail.entityType, detail.presetKey)}`}
-                    >
-                      {alias}
-                    </span>
-                  ))}
+      <div className="entity-card entity-card--main">
+        <div className="entity-card-main">
+          {detail ? (
+            <>
+              {/* 名字 + 性别靠左、模块胶囊贴右：名字是卡片主标题，DOM 顺序同步屏幕阅读器朗读顺序。 */}
+              <div className="entity-card-head">
+                <span className="entity-card-head-main">
+                  <span className="entity-card-name">{detail.name}</span>
+                  {genderLabel !== null ? (
+                    <span className="entity-card-chip entity-card-gender">{genderLabel}</span>
+                  ) : null}
+                </span>
+                {/* `chip-m-*` 让徽标跟随数据库模块色（--chip-bg / --chip-fg），与胶囊、正文高亮同口径。 */}
+                <span
+                  className={`entity-card-type entity-card-${detail.entityType} chip-m-${detail.entityType}`}
+                >
+                  {t(`type.${detail.entityType}`)}
                 </span>
               </div>
-            )}
-            {bodyParagraphs.length > 0 ? (
-              <div className="entity-card-desc">
-                {bodyParagraphs.map((paragraph, index) => (
-                  <p key={`p-${index}`} className="entity-card-para">
-                    {paragraph}
-                  </p>
-                ))}
-              </div>
-            ) : null}
-            {hasAppearanceData(first, last) ? (
-              <AppearanceLines
-                first={first}
-                last={last}
-                firstLabel={t('firstAppearance')}
-                lastLabel={t('lastAppearance')}
-                emptyLabel={t('firstAppearanceNone')}
-              />
-            ) : null}
-            {detail.relations.length > 0 && (
-              <EntityCardRelations
-                relations={detail.relations}
-                self={detail}
-                layoutKey={contentWidth}
-                expandable={relationsExpandable}
-                onChipEnter={handleChipEnter}
-                onChipLeave={handleChipLeave}
-                onMoreItemEnter={handleChipEnter}
-                onMoreItemLeave={handleChipLeave}
-                onPopupEnter={cancelRootClose}
-                onPopupLeave={scheduleRootClose}
-              />
-            )}
-          </div>
-          {hasFields ? <EntityCardFields detail={detail} /> : null}
+              {detail.aliases.length > 0 && (
+                <div className="entity-card-aliases">
+                  <span className="entity-card-label">{t('aliases')}</span>
+                  <span className="entity-card-chips">
+                    {detail.aliases.map((alias) => (
+                      <span
+                        key={alias}
+                        className={`entity-card-chip chip-pill ${entityChipClass(detail.entityType, detail.presetKey)}`}
+                      >
+                        {alias}
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              )}
+              {bodyParagraphs.length > 0 ? (
+                <div className="entity-card-desc">
+                  {bodyParagraphs.map((paragraph, index) => (
+                    <p key={`p-${index}`} className="entity-card-para">
+                      {paragraph}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+              {hasAppearanceData(first, last) ? (
+                <AppearanceLines
+                  first={first}
+                  last={last}
+                  firstLabel={t('firstAppearance')}
+                  lastLabel={t('lastAppearance')}
+                  emptyLabel={t('firstAppearanceNone')}
+                />
+              ) : null}
+              {detail.relations.length > 0 && (
+                <EntityCardRelations
+                  relations={detail.relations}
+                  self={detail}
+                  layoutKey={contentWidth}
+                  expandable={relationsExpandable}
+                  onChipEnter={handleChipEnter}
+                  onChipLeave={handleChipLeave}
+                  onMoreItemEnter={handleChipEnter}
+                  onMoreItemLeave={handleChipLeave}
+                  onPopupEnter={cancelRootClose}
+                  onPopupLeave={scheduleRootClose}
+                />
+              )}
+            </>
+          ) : loading ? (
+            <div className="entity-card-loading">{tCommon('loading')}</div>
+          ) : (
+            <div className="entity-card-loading">{t('notFound')}</div>
+          )}
         </div>
-      ) : loading ? (
-        <div className="entity-card-loading">{tCommon('loading')}</div>
-      ) : (
-        <div className="entity-card-loading">{t('notFound')}</div>
-      )}
+      </div>
+      {detail !== null && hasFields ? (
+        <div className="entity-card entity-card--fields">
+          <EntityCardFields detail={detail} />
+        </div>
+      ) : null}
     </HoverPopupShell>
   )
 

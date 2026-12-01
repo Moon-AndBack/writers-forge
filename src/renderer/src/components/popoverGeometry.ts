@@ -14,18 +14,24 @@
  */
 export const CARD_WIDTH = 340
 
+/** 主卡与分类字段卡之间的间距（px）。 */
+export const FIELDS_CARD_GAP = 8
+
+/** 分类专属字段独立卡宽度（px）：内容宽 212，加左右内衬 28。 */
+export const FIELDS_CARD_WIDTH = 240
+
 /**
- * 有分类专属字段时的浮层宽度：左列保持 312（与窄卡内容宽一致）+ 间距 12 +
- * 右列 208 + 左右内衬 28 = 560。无字段时仍用 {@link CARD_WIDTH}。
+ * 有分类专属字段时的浮层总宽：主卡 {@link CARD_WIDTH} + 间距 {@link FIELDS_CARD_GAP} +
+ * 字段卡 {@link FIELDS_CARD_WIDTH} = 588。无字段时仍用 {@link CARD_WIDTH}。
  */
-export const CARD_WIDTH_WITH_FIELDS = 560
+export const CARD_WIDTH_WITH_FIELDS = CARD_WIDTH + FIELDS_CARD_GAP + FIELDS_CARD_WIDTH
 
 /**
  * 浮层与视口边缘的间距（px）。
  *
  * 原 `HoverCard` 的 `CARD_MARGIN` 与原 `EntityCardMorePopup` 的 `VIEWPORT_MARGIN` 数值与语义
- * 完全一致（均为 fixed 定位浮层的视口钳制边距），故合并为本常量；CSS 侧 `.entity-card` /
- * `.rp-plot-hover` 的 `max-width: calc(100vw - 20px)` 即 2 × 本值。
+ * 完全一致（均为 fixed 定位浮层的视口钳制边距），故合并为本常量；CSS 侧
+ * `.entity-card-cluster` / `.rp-plot-hover` 的 `max-width: calc(100vw - 20px)` 即 2 × 本值。
  */
 export const POPOVER_VIEWPORT_MARGIN = 10
 

@@ -53,7 +53,7 @@ export default function EntityCardFields({ detail }: EntityCardFieldsProps): Rea
     return {
       label:
         birthCount === 1
-          ? tDossier('detail.characterAge.birthYear')
+          ? tDossier('detail.characterAge.birthYearLabel')
           : `${tDossier('detail.characterAge.timeline')} ${source.timelineId}`,
       value: formatBirthYear(source.birthYear, tPlot)
     }

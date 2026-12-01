@@ -77,16 +77,29 @@ span.entity-highlight:hover {
 /* ---------- 悬停弹窗（fixed 定位，风格对齐 overlay.css 的浮层体系：
    --pane 面板 + --sh-sm 阴影 + 0 0 0 1px var(--line) 描边（单环）+ --r-lg 圆角） ----------
    层级：高于活动栏（100）/ 状态栏弹窗（900）/ 格式浮层（940），低于自绘 tooltip（990）
-   与模态（1000）——浮窗由 body 承载，与 .shell 内元素同处根层叠上下文，故须显式越过 100。 */
-.entity-card {
+   与模态（1000）——浮窗由 body 承载，与 .shell 内元素同处根层叠上下文，故须显式越过 100。
+   有分类字段时是「主卡 + 间距 + 字段卡」两枚独立浮窗：定位 / 翻转 / 跟随 /
+   悬停生命周期统一由本簇承担，两卡只负责各自的卡片表面与滚动。 */
+.entity-card-cluster {
   position: fixed;
   z-index: var(--z-hover-card);
   box-sizing: border-box;
-  /* 视口内双向约束：宽度定宽（内联），高度超高时卡片内部滚动，
-     避免贴边卡片被视口裁剪（20px = 2 × POPOVER_VIEWPORT_MARGIN，与定位钳制口径一致）。 */
+  /* 宽度由内联给（340 / 588），窄屏由 max-width 夹小；gap 属簇自身盒内区域，
+     鼠标从主卡经间距移到字段卡不会触发 mouseleave。 */
+  display: flex;
+  align-items: flex-start;
+  gap: var(--entity-card-gap);
   max-width: calc(100vw - 20px);
+}
+
+.entity-card {
+  box-sizing: border-box;
+  width: var(--entity-card-main-width);
+  /* 并排时两卡各自限高并独立滚动，避免贴边卡片被视口裁剪
+     （20px = 2 × POPOVER_VIEWPORT_MARGIN，与定位钳制口径一致）。 */
   max-height: calc(100vh - 20px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 12px 14px;
   background: var(--pane);
   border-radius: var(--r-lg);
@@ -97,6 +110,17 @@ span.entity-highlight:hover {
   line-height: 1.6;
   color: var(--text-dim);
   animation: entity-card-in 0.14s var(--ease) both;
+}
+
+/* 主卡：宽 340，固定不参与 flex 收缩，保证出现字段卡后内容宽仍是 312。 */
+.entity-card--main {
+  flex: none;
+}
+
+/* 字段卡：宽度由几何常量注入，固定不参与 flex 收缩。 */
+.entity-card--fields {
+  width: var(--entity-card-fields-width);
+  flex: none;
 }
 
 @keyframes entity-card-in {
@@ -113,40 +137,24 @@ span.entity-highlight:hover {
   font-size: var(--fs-body);
 }
 
-/* 卡片主体：无专属字段时保持普通块；有字段时两栏。
-   左列 312 = 340 窄卡的内容宽（340 − 左右内衬 28），保证加字段后左侧内容不重排；
-   右列 208、间距 12，合计 532，加内衬后整卡 560。 */
-.entity-card-body {
-  min-width: 0;
-}
-
-.entity-card-body--split {
-  display: grid;
-  /* 右列无滚动条时恰为 208；整卡出现纵向滚动条（12px）时让右列收缩，避免两栏横向溢出。 */
-  grid-template-columns: 312px minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
-}
-
+/* 主卡内容：312 = 340 主卡宽 − 左右内衬 28，保证加字段后主卡内容不重排。 */
 .entity-card-main {
   min-width: 0;
 }
 
-/* 右列分类专属字段：L2 软底卡，标题弱化，字段单列堆叠。 */
+/* 字段卡内容：外层 `.entity-card--fields` 已提供卡片表面与内衬，这里只做内容容器。 */
 .entity-card-fields {
   min-width: 0;
-  padding: 8px 10px;
-  background: var(--soft-solid);
-  border-radius: var(--r-lg);
 }
 
+/* 字段卡标题：与正文同级、主文字色，明显高于旧字段区的弱化小字。 */
 .entity-card-fields__title {
   margin-bottom: 8px;
   overflow-wrap: anywhere;
-  font-size: var(--fs-micro);
+  font-size: var(--fs-body);
   font-weight: 600;
   line-height: 1.4;
-  color: var(--text-dim);
+  color: var(--text);
 }
 
 .entity-card-fields__form {
@@ -248,7 +256,7 @@ span.entity-highlight:hover {
 }
 
 /* 关系胶囊展开出的嵌套详情卡：层级高于「+N」浮窗，避免被父浮窗压住。 */
-.entity-card--nested {
+.entity-card-cluster--nested {
   z-index: var(--z-popover-nested);
 }
 
@@ -315,18 +323,20 @@ span.entity-highlight:hover {
 }
 
 @media (width < 620px) {
-  /* 视口不足两栏：字段区落到左列内容下方，用顶部分隔线与主体分开。 */
-  .entity-card-body--split {
-    display: block;
+  /* 视口不足并排：两卡上下叠放，整簇一个限高与滚动；子卡取消自身限高 / 滚动。 */
+  .entity-card-cluster {
+    flex-direction: column;
+    max-height: calc(100vh - 20px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
-  .entity-card-body--split .entity-card-main {
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .entity-card-fields {
-    margin-top: 8px;
+  .entity-card {
+    width: 100%;
+    max-height: none;
+    overflow-y: visible;
+    /* 不参与主轴收缩：两卡保持内容高度，由整簇滚动。 */
+    flex: none;
   }
 }
 
