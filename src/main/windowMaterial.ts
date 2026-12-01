@@ -26,11 +26,12 @@ export type DwmMaterial = 'acrylic' | 'mica' | 'tabbed' | 'none'
 export const WINDOW_MATERIAL_SETTING_KEY = 'windowMaterial'
 
 /**
- * 默认材质：亚克力。
- * 理由：默认提供 Windows 11 22H2+ 的亚克力观感；运行时经 `resolveMaterial`
+ * 默认材质：关闭。
+ * 理由：首次启动保持不透明外观，只有用户显式选择亚克力 / 云母才透出桌面；
+ * 已有 settings 键视为显式选择，原值保留。运行时经 `resolveMaterial`
  * 在不支持的平台（旧 Windows / 非 Windows）自动降级 `none`，不影响可用性。
  */
-export const DEFAULT_WINDOW_MATERIAL: WindowMaterial = 'acrylic'
+export const DEFAULT_WINDOW_MATERIAL: WindowMaterial = 'none'
 
 /**
  * Electron `setBackgroundMaterial` 的 Windows 版本门槛（build 22621）。
@@ -60,7 +61,7 @@ const appliedMaterials = new WeakMap<BrowserWindow, DwmMaterial>()
  * 把持久化 / IPC 传入的原始值规范化为当前取值。
  *
  * 三档均为合法值；旧版「云母（增强）」的持久化值 `tabbed` **迁移为 `mica`**，
- * 避免老用户设置回落到默认亚克力造成观感突变；其余非法值返回 null。
+ * 避免老用户设置回落到默认值造成观感突变；其余非法值返回 null。
  */
 export function normalizeWindowMaterial(value: unknown): WindowMaterial | null {
   if (value === 'tabbed') return 'mica'
@@ -86,7 +87,7 @@ export function isMaterialSupported(): boolean {
 }
 
 /**
- * 读取启动时的初始材质：有合法持久化值则用之，否则回退默认（亚克力）。
+ * 读取启动时的初始材质：有合法持久化值则用之，否则回退默认（关闭）。
  * 注意此处返回用户「选择」本身，是否真正生效由 `resolveMaterial` 判定。
  */
 export function readInitialWindowMaterial(): WindowMaterial {

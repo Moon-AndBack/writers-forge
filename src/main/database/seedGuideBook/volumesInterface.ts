@@ -233,9 +233,9 @@ export const VOLUME_INTERFACE: SeedVolume = {
         ),
         seedRichParagraph([{ text: '窗口材质三档', bold: true }]),
         seedBulletList([
-          '亚克力（默认）：窗口背景磨砂半透明，透出桌面',
+          '亚克力：窗口背景磨砂半透明，透出桌面',
           '云母：另一种系统材质，浅色主题下用 Mica Alt，深色主题下用标准 Mica',
-          '关闭：回到不透明外观，与未开启材质时一致'
+          '关闭（默认）：保持不透明外观，首次启动就是这个档'
         ]),
         seedParagraph(
           '材质需要 Windows 11 22H2 及以上；不支持的平台整项禁用并给出提示，不是设置坏了。材质开启时窗口背景透明，界面各层半透明地透出桌面。'

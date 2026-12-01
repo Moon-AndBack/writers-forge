@@ -13,17 +13,18 @@ export type WindowMaterialSetting = 'acrylic' | 'mica' | 'none'
 export const WINDOW_MATERIAL_SETTING_KEY = 'windowMaterial'
 
 /**
- * 默认设置：亚克力。
- * 理由：与主进程默认一致——默认提供亚克力观感；不支持的平台由
+ * 默认设置：关闭。
+ * 理由：与主进程默认一致——首次启动保持不透明外观，只有用户显式选择
+ * 亚克力 / 云母才开启；已有 settings 键原值保留。不支持的平台由
  * Provider 的 `supported` 查询降级关闭，不影响可用性。
  */
-export const DEFAULT_WINDOW_MATERIAL_SETTING: WindowMaterialSetting = 'acrylic'
+export const DEFAULT_WINDOW_MATERIAL_SETTING: WindowMaterialSetting = 'none'
 
 /**
  * 把持久化原始值规范化为当前取值。
  *
  * 三档均为合法值；旧版「云母（增强）」的持久化值 `tabbed` **迁移为 `mica`**，
- * 避免老用户设置回落到默认亚克力；其余非法值返回 null。
+ * 避免老用户设置回落到默认值；其余非法值返回 null。
  */
 export function normalizeWindowMaterialSetting(value: unknown): WindowMaterialSetting | null {
   if (value === 'tabbed') return 'mica'

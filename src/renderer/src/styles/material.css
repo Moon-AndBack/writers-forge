@@ -140,12 +140,11 @@
   stroke: var(--surface-pane);
 }
 
-/* ---------- 活动栏（悬浮态） ----------
-   body:not(.act-pinned) 排除固定态：固定态保持 55% + blur(10px) 的既有例外
-   （例外 #11，不改）。悬浮态的 .act-pill（8px 指示条）保持不透明 --pane：
-   透明后细条在壁纸上不可见。投影保留 --sh-sm：活动栏从屏幕左缘滑出，
-   本质是浮层，需要投影表达悬浮层级。 */
-:root:is([data-material='acrylic'], [data-material='mica']) body:not(.act-pinned) .activitybar {
+/* 悬浮态活动栏与胶囊：材质态用 --surface-pane；胶囊仅非 hover，固定态 #11 与 hover 渐变不变。 */
+:root:is([data-material='acrylic'], [data-material='mica']) body:not(.act-pinned) .activitybar,
+:root:is([data-material='acrylic'], [data-material='mica'])
+  body:not(.act-pinned)
+  .act-pill:not(:hover) {
   background: var(--surface-pane);
 }
 

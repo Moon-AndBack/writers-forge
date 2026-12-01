@@ -86,31 +86,31 @@
 | `mica`    | `DWMSBT_TABBEDWINDOW` / `DWMSBT_MAINWINDOW` | 云母：窗口底全透明，透出采样桌面壁纸的 DWM 材质（不模糊）；浅色实际为 Mica Alt（`tabbed`），深色为标准 Mica |
 | `none`    | `DWMSBT_NONE`                               | 关闭：不透明，回退渲染层光斑渐变                                                                            |
 
-- 默认值：`acrylic`（`windowMaterial.ts:33`；渲染层默认一致，`theme/windowMaterial.ts:20`）。
+- 默认值：`none`（`windowMaterial.ts:34`；渲染层默认一致，`theme/windowMaterial.ts:21`）。仅当 settings 键不存在 / 读取异常时生效；键存在即视为用户显式选择，`acrylic` / `mica` / `none` 均原值保留，不做迁移（旧值 `tabbed` 除外）。
 - settings 键：`windowMaterial`（`windowMaterial.ts:26`、`theme/windowMaterial.ts:13`）。
-- 三档均为合法值，其余非法值返回 `null`。旧版「云母（增强）」的持久化值 `tabbed` 在归一化时**迁移为 `mica`**，避免老用户设置回落到默认亚克力（`windowMaterial.ts:65-69`、`theme/windowMaterial.ts:28-32`）。
-- **云母按应用明暗自动选择 DWM 材质**：`resolveDwmMaterial()`（`windowMaterial.ts:115-118`）在 `nativeTheme.shouldUseDarkColors === false`（light / sage / honey）时把 `mica` 解析为 `tabbed`（Mica Alt，着色更强），深色解析为标准 `mica`。`tabbed` **仅存在于主进程 / DWM 侧**，不作为用户选项，渲染层 `data-material` 始终只写 `mica`；系统不支持材质时统一降级 `none`。
+- 三档均为合法值，其余非法值返回 `null`。旧版「云母（增强）」的持久化值 `tabbed` 在归一化时**迁移为 `mica`**，避免老用户设置回落到默认值（`windowMaterial.ts:66-70`、`theme/windowMaterial.ts:29-33`）。
+- **云母按应用明暗自动选择 DWM 材质**：`resolveDwmMaterial()`（`windowMaterial.ts:116-119`）在 `nativeTheme.shouldUseDarkColors === false`（light / sage / honey）时把 `mica` 解析为 `tabbed`（Mica Alt，着色更强），深色解析为标准 `mica`。`tabbed` **仅存在于主进程 / DWM 侧**，不作为用户选项，渲染层 `data-material` 始终只写 `mica`；系统不支持材质时统一降级 `none`。
 
 ### 4.2 系统门槛
 
-- 仅 Windows：`process.platform === 'win32'`（`windowMaterial.ts:83`）。
-- 仅 Windows 11 22H2 及以上：build ≥ **22621**（`MATERIAL_MIN_BUILD`，`windowMaterial.ts:45,82-86`）。
-- 非 Windows / 低版本一律解析为 `none`（`resolveMaterial`，`windowMaterial.ts:104-106`）。
-- 门槛依据是 Electron `setBackgroundMaterial` 的实现限制，`acrylic` / `mica` 同一门槛；Win10 原生亚克力不在此 API 暴露范围内（`windowMaterial.ts:36-43`）。
+- 仅 Windows：`process.platform === 'win32'`（`windowMaterial.ts:84`）。
+- 仅 Windows 11 22H2 及以上：build ≥ **22621**（`MATERIAL_MIN_BUILD`，`windowMaterial.ts:46,83-87`）。
+- 非 Windows / 低版本一律解析为 `none`（`resolveMaterial`，`windowMaterial.ts:105-107`）。
+- 门槛依据是 Electron `setBackgroundMaterial` 的实现限制，`acrylic` / `mica` 同一门槛；Win10 原生亚克力不在此 API 暴露范围内（`windowMaterial.ts:37-44`）。
 
 ### 4.3 启动应用流程
 
-1. 建窗前读 settings 键并归一化：`readInitialWindowMaterial()`（`windowMaterial.ts:92-101`）。
-2. `resolveMaterial()` 结合平台能力算出真实可生效值（`windowMaterial.ts:104-106`）。
-3. 云母再经 `resolveDwmMaterial()` 按应用明暗解析为 `tabbed` / `mica`，结果用于 `backgroundMaterial`；`backgroundColor` 仍按生效值决定：非 `none` 时 `#00000000`，`none` 时 `#f3f3f3`（`window.ts:151,172-173`；常量在 `windowMaterial.ts:48,51`）。
-4. 建窗后 `rememberInitialWindowMaterial()` 登记初始选择与实际 DWM 值，供主题明暗变化时比较（`window.ts:190`、`windowMaterial.ts:126-129`）。
+1. 建窗前读 settings 键并归一化：`readInitialWindowMaterial()`（`windowMaterial.ts:93-102`）。
+2. `resolveMaterial()` 结合平台能力算出真实可生效值（`windowMaterial.ts:105-107`）。
+3. 云母再经 `resolveDwmMaterial()` 按应用明暗解析为 `tabbed` / `mica`，结果用于 `backgroundMaterial`；`backgroundColor` 仍按生效值决定：非 `none` 时 `#00000000`，`none` 时 `#f3f3f3`（`window.ts:151,172-173`；常量在 `windowMaterial.ts:49,52`）。
+4. 建窗后 `rememberInitialWindowMaterial()` 登记初始选择与实际 DWM 值，供主题明暗变化时比较（`window.ts:190`、`windowMaterial.ts:127-130`）。
 5. 渲染层 `main.tsx` 预取同一键、校验后作为 `WindowMaterialProvider` 的 `initialMaterial`，避免异步读取造成闪屏（`src/renderer/src/main.tsx:72-75,100`）。
 
 ### 4.4 运行时切换
 
 - IPC `window:setMaterial`：入参经 `normalizeWindowMaterial()` 校验（三档均合法，旧值 `tabbed` 迁移为 `mica`），非法返回 `null`，否则调用 `applyWindowMaterial()` 并返回**实际生效**的用户选择（`src/main/ipc/window.ts:67-78`）。
 - IPC `window:materialSupported`：返回当前系统是否支持窗口材质，渲染层据此禁用三档选择（`src/main/ipc/window.ts:82`）。
-- `applyWindowMaterial()` 内部：`resolveDwmMaterial()` 解析实际 DWM 材质 → 与窗口当前值不同才 `setBackgroundMaterial()` → 同步 `setBackgroundColor()`（`windowMaterial.ts:156-175`）。返回值为用户可见档位，不会是 `tabbed`。
+- `applyWindowMaterial()` 内部：`resolveDwmMaterial()` 解析实际 DWM 材质 → 与窗口当前值不同才 `setBackgroundMaterial()` → 同步 `setBackgroundColor()`（`windowMaterial.ts:157-176`）。返回值为用户可见档位，不会是 `tabbed`。
 - preload 暴露为 `window.api.windowMaterial.set / materialSupported`（`src/preload/index.ts:419-425`）。
 
 ### 4.5 渲染层投影
@@ -119,7 +119,7 @@
 - 状态写入根元素 `data-material`：写**实际材质名** `acrylic` / `mica` / `none`；**不写 `tabbed`**——浅色下主进程实际下发 Mica Alt，但渲染层标记始终为 `mica`（`WindowMaterialProvider.tsx:45-47,53-56`）。
 - `styles/material.css` 依 `data-material` 生效：
   - `[data-material='acrylic'] .shell` 用 `--desk-solid-alpha`（**25%**）混合纯色底；`[data-material='mica'] .shell` 为 `transparent`，不叠 scrim（`material.css:29-38`）。标题栏与状态栏本体在云母下同样透明，不另设整条底色；浅色 Mica Alt / 深色标准 Mica 的差异完全由主进程决定，渲染层无提亮层。
-  - 材质态三栏与活动栏：左右栏、悬浮活动栏以及中栏的**非纸面模块**改用 `--surface-pane`（`--pane` 按 `--pane-surface-alpha` **58%** 混透明），sage / honey 只有**章节 / 大纲**中栏保留不透明 `--doc-surface` 纸面（`.editor-pane[data-module=…]`，其余模块与 light / dark 一致透明）；面板内 L2 / L3 软底在同一作用域按 `--text` 混 `transparent` 重派生，面板阴影降为 `--panel-ring`；右栏原先不透明的浮卡（伏笔 / 灵感 / 剧情卡、AI 气泡、伏笔摘抄）改用 `--surface-pane-float`（`--text` 10% 薄雾 + 1px 文字 8% 环，叠 58% 面板 + 6% 软底复合约 64.5%，壁纸透出 26.6% / 35.5%），只读正文块（代码块 / 行内代码 / 表头 / 缺图占位）、书架书籍卡与欢迎页引导卡（`Window` 框架的 `.wf-welcome__card`，由页面 CSS 收窄）保留 `--surface-pane-card`（`--pane` 58%；书架卡 / 欢迎卡叠页面底约 68.5% / 58%），均严格高于各自的底，范围见 `material.css` 三栏段与文件末尾书架页段、`welcome.css` 材质态段。标题栏 / 状态栏与书架工具条控件改用 `--chrome-*` 薄雾底 + 1px 描边环，浮层与状态栏弹层保持不透明。
+  - 材质态三栏与活动栏：左右栏、悬浮活动栏与 `.act-pill` 指示胶囊以及中栏的**非纸面模块**改用 `--surface-pane`（`--pane` 按 `--pane-surface-alpha` **58%** 混透明），sage / honey 只有**章节 / 大纲**中栏保留不透明 `--doc-surface` 纸面（`.editor-pane[data-module=…]`，其余模块与 light / dark 一致透明）；面板内 L2 / L3 软底在同一作用域按 `--text` 混 `transparent` 重派生，面板阴影降为 `--panel-ring`；右栏原先不透明的浮卡（伏笔 / 灵感 / 剧情卡、AI 气泡、伏笔摘抄）改用 `--surface-pane-float`（`--text` 10% 薄雾 + 1px 文字 8% 环，叠 58% 面板 + 6% 软底复合约 64.5%，壁纸透出 26.6% / 35.5%），只读正文块（代码块 / 行内代码 / 表头 / 缺图占位）、书架书籍卡与欢迎页引导卡（`Window` 框架的 `.wf-welcome__card`，由页面 CSS 收窄）保留 `--surface-pane-card`（`--pane` 58%；书架卡 / 欢迎卡叠页面底约 68.5% / 58%），均严格高于各自的底，范围见 `material.css` 三栏段与文件末尾书架页段、`welcome.css` 材质态段。标题栏 / 状态栏与书架工具条控件改用 `--chrome-*` 薄雾底 + 1px 描边环，浮层与状态栏弹层保持不透明。
   - `:is([data-material='acrylic'], [data-material='mica']) body` 置透明，否则 body 底会挡住 DWM 材质（`material.css:42-44`）。
   - 材质态下人物关系图 / 架构图的 `CanvasGraph`（`.wf-canvas-graph`）与旧 `.wf-canvas` 只把画布底置透明，点阵仍由 Canvas 2D 绘制，节点保持实色；与 58% 中栏一起透出桌面。缩放控件、图例 / 冲突提示条仍为不透明 `--pane`（`graph-canvas.css` / `material-canvas.css`）。
 - 切换时三件事同步：调主进程、写 `data-material`、经 `settings:set` 持久化（`WindowMaterialProvider.tsx:49-78`）。
@@ -128,9 +128,9 @@
 
 ### 4.6 失败降级
 
-- 平台不支持：`resolveMaterial` 提前降级 `none`，不会调用无效 API（`windowMaterial.ts:104-106,157`）。
-- 调用异常：`setBackgroundMaterial` 抛错时记录 `error` 并返回 `DEFAULT_WINDOW_MATERIAL`（当前为 `acrylic`，见 `windowMaterial.ts:165-173`）；窗口保持上一次底色，属边界现状，正常平台不触发。
-- 窗口已销毁：直接返回默认常量（`windowMaterial.ts:157`）。
+- 平台不支持：`resolveMaterial` 提前降级 `none`，不会调用无效 API（`windowMaterial.ts:105-107,158`）。
+- 调用异常：`setBackgroundMaterial` 抛错时记录 `error` 并返回 `DEFAULT_WINDOW_MATERIAL`（当前为 `none`，见 `windowMaterial.ts:166-174`）；窗口保持上一次底色，属边界现状，正常平台不触发。
+- 窗口已销毁：直接返回默认常量 `none`（`windowMaterial.ts:158`）。
 - 渲染层查询 `materialSupported` 失败视为不支持，三档选择置灰（`WindowMaterialProvider.tsx:38`）。
 
 ### 4.7 材质明暗与应用主题
@@ -149,7 +149,7 @@ DWM 材质（云母 / 亚克力）的明暗在 Windows 上由系统主题决定�
 - **启动**：`src/main/index.ts:65` 在 `getDb()` 之后、`registerIpc()` 与 `createMainWindow()` 之前调用 `applyThemeSource(readInitialThemeId())`，保证窗口创建时第一帧 DWM 明暗已正确。持久化值缺失 / 非法回退 `system`（`theme.ts:113-122`）。
 - **运行时**：IPC `theme:apply`（`src/main/ipc/theme.ts:16-22`）经 `isThemeId` 校验，非法返回 `null`；合法时调用 `applyThemeSource()`，随后对发起窗口调用 `reapplyWindowMaterialForTheme()`，再返回 `{ resolvedTheme, shouldUseDarkColors }`。preload 暴露为 `window.api.systemTheme.apply`（`src/preload/index.ts:441-446`）。
 - **系统明暗被动变化**：`setupThemeWatchers()` 的 `nativeTheme.on('updated')`（`theme.ts:154-170`）对每个窗口调用 `reapplyWindowMaterialForTheme()`，覆盖「跟随系统」时系统在运行中切换明暗、导致 `mica` 需要在 Mica Alt / 标准 Mica 之间切换的场景。
-- **重新应用的条件与幂等**：仅当前用户选择为 `mica`，且 `resolveDwmMaterial()` 解析出的 DWM 材质与该窗口已记录的实际材质**不同**时才调用 `setBackgroundMaterial()`；相同则直接返回（`windowMaterial.ts:138-145,163`）。因此系统强调色等无关 `updated` 事件不会触发原生材质重绘，主题切换重复下发相同值也不会闪烁。
+- **重新应用的条件与幂等**：仅当前用户选择为 `mica`，且 `resolveDwmMaterial()` 解析出的 DWM 材质与该窗口已记录的实际材质**不同**时才调用 `setBackgroundMaterial()`；相同则直接返回（`windowMaterial.ts:139-146,164`）。因此系统强调色等无关 `updated` 事件不会触发原生材质重绘，主题切换重复下发相同值也不会闪烁。
 - `applyThemeSource()` 仅 Windows 写 `themeSource`；非 Windows 保持系统设置，只返回当前 `shouldUseDarkColors`。赋值前比较当前值，相同则跳过；异常记录 warning 并回退 `'light'`（`theme.ts:132-145`）。
 - **切换时序（覆盖层内）**：`ThemeProvider` 先建立全屏模糊覆盖层，再在遮罩内 `await window.api.systemTheme.apply(...)`：显式档只把它用于同步原生材质（不采用返回的 `resolvedTheme`），`system` 档用返回的 `shouldUseDarkColors` 解析后再同帧写入 `data-theme` 与 React 状态（`ThemeProvider.tsx:96-135`）。原因：`themeSource` 被强制为 light / dark 期间 `matchMedia` 返回覆盖后的值；若按它预解析，从 sage 切回 `system`（OS 深色）会先播放 sage→light 再硬切 dark（先浅后深）。覆盖层保证原生材质（DWM 背板）与三栏在同一遮罩后切换，修复「底色先变、三栏后变」；快速连切由 `themeReveal.ts` 的 `revealSequence` 丢弃过期结果。
 - `system` 档下系统明暗被动变化仍由 `matchMedia` 的 change 订阅驱动，`resolvedTheme` 变化后直接写 `dataset.theme`（无覆盖层动画）；WCO 符号色改为依赖 `resolvedTheme`，系统明暗变化时也会重取 `--text-dim`（`useTitleBarOverlay.ts:46,56`）。
@@ -241,16 +241,16 @@ preload 对应 `window.api.windowSnap`（`src/preload/index.ts:426-435`）。配
 
 ## 9. 常见误区
 
-- **`mica` 是唯一会“变身”的材质**。用户可见合法值为 `acrylic` / `mica` / `none`；`acrylic` 实时模糊背后内容，`mica` 采样桌面壁纸（不模糊）。云母的实际 DWM 档位由 `resolveDwmMaterial()` 按应用明暗决定：浅色（light / sage / honey）用 `tabbed`（Mica Alt，着色更强），深色用标准 `mica`；`tabbed` 不对用户暴露。两种材质门槛同为 Windows 11 22H2+（`windowMaterial.ts:15,65-69,115-118`）。
+- **`mica` 是唯一会“变身”的材质**。用户可见合法值为 `acrylic` / `mica` / `none`；`acrylic` 实时模糊背后内容，`mica` 采样桌面壁纸（不模糊）。云母的实际 DWM 档位由 `resolveDwmMaterial()` 按应用明暗决定：浅色（light / sage / honey）用 `tabbed`（Mica Alt，着色更强），深色用标准 `mica`；`tabbed` 不对用户暴露。两种材质门槛同为 Windows 11 22H2+（`windowMaterial.ts:15,66-70,116-119`）。
 - **不要写 `transparent: true`**。材质开启时设置 `backgroundColor: '#00000000'`；但 Electron 文档说明 `#AARRGGBB` 的 alpha 仅在 `transparent: true` 时生效，本项目因它在 Windows 上的副作用（无法缩放、无阴影、Snap / 窗口按钮异常）未开启，因此材质在客户区的实际可见性以实机为准，不依赖 alpha 生效（`window.ts:169-172`）。
 - **材质生效时禁止给背景再叠加 `backdrop-filter`**。DWM 已在系统层完成材质处理，渲染层再模糊会二次处理、破坏透明链路并增加掉帧；材质态只允许改 `background` 颜色 / 透明度，且已无暗色提亮层，见 `material.css:28-43`。
 - **`material.ts` 已改名 `windowMaterial.ts`**（主进程与渲染层各一份），旧路径与旧文档引用均已失效。
 - **不存在 `window:material:*` 通道**。实际通道是 `window:setMaterial`、`window:materialSupported`、`window:titlebar:set-overlay`（`src/main/ipc/window.ts:45,67,82`）。
 - **渲染层标记是 `data-material`**，不是 `data-window-material`，也不是 `data-theme` 的附属值；三档分别写实际材质名 `acrylic` / `mica` / `none`，**不写 `tabbed`**（`WindowMaterialProvider.tsx:45-47`）。
-- **`materialSupported` 只在 Windows 返回 true**，非 Windows 下三档选择必然置灰，属预期行为（`windowMaterial.ts:82-86`）。
+- **`materialSupported` 只在 Windows 返回 true**，非 Windows 下三档选择必然置灰，属预期行为（`windowMaterial.ts:83-87`）。
 - **最小尺寸不是 320 × 240**：320 / 240 只是持久化数据的合法下限；窗口实际最小值为 902 × 764（`windowState.ts:26-27`、`window.ts:77-78`）。
 - **磁吸不是全局能力**：离开书架页即 `clear`，其他页面拖动完全自由（`useShelfSnap.ts:129-138`）。
 
 ---
 
-最后核对：2026-11-17
+最后核对：2026-12-01
