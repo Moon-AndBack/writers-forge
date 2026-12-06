@@ -17,9 +17,9 @@ export function createWorldviewSubtypesSchema(db: Database.Database): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS world_overview (
       entity_id INTEGER PRIMARY KEY REFERENCES world_entities(id) ON DELETE CASCADE,
+      epoch TEXT NOT NULL DEFAULT '',
       scale TEXT NOT NULL DEFAULT '',
-      population TEXT NOT NULL DEFAULT '',
-      epoch TEXT NOT NULL DEFAULT ''
+      population TEXT NOT NULL DEFAULT ''
     )
   `)
   db.exec(`

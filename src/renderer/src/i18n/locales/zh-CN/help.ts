@@ -15,7 +15,16 @@ const help = {
   closeAria: '关闭帮助',
   sections: {
     shortcuts: '键盘快捷键',
+    guide: '使用指南',
     about: '关于'
+  },
+  guide: {
+    description: '打开内置教学书，按功能分区查看操作步骤与示例。',
+    open: '打开使用指南',
+    restore: '恢复使用指南',
+    restoring: '正在恢复…',
+    loading: '正在读取…',
+    restoreFailed: '恢复使用指南失败，请重试。'
   },
   shortcuts: {
     columns: {
@@ -63,7 +72,11 @@ const help = {
       cancel: '取消输入或重命名',
       cancelKeys: 'Esc',
       move: '在选项中上下移动',
-      moveKeys: '↑ / ↓'
+      moveKeys: '↑ / ↓',
+      focusMove: '在控件间移动焦点',
+      focusMoveKeys: 'Tab / Shift + Tab',
+      aiSend: 'AI 输入框中发送 / 换行',
+      aiSendKeys: 'Enter / Shift + Enter'
     }
   },
   about: {

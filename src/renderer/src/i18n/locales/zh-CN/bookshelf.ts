@@ -18,7 +18,9 @@ const bookshelf = {
     description: '新建一本书，开始记录你的故事。',
     filteredTitle: '没有找到匹配的书籍',
     filteredDescription: '试试调整状态筛选或搜索关键词。',
-    clearFilters: '清除筛选'
+    clearFilters: '清除筛选',
+    restoreGuide: '恢复使用指南',
+    restoringGuide: '正在恢复…'
   },
   filter: {
     all: '全部',
@@ -116,10 +118,14 @@ const bookshelf = {
   dialog: {
     deleteBook: {
       title: '删除书籍',
-      message: '确定删除《{{title}}》？该书的章节与正文将一并被永久删除，无法恢复。',
+      message:
+        '确定删除《{{title}}》？该书的章节与正文将一并被永久删除，无法恢复。若删除的是使用指南，可随时从帮助或书架空态恢复。',
       confirm: '删除'
     },
     bookDeletedToast: '已删除《{{title}}》',
+    guideRestoredToast: "已恢复《Writer's Forge · 使用指南》",
+    guideExistsToast: "《Writer's Forge · 使用指南》已存在",
+    guideRestoreFailedToast: '恢复使用指南失败，请重试',
     bookCreateFailedToast: '创建《{{title}}》失败，请重试',
     bookUpdateFailedToast: '保存《{{title}}》失败，请重试',
     bookDeleteFailedToast: '删除《{{title}}》失败，请重试',

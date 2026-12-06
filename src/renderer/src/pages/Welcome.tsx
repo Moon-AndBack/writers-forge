@@ -88,6 +88,7 @@ export default function Welcome({ onFinish }: WelcomeProps) {
           showError={showError}
           disabled={saving}
         />
+        <p className="wf-welcome__guide">{t('guideHint')}</p>
       </Window>
     </div>
   )

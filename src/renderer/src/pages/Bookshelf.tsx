@@ -95,6 +95,8 @@ export default function Bookshelf() {
   const [editingId, setEditingId] = useState<string | null>(null)
   // 封面图写入 / 删除后自增，驱动卡片重新读取 blob。
   const [coverVersion, setCoverVersion] = useState(0)
+  // 真空态「恢复使用指南」进行中：防重复点击并驱动按钮 loading。
+  const [restoringGuide, setRestoringGuide] = useState(false)
   const gridRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   // 删除成功的轻量提示 + 删除前的二次确认（复用 writer 域通用组件）。
@@ -140,6 +142,22 @@ export default function Bookshelf() {
       .catch(() => {
         toast.show(t('dialog.bookDeleteFailedToast', { title }))
       })
+  }
+
+  /** 真空态恢复教学书：主进程幂等重建，成功后刷新书架。 */
+  const handleRestoreGuide = (): void => {
+    const restoreGuide = window.api?.books?.restoreGuide
+    if (!restoreGuide || restoringGuide) return
+    setRestoringGuide(true)
+    void restoreGuide()
+      .then(async (result) => {
+        toast.show(t(result.restored ? 'dialog.guideRestoredToast' : 'dialog.guideExistsToast'))
+        await refresh()
+      })
+      .catch(() => {
+        toast.show(t('dialog.guideRestoreFailedToast'))
+      })
+      .finally(() => setRestoringGuide(false))
   }
 
   /** 删除入口：先弹二次确认，确认后才执行删除（取消 / Esc / 遮罩均不删除）。 */
@@ -362,6 +380,8 @@ export default function Bookshelf() {
         gridRef={gridRef}
         onRetry={() => void refresh()}
         onCreate={() => setDialogOpen(true)}
+        onRestoreGuide={handleRestoreGuide}
+        restoringGuide={restoringGuide}
         onClearFilters={() => {
           setFilter('all')
           setQuery('')

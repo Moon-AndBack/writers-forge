@@ -211,10 +211,6 @@ export interface DossierUpdatePatch {
   characterBirths?: CharacterBirthAnchor[]
   worldviewFields?: Record<string, string>
   itemFields?: Record<string, string>
-  /** 物品品阶（等级显示标签）；仅物品预设子类（weapon/skill/pill/talent/equipment）写入。 */
-  grade?: string
-  /** 物品档位（0 起可比较档位）；仅物品预设子类写入。 */
-  rank?: number
   factionFields?: Record<string, string>
   /** 自定义子类键值字段（整体替换：提交的数组即全部字段）。 */
   customFields?: WorldCustomFieldInput[]

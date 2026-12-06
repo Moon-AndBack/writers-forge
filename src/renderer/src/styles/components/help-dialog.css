@@ -147,6 +147,28 @@
   white-space: nowrap;
 }
 
+/* ---------- 使用指南入口：说明 + 打开 / 恢复按钮 ---------- */
+.help-guide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.help-guide__desc {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.help-guide__error {
+  margin: 0;
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+  color: var(--danger);
+}
+
 /* ---------- 关于：横向信息条（常规宽度一行，空间不足自动换行） ---------- */
 .help-about {
   display: flex;

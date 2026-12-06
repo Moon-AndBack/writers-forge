@@ -14,7 +14,7 @@ const onedrive = {
   },
   provider: {
     label: '云服务商',
-    description: '目前仅支持 OneDrive；服务商选择会保存在本机设置中。',
+    description: '目前仅支持 OneDrive，后续接入其它服务商时会在此更新。',
     oneDrive: 'OneDrive'
   },
   account: {

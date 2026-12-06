@@ -27,11 +27,12 @@ const settings = {
   autoSave: {
     label: 'Auto save',
     description:
-      'Saves automatically after editing; when off, save manually (chapter switch or closing the window still saves)'
+      'Applies only to chapter and outline text: saves after you stop typing. When off, save manually (switching chapters or closing the window still saves everything).'
   },
   defaultView: {
     label: 'Default view',
-    description: 'The page shown by default when the app starts',
+    description:
+      'The page shown when the app starts; choosing Chapter or Outline opens the most recently edited book in that view.',
     bookshelf: 'Bookshelf',
     chapter: 'Chapter editor',
     outline: 'Outline view'
@@ -121,7 +122,7 @@ const settings = {
     label: 'Reset to defaults',
     confirmTitle: 'Reset to defaults',
     confirmMessage:
-      'This restores five preferences to their defaults: language, auto save, default view, theme mode and paper lines (language follows the system). It will not delete books, chapters, outlines, entities or backup files, and will not sign you out of AI or OneDrive. The default view takes effect on the next launch.',
+      'This restores five preferences to their defaults: language, auto save, default view, theme mode and paper lines. The language is re-resolved from the system language; window material (acrylic / mica) is not part of this reset. It will not delete books, chapters, outlines, entities or backup files, and will not sign you out of AI or OneDrive. The default view takes effect on the next launch.',
     confirmAction: 'Reset',
     doneToast: 'Settings reset to defaults'
   }

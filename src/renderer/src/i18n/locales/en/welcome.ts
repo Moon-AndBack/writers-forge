@@ -7,6 +7,8 @@ import type { ZhCNResources } from '../zh-CN'
 const welcome = {
   title: "Welcome to Writer's Forge",
   desc: 'Pick a pen name you can live with — it will appear on your works and in the interface.',
+  guideHint:
+    'The bookshelf includes a User Guide; if deleted, restore it from Help or the empty bookshelf.',
   start: 'Get started',
   penName: {
     label: 'Pen name',

@@ -7,14 +7,10 @@ import { characterBirthsEqual, sortCharacterBirths } from './characterAge'
 import { keyValueInputs, keyValuesEqual, toKeyValueRows, type KeyValueRow } from './keyValueRows'
 
 /**
- * 设定档案右栏「子类字段」草稿：品阶 / 档位（原文）+ 三组专属字段 + 自定义键值行
- * + 角色出生年。与 `DossierDetail`（条目详情）分离，改字段只改草稿，点保存才落库。
+ * 设定档案右栏「子类字段」草稿：三组专属字段 + 自定义键值行 + 角色出生年。
+ * 与 `DossierDetail`（条目详情）分离，改字段只改草稿，点保存才落库。
  */
 export interface DossierSubtypeValues {
-  /** 物品品阶（等级显示标签）。 */
-  grade: string
-  /** 档位**原文**（`type="number"` 允许中途为空，落库时再解析为整数）。 */
-  rankText: string
   worldviewFields: Record<string, string>
   itemFields: Record<string, string>
   factionFields: Record<string, string>
@@ -32,11 +28,9 @@ export interface DossierDraft extends DossierSubtypeValues {
   bodyJson: string
 }
 
-/** 取详情的子类字段原值（品阶 / 档位 / 三组专属字段 / 自定义键值）建草稿片段。 */
+/** 取详情的子类字段原值（三组专属字段 / 自定义键值）建草稿片段。 */
 export function createSubtypeValues(detail: DossierDetailData): DossierSubtypeValues {
   return {
-    grade: detail.grade,
-    rankText: String(detail.rank),
     worldviewFields: { ...detail.worldviewFields },
     itemFields: { ...detail.itemFields },
     factionFields: { ...detail.factionFields },
@@ -52,14 +46,6 @@ export function createDossierDraft(detail: DossierDetailData): DossierDraft {
     body: detail.body,
     bodyJson: detail.bodyJson
   }
-}
-
-/** 档位原文 → 非负整数（非法 / 空白归 0，与旧失焦提交口径一致）。 */
-export function parseRank(text: string): number {
-  const trimmed = text.trim()
-  if (trimmed === '') return 0
-  const value = Number(trimmed)
-  return Number.isFinite(value) && Number.isInteger(value) && value >= 0 ? value : 0
 }
 
 /** 两组字典字段是否逐键相等（键集 + 值）。 */
@@ -86,9 +72,6 @@ export function buildDossierPatch(
     patch.body = draft.body
     patch.bodyJson = draft.bodyJson
   }
-  if (draft.grade !== detail.grade) patch.grade = draft.grade
-  const rank = parseRank(draft.rankText)
-  if (rank !== detail.rank) patch.rank = rank
   if (!characterBirthsEqual(draft.characterBirths, detail.characterBirths)) {
     // 按 timelineId 规范化顺序后整组提交（数据层全量替换）。
     patch.characterBirths = sortCharacterBirths(draft.characterBirths)

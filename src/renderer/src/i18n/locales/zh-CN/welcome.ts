@@ -5,6 +5,7 @@
 const welcome = {
   title: "欢迎使用 Writer's Forge",
   desc: '起一个想长期使用的署名，它会出现在你的作品与界面上。',
+  guideHint: '书架自带一本《使用指南》；删除后可从帮助或书架空态恢复。',
   start: '开始使用',
   penName: {
     label: '笔名',

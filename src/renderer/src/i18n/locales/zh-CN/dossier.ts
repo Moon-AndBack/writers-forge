@@ -186,10 +186,6 @@ const dossier = {
     namePlaceholder: '输入名称',
     subTypeLabel: '子类',
     subTypePlaceholder: '选择或新增子类',
-    gradeLabel: '品阶',
-    gradePlaceholder: '如：上品',
-    rankLabel: '档位',
-    rankPlaceholder: '如：3',
     /** 角色出生年（仅角色右栏；按时间线独立，数值为带符号整数）。 */
     characterAge: {
       timeline: '时间线',

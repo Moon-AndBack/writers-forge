@@ -7,48 +7,30 @@ import type { ExpectedTable } from './expected'
  * 11 张一对一子表 + 通用自定义表 `world_custom`（第 5 批起为键值行式：一实体多行，
  * 主键 = (`entity_id`, `field_key`)）。子表字段均为 TEXT NOT NULL DEFAULT ''。
  * 由 `./expected` 汇总为 `EXPECTED_TABLES`。
- * 第 3 批：物品前 5 张预设子表新增 `grade TEXT` / `rank INTEGER`（品阶从 `world_item` 下沉）。
- * B 批：武器 / 丹药 / 天赋 / 装备 / 材料新增首列 `tier TEXT`（品阶，与 `grade` / `rank`
- * 并存）；装备 `defense` 由 `buff` 取代，材料 `grade_label` 下线。改动 DDL 时两侧逐字同步。
+ * 物品六张预设子表只保留各子类清单字段，首列为 `tier TEXT`（品阶）；通用
+ * `grade` / `rank` 列已由 `database/worldItemGradeRankDrop.ts` 一次性删除。装备
+ * `defense` 由 `buff` 取代，材料 `grade_label` 下线。改动 DDL 时两侧逐字同步。
  */
 export const EXPECTED_ITEM_SUBTYPE_TABLES: readonly ExpectedTable[] = [
   {
     name: 'world_weapon',
-    columns: ['entity_id', 'tier', 'attack', 'durability', 'weight', 'material', 'grade', 'rank']
+    columns: ['entity_id', 'tier', 'attack', 'durability', 'weight', 'material']
   },
   {
     name: 'world_skill',
-    columns: ['entity_id', 'tier', 'practice', 'cost', 'requirement', 'grade', 'rank']
+    columns: ['entity_id', 'tier', 'practice', 'cost', 'requirement']
   },
   {
     name: 'world_pill',
-    columns: [
-      'entity_id',
-      'tier',
-      'effect',
-      'side_effect',
-      'difficulty',
-      'shelf_life',
-      'grade',
-      'rank'
-    ]
+    columns: ['entity_id', 'tier', 'effect', 'side_effect', 'difficulty', 'shelf_life']
   },
   {
     name: 'world_talent',
-    columns: [
-      'entity_id',
-      'tier',
-      'talent_type',
-      'awaken_condition',
-      'growth',
-      'limitation',
-      'grade',
-      'rank'
-    ]
+    columns: ['entity_id', 'tier', 'talent_type', 'awaken_condition', 'growth', 'limitation']
   },
   {
     name: 'world_equipment',
-    columns: ['entity_id', 'tier', 'buff', 'slot', 'set_bonus', 'durability', 'grade', 'rank']
+    columns: ['entity_id', 'tier', 'buff', 'slot', 'set_bonus', 'durability']
   },
   {
     name: 'world_material',

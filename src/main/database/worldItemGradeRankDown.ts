@@ -10,9 +10,10 @@ import { CUSTOM_TABLE } from './schema/worldCustom'
  * 三张表从此不再参与读写，继续保留只会让「主表结构 = 设计清单」失真。
  *
  * 同一次启动内的执行顺序（`database/index.ts` 保证）：
- * 1. `createWorldItemSubtypesSchema` 先幂等补齐 5 张子表的 `grade` / `rank` 列；
+ * 1. `createWorldItemSubtypesSchema` 先幂等建 5 张子表（当前 schema 已不再补
+ *    `grade` / `rank` 列；本迁移仅服务守卫键尚未写入的历史老库）；
  * 2. 本迁移按 `sub_type` 把 `world_item.grade` / `rank` 复制到对应子分类表同名行
- *    （目标行不存在时先 `INSERT OR IGNORE` 建行）；
+ *    （目标行不存在时先 `INSERT OR IGNORE` 建行；属历史快照，新库无列可读）；
  * 3. 复制完成后 `DROP TABLE` 三张模块子表。
  *
  * 兼容旧库（守卫键尚未写入时的老数据）：

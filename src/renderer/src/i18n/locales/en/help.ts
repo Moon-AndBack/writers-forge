@@ -11,7 +11,16 @@ const help = {
   closeAria: 'Close help',
   sections: {
     shortcuts: 'Keyboard shortcuts',
+    guide: 'User guide',
     about: 'About'
+  },
+  guide: {
+    description: 'Open the built-in guide to walk through each feature with steps and examples.',
+    open: 'Open the user guide',
+    restore: 'Restore the user guide',
+    restoring: 'Restoring…',
+    loading: 'Loading…',
+    restoreFailed: 'Failed to restore the user guide. Please try again.'
   },
   shortcuts: {
     columns: {
@@ -59,7 +68,11 @@ const help = {
       cancel: 'Cancel input or rename',
       cancelKeys: 'Esc',
       move: 'Move between options',
-      moveKeys: '↑ / ↓'
+      moveKeys: '↑ / ↓',
+      focusMove: 'Move focus between controls',
+      focusMoveKeys: 'Tab / Shift + Tab',
+      aiSend: 'Send / new line in the AI composer',
+      aiSendKeys: 'Enter / Shift + Enter'
     }
   },
   about: {

@@ -8,7 +8,7 @@ import type Database from 'better-sqlite3'
  * - 武器 / 丹药 / 天赋 / 装备 / 材料新增首列 `tier`（功法 `skill` 的 `tier` 已随旧 DDL 建好）；
  * - 装备 `defense` 由 `buff` 取代；
  * - 材料 `grade_label` 下线，品阶改由 `tier` 表达；
- * - `grade` / `rank` 与 `ITEM_GRADE_RANK_TABLES` 保持不动。
+ * - 通用 `grade` / `rank` 列由后续 `worldItemGradeRankDrop.ts` 一并删除。
  *
  * 手法（最小变更，不重建表）：
  * - 缺列时 `ALTER TABLE … ADD COLUMN … TEXT NOT NULL DEFAULT ''`（SQLite 追尾加列，

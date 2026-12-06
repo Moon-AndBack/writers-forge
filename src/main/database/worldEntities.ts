@@ -5,7 +5,6 @@
  * - `worldEntityTypes.ts`：公共类型 / 枚举常量；
  * - `worldEntityMeta.ts`：别名 / 长文本 / 标签；
  * - `worldRefs.ts`：通用引用（出 / 入边、语义码字典）；
- * - `worldItemGradeRank.ts`：物品品阶（`grade` / `rank`）读写（第 3 批起落在物品子分类表）。
  * - `worldCharacterAge.ts`：角色出生年（`world_character_age`，按时间线独立）。
  * - `worldEntityQueries.ts`：主表只读路径（列表 / 详情）；
  * - `worldEntityWrites.ts`：主表写路径（增 / 改 / 软删 + 子表字段）。

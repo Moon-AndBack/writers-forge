@@ -77,6 +77,7 @@ import type { OneDriveApi } from './onedrive'
 import type { BackupApi } from './backup'
 import type { AiApi } from './ai'
 import type { ImageDisplayPayload, ImagePayload, ImageRow, ImageThumbInput } from './images'
+import type { GuideBookRestoreResult } from '../../shared/guideBook'
 import type {
   BookRefRow,
   CreateWorldEntityInput,
@@ -93,6 +94,11 @@ import type {
   WorldTagRow,
   WorldTextContent
 } from './worldEntity'
+import type {
+  WorldPowerSaveResult,
+  WorldPowerStructure,
+  WorldPowerStructureInput
+} from './worldPower'
 import type {
   CreateWorldSubtypeInput,
   UpdateWorldSubtypePatch,
@@ -147,6 +153,8 @@ export interface Api {
     create: (input: CreateBookInput) => Promise<BookRow | null>
     update: (id: string, patch: UpdateBookPatch) => Promise<BookRow | null>
     delete: (id: string) => Promise<boolean>
+    /** 恢复教学书（幂等）：书行已存在时不重复灌入 */
+    restoreGuide: () => Promise<GuideBookRestoreResult>
     /** 批量取全部书籍真实统计（章数 / 定稿数 / 有效字数 / 进度），键为 bookId */
     statsAll: () => Promise<Record<string, BookStats>>
     cover: {
@@ -267,6 +275,16 @@ export interface Api {
     removeRef: (id: number) => Promise<boolean>
     /** 实体登场位置（按阅读序扫描章节正文，一次返回首次 + 最后；未登场为 null） */
     appearances: (bookId: string) => Promise<EntityAppearances>
+  }
+  /** 境界体系结构：主大类 + 附加机制 + 境界列表（整体替换） */
+  worldPower: {
+    /** 读取结构；实体不存在 / 非境界体系 → null；未配置 → configured=false */
+    getStructure: (entityId: number) => Promise<WorldPowerStructure | null>
+    /** 整体替换结构；校验失败返回 issues，成功返回写入后的完整结构 */
+    saveStructure: (
+      entityId: number,
+      input: WorldPowerStructureInput
+    ) => Promise<WorldPowerSaveResult>
   }
   /** 统一设定库：子类分类表（预设 + 自定义，软删除） */
   worldSubtype: {

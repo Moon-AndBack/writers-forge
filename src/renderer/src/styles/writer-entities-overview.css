@@ -125,7 +125,7 @@
 }
 
 /* ---------- 属性表（两列 label-left 网格） ----------
-   类型整行；物品的品阶 / 档位两人一行；首次 / 最后登场、别名、关联跨整行。
+   类型整行；短字段两人一行；首次 / 最后登场、别名、关联跨整行。
    表单区在 `.wf-readonly-detail__fields`（`.on-soft` 软底卡）内是**单一子级**：
    外层 `.wf-readonly-block` 负责 `--control-on-soft` 底 / `--r-lg` 圆角 / 10×12
    内衬（与标题块 / 正文块同档），`dl` 自身无底色 / 无圆角 / 无描边。
@@ -181,7 +181,7 @@
   overflow-wrap: anywhere;
 }
 
-/* 空值占位（品阶 / 档位单项为空）：弱化色，不与真实值争注意力。 */
+/* 空值占位：弱化色，不与真实值争注意力。 */
 .wf-entity-detail__value--muted {
   color: var(--text-mute);
 }
@@ -216,11 +216,10 @@
 }
 
 /* 中文标签在列宽内两端对齐：`dt` 已是 `max-content` 列宽（各格等宽），短标签
-   （「类型」「品阶」两字）用 `text-align-last: justify` 按字拉开，右缘与四字的
+   （如「类型」两字）用 `text-align-last: justify` 按字拉开，右缘与四字的
    「首次登场」「最后登场」齐平，形成中式表单的分散对齐观感。
    仅中文生效：`<html lang>` 由 `index.html` 首帧写 `zh-CN`、`LocaleProvider` 运行期
-   校正为实际档位，故用前缀匹配兼容 `zh` / `zh-CN`。英文必须排除，否则 "Grade"
-   会被拉成 "G r a d e"；英文档位下本规则不命中，标签保持左对齐。 */
+   校正为实际语言，故用前缀匹配兼容 `zh` / `zh-CN`；英文下本规则不命中，标签保持左对齐。 */
 :root[lang^='zh'] .wf-entity-detail__label {
   text-align: justify;
   text-align-last: justify;

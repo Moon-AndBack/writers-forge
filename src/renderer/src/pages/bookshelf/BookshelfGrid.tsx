@@ -30,6 +30,10 @@ export interface BookshelfGridProps {
   onRetry: () => void
   /** 新建书籍（空态入口） */
   onCreate: () => void
+  /** 恢复教学书（真空态入口；幂等） */
+  onRestoreGuide: () => void
+  /** 教学书恢复中 */
+  restoringGuide: boolean
   /** 清除筛选 / 搜索 */
   onClearFilters: () => void
   /** 选中卡片 */
@@ -58,6 +62,8 @@ export function BookshelfGrid({
   gridRef,
   onRetry,
   onCreate,
+  onRestoreGuide,
+  restoringGuide,
   onClearFilters,
   onSelect,
   onOpen,
@@ -88,6 +94,9 @@ export function BookshelfGrid({
             <span>{t('empty.description')}</span>
             <Button variant="primary" onClick={onCreate}>
               {t('newBook')}
+            </Button>
+            <Button variant="secondary" loading={restoringGuide} onClick={onRestoreGuide}>
+              {restoringGuide ? t('empty.restoringGuide') : t('empty.restoreGuide')}
             </Button>
           </>
         }

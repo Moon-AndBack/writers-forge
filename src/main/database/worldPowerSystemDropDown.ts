@@ -5,7 +5,7 @@ import { createWorldEntitiesSchema } from './schema/worldEntities'
  * 一次性迁移：下线境界体系子表 `world_power_system`（整表 DROP）。
  *
  * 背景：右栏「体系类型」（`world_power_system.kind`）为该表唯一业务列，
- * 用户确认旧数据直接丢弃，`power_system` 实体此后零字段，走现有空态。
+ * 用户确认旧数据直接丢弃，`power_system` 实体由 B-lite 结构表接管，右栏为结构摘要。
  * `CREATE TABLE IF NOT EXISTS` 不会删表，老库残留会导致
  * `diagnostics/expected.ts` 严格相等比对报 `structure.extraTable`，
  * 故一次性物理删除。

@@ -24,7 +24,7 @@ import { useWorldMapEntityDetail } from './useWorldMapEntityDetail'
 export interface WorldMapDetailsProps {
   /** 当前选中节点；`null` 时显示选择提示。 */
   node: WorldGraphNode | null
-  /** 选中节点对应的列表行（名称 / 别名 / 性别 / 出生年 / 品阶档位 / 纯文本正文）。 */
+  /** 选中节点对应的列表行（名称 / 别名 / 性别 / 出生年 / 纯文本正文）。 */
   row: WorldEntityRow | null
   /** 归属书 id（正文实体高亮按书匹配）。 */
   bookId: string
@@ -52,10 +52,10 @@ interface RelationEntry {
  *   `.wf-readonly-block` 值块；基本信息在值块内用标准 `.wf-entity-detail__form`
  *   两列字段网格，短字段各占一格、长字段跨列；
  *
- * - 列表行 `row` 先提供名称 / 别名 / 性别 / 出生年 / 品阶档位 / 纯文本正文；选中时按需
+ * - 列表行 `row` 先提供名称 / 别名 / 性别 / 出生年 / 纯文本正文；选中时按需
  *   `worldEntity:get` 补标签、分类专属字段与 `bodyJson`（LRU 缓存，快速切换丢弃旧结果）；
  * - 基本信息追加首次 / 最后登场（与卡片同源，按书缓存一次 IPC；同章只显示首次一行）；
- * - 人物追加性别与按时间线的出生年（多时间线显示时间线 id），物品追加品阶 / 档位；
+ * - 人物追加性别与按时间线的出生年（多时间线显示时间线 id）；物品的子类字段在分类专属区；
  * - 关系取全量边分组，不随画布关系开关裁剪；每组以胶囊展示「关系文案 + 对端名」，
  *   点击胶囊选中并居中对端；
  * - 读取中分类字段显示加载、正文回退列表行纯文本；失败保留已有信息 + 行内重试；
@@ -115,8 +115,6 @@ export default function WorldMapDetails({
   const aliases = row?.aliases ?? node.aliases
   const genderLabel = characterGenderLabel(row?.gender ?? node.gender, tDossier)
   const births = row?.characterBirths ?? node.births
-  const grade = (row?.grade ?? '').trim()
-  const rank = row?.rank ?? 0
   const rowBody = (row?.body ?? '').trim()
   const detail = detailState.detail
   const detailMissing = !detailState.loading && !detailState.error && detail === null
@@ -269,12 +267,6 @@ export default function WorldMapDetails({
               <ReadonlyField label={tDossier('detail.characterAge.birthYearLabel')}>
                 {birthYearText}
               </ReadonlyField>
-            ) : null}
-            {node.type === 'item' && grade !== '' ? (
-              <ReadonlyField label={tDossier('detail.gradeLabel')}>{grade}</ReadonlyField>
-            ) : null}
-            {node.type === 'item' && rank > 0 ? (
-              <ReadonlyField label={tDossier('detail.rankLabel')}>{String(rank)}</ReadonlyField>
             ) : null}
             <ReadonlyField label={t('detailsDegree')}>
               {t('nodeDegree', { count: node.degree })}

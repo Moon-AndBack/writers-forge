@@ -30,6 +30,7 @@ import { createOutlineItemsSchema } from './schema/outlineItems'
 import { createParagraphSchema } from './schema/paragraphs'
 import { createPlotSchema } from './schema/plot'
 import { createWorldEntitiesSchema } from './schema/worldEntities'
+import { createWorldPowerStructureSchema } from './schema/worldPowerStructure'
 import { createWorldSubtypesSchema } from './schema/worldSubtypes'
 import { createWorldCustomSchema } from './schema/worldCustom'
 import { createWorldFactionSubtypesSchema } from './schema/worldFactionSubtypes'
@@ -39,6 +40,7 @@ import { migrateDropLegacyDossierTables } from './legacyDossierDrop'
 import { purgeLegacyTrash } from './legacyTrashPurge'
 import { migrateDropWorldRefAttrs } from './worldRefAttrsDrop'
 import { migrateBooksDropColumns } from './booksDropColumns'
+import { migrateWorldDropVolumeHasOutline } from './worldDropVolumeHasOutline'
 import { migrateForeshadowsBodyOutlineSlots } from './foreshadowsSlotMigration'
 import { migrateForeshadowDescriptionRich } from './foreshadowsRichDescriptionMigration'
 import { migrateInspirationContentRich } from './inspirationsContentRichMigration'
@@ -57,9 +59,11 @@ import { migrateWorldCharacterProfileColumns } from './worldCharacterProfileColu
 import { migrateWorldCharacterBirthYear } from './worldCharacterBirthYear'
 import { migrateWorldCharacterDropIdentity } from './worldCharacterIdentityDrop'
 import { migrateWorldOverviewDropEra } from './worldOverviewDropEra'
+import { migrateWorldOverviewReorderColumns } from './worldOverviewReorderColumns'
 import { migrateWorldGeographyDropCoordinates } from './worldGeographyDropCoordinates'
 import { migrateWorldCultureDropArt } from './worldCultureDropArt'
 import { migrateWorldItemAddTierBuff } from './worldItemAddTierBuff'
+import { migrateWorldItemGradeRankDrop } from './worldItemGradeRankDrop'
 import { migrateWorldDemonicDrop } from './worldDemonicDrop'
 import { migrateWorldRulesetDrop } from './worldRulesetDrop'
 import { migrateWorldAllianceRename } from './worldAllianceRename'
@@ -158,6 +162,10 @@ export function getDb(): Database.Database {
     seedBooksIfEmpty()
     // 章节域：volumes（卷）+ chapters（章），幂等建表（引用 books，须在其后）。
     createChapterSchema(instance)
+    // 卷表删列：老库残留的 `volumes.has_outline` 镜像列已废弃（卷纲以卷纲行是否存在
+    // 为判据），一次性 `DROP COLUMN` 收敛（幂等、守卫键
+    // `world:dropVolumeHasOutline:v1`、事务、失败回滚）。须在建表之后、结构自检与种子之前。
+    migrateWorldDropVolumeHasOutline(instance)
     // AI 对话域：会话（按书归属，与章解耦）+ 多轮消息，引用 books，须在其后；
     // 会话先于消息建表（消息外键指向会话），幂等建表；老库旧结构在函数内一次性重建。
     createAiChatSchema(instance)
@@ -228,6 +236,10 @@ export function getDb(): Database.Database {
     // 境界体系子表下线：老库一次性 `DROP TABLE world_power_system`（幂等、守卫键、失败回滚）。
     // 须在 `migrateWorldEntityPowerSystemType` 之后、种子之前（触发器同步重建，只保留 character 分支）。
     migrateWorldPowerSystemDropDown(instance)
+    // 境界体系新结构（B-lite）：`world_power_structure` + `world_power_realm`，幂等建表，
+    // 无回填（老库 `power_system` 实体首读为未配置）。须在下线旧子表之后、种子之前；
+    // 外键按表名指向 `world_entities`，后续主表重建迁移在 `foreign_keys = OFF` 下不触碰本表数据。
+    createWorldPowerStructureSchema(instance)
     // 第 2 批：老库重建 `world_entities`，删除 `status` / `source` / `visibility` / `parent_id`
     // 四列、新增可空 `subtype_id`（并回填）；须在 power_system 迁移（靠旧列判定是否已迁移）
     // 之后、第 4 批删 `sub_type` 之前（幂等、守卫键、失败回滚）。
@@ -282,6 +294,11 @@ export function getDb(): Database.Database {
     // `scale` / `population` / `epoch`；幂等、守卫键 `worldOverview:dropEra:v1`、
     // 失败回滚）。须在 `createWorldviewSubtypesSchema` 建表之后、种子之前。
     migrateWorldOverviewDropEra(instance)
+    // 世界概况列序：重建 `world_overview`，把物理列序收敛为
+    // `entity_id` / `epoch` / `scale` / `population`（数据保留；幂等、守卫键
+    // `worldOverview:reorderColumns:v1`、失败回滚）。须在 `migrateWorldOverviewDropEra`
+    // （`era` 列已删除）之后、种子之前。
+    migrateWorldOverviewReorderColumns(instance)
     // 地理环境删列：删除 `world_geography.coordinates`（历史数据按用户确认丢弃，只保留
     // `climate` / `area` / `terrain`；幂等、守卫键 `worldGeography:dropCoordinates:v1`、
     // 失败回滚）。须在 `createWorldviewSubtypesSchema` 建表之后、种子之前。
@@ -292,10 +309,15 @@ export function getDb(): Database.Database {
     migrateWorldCultureDropArt(instance)
     // 物品 B 批：五表（武器 / 丹药 / 天赋 / 装备 / 材料）补 `tier`（品阶）、装备补
     // `buff`（增益属性），并删除装备 `defense` 与材料 `grade_label`（历史值按用户确认
-    // 丢弃；`grade` / `rank` 与 `ITEM_GRADE_RANK_TABLES` 不动；幂等、守卫键
-    // `worldItem:addTierBuff:v1`、失败回滚）。须在 `createWorldItemSubtypesSchema`
-    // 建表之后、种子之前。
+    // 丢弃；幂等、守卫键 `worldItem:addTierBuff:v1`、失败回滚）。须在
+    // `createWorldItemSubtypesSchema` 建表之后、种子之前。
     migrateWorldItemAddTierBuff(instance)
+    // 物品字段收敛：五张预设子表删除通用品阶列 `grade` / `rank`，只保留各子类清单
+    // 字段（历史值按用户确认丢弃；幂等、守卫键 `worldItem:gradeRankDrop:v1`、失败回滚）。
+    // 须在 `createWorldItemSubtypesSchema`（新库已无列）、历史迁移
+    // `migrateWorldItemGradeRankDown`（下沉写列）与 `migrateWorldItemAddTierBuff`
+    // 之后、种子 / 教学书之前。
+    migrateWorldItemGradeRankDrop(instance)
     // 势力 C 批：家族子表以 `generation`（字辈）取代 `patriarch`（家主），历史值
     // 按用户确认丢弃（幂等、守卫键 `worldFamily:patriarchToGeneration:v1`、失败回滚）。
     // 须在 `createWorldFactionSubtypesSchema` 建表之后、种子之前。

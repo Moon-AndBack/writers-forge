@@ -28,10 +28,6 @@ export interface EntityDetail {
   gender: string
   /** 角色出生年（`worldEntity:get` 的 `characterBirths`）：非角色为空数组，供亲缘称谓比较。 */
   characterBirths: WorldEntityDetail['characterBirths']
-  /** 物品 / 天赋等级显示标签；非物品或未命中预设子类为空串。 */
-  grade: string
-  /** 物品 / 天赋可比较档位（0 = 未定级）。 */
-  rank: number
   /** 世界观预设子类专属字段（键为共享白名单字段名）；其余类型为空对象。 */
   worldviewFields: WorldEntityDetail['worldviewFields']
   /** 物品预设子类专属字段；其余类型为空对象。 */

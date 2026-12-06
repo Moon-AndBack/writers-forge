@@ -14,6 +14,7 @@ import graphCanvas from './graphCanvas'
 import inspiration from './inspiration'
 import outline from './outline'
 import plot from './plot'
+import powerSystem from './powerSystem'
 import timeline from './timeline'
 import worldMap from './worldMap'
 import writer from './writer'
@@ -27,6 +28,7 @@ const enWriter = {
   inspiration,
   outline,
   plot,
+  powerSystem,
   timeline,
   worldMap,
   writer

@@ -17,6 +17,7 @@ import type {
   CreateBookInput,
   UpdateBookPatch
 } from '../database/books'
+import { restoreGuideBookIfMissing } from '../database/chapterSeed'
 import { listCategories } from '../database/categories'
 import { deleteCover, getCover, getCoverDisplay, setCover, setCoverThumb } from '../database/covers'
 import type { CoverThumbInput } from '../database/covers'
@@ -236,6 +237,18 @@ export function registerBooksIpc(): void {
       return ok
     } catch (error) {
       log.error('books:delete 失败', { id, error })
+      throw error
+    }
+  })
+
+  // 恢复教学书（幂等）：书行已存在时不重复灌入，返回 { restored: false }。
+  ipcMain.handle('books:restoreGuide', () => {
+    try {
+      const result = restoreGuideBookIfMissing()
+      log.info('books:restoreGuide 完成', result)
+      return result
+    } catch (error) {
+      log.error('books:restoreGuide 失败', { error })
       throw error
     }
   })

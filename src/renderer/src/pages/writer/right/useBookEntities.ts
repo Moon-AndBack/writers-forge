@@ -4,7 +4,7 @@
  * 口径：
  * - **数据源**：`worldEntity.list(bookId)`（不传 `entityType`），后端顺序 `entity_type, id`；
  *   列表行已含 `entityType` / `subType` / `presetKey` / `name` / `aliases` / `body`（纯文本）/
- *   `relations`（出入边摘要）/ `grade` / `rank`，故卡片**不需要逐条再发 `get`**，
+ *   `relations`（出入边摘要），故卡片**不需要逐条再发 `get`**，
  *   只有进详情取富文本 `bodyJson` 时才补一次；
  * - **排序**：`sortBookEntityRows` 按名称 `localeCompare('zh-CN')` 升序（中文即拼音序），
  *   同名按 `id` 升序保证稳定；面板在**过滤之后**调用，平铺网格按此顺序渲染；

@@ -48,7 +48,7 @@ export function configureLogger(): void {
 
   // ---- 文件传输 ----
   // 显式指定落盘路径，覆盖 electron-log 的平台默认（macOS 会落到 ~/Library/Logs）。
-  log.transports.file.resolvePathFn = () => join(logsDir, 'main.log')
+  log.transports.file.resolvePathFn = () => getLogFilePath()
   // 生产仅 info 及以上；开发放开到 debug，便于排查。
   log.transports.file.level = isDev ? 'debug' : 'info'
   // 大小上限 + 轮转：默认 archiveLogFn 会把旧文件同步重命名为 main.old.log（保留 1 份）。
@@ -96,6 +96,16 @@ export function configureLogger(): void {
     logsDir: safePath(logsDir),
     level: isDev ? 'debug' : 'info'
   })
+}
+
+/**
+ * 主进程日志文件绝对路径（`userData/logs/main.log`）。
+ *
+ * 启动失败提示框等需要把日志位置告知用户的场景复用本函数，避免路径口径漂移。
+ * 仅在 `configureAppPaths()` 之后调用才有意义（`userData` 已固定）。
+ */
+export function getLogFilePath(): string {
+  return join(app.getPath('userData'), 'logs', 'main.log')
 }
 
 /** 主进程日志单例（即 electron-log 默认实例）。 */

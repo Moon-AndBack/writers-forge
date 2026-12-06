@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3'
+import { renameWorldSubtypePreset } from './worldSubtypeRenameSupport'
 
 /**
  * 一次性迁移：角色四条预设子类改名并同步改路由键。
@@ -10,18 +11,15 @@ import type Database from 'better-sqlite3'
  * - 反派 → 背景人物（`character-villain` → `character-background`）
  *
  * `sortOrder` 0–3、配色色值与 21 条预设总数均不变；配色 / 字段路由都按
- * `preset_key` 匹配，故键与展示名必须在同一事务内一起改。实体挂载
- * （`subtype_id` 外键）不动。
+ * `preset_key` 匹配，故键与展示名必须在同一事务内一起改。
  *
- * 手法（最小变更）：
- * - 按 `entity_type = 'character' AND preset_key = 旧键` 全书 UPDATE 存量预设行
+ * 手法：
+ * - 按 `entity_type = 'character' AND preset_key = 旧键` 逐书收敛存量预设行
  *   （含已软删行：复活仍由 `ensurePresetSubtypes` 的 `INSERT OR IGNORE` 口径决定，
- *   本迁移不碰 `deleted_at`；自定义分类 `preset_key = ''` 不在匹配内，不动）；
- * - 不新增、不删除任何行，也不改 `subtype_id`。
- *
- * 唯一键为 `(book_id, entity_type, name)`：若某书已存在与新展示名同名的自定义分类，
- * 直接 UPDATE 会触发唯一约束并回滚整个事务。按用户要求**不做**交换 / 跳过兜底，
- * 冲突库需人工处理后再启动。
+ *   本迁移不碰 `deleted_at`；自定义分类 `preset_key = ''` 不在匹配内）；
+ * - 唯一键 `(book_id, entity_type, name)` 冲突时兜底：占用行是自定义分类则把实体
+ *   改指预设行并物理删除占用行；是其它预设则跳过该书并 `log.warn`，**绝不让启动失败**；
+ * - 同一事务内同步 `chip_colors` 的旧键 → 新键，避免配色路由悬空。
  *
  * 幂等：settings 键 `worldCharacter:subtypeRename:v1` 守卫（只执行一次）。
  * 整体事务包裹，任一步失败即回滚且不置键，下次启动自动重试。
@@ -43,9 +41,6 @@ const CHARACTER_RENAMES = [
   { oldKey: 'character-villain', newKey: 'character-background', newName: '背景人物' }
 ] as const
 
-/** 毫秒精度时间戳（与 `worldSubtypes.ts` 的分类读写口径一致）。 */
-const NOW = `strftime('%Y-%m-%d %H:%M:%f', 'now')`
-
 /** 写入迁移守卫键（迁移内直读写，避免重入 `getDb()`）。 */
 function markMigrationDone(instance: Database.Database): void {
   instance
@@ -64,21 +59,11 @@ export function migrateWorldCharacterSubtypeRename(instance: Database.Database):
   if (done) return
 
   instance.transaction(() => {
-    // 分类表缺失时此语句抛错，故先探测（与 `migrateWorldAllianceRename` 同口径）。
-    const hasSubtypes = instance
-      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'world_subtypes'")
-      .get()
-    if (hasSubtypes) {
-      const rename = instance.prepare(
-        `UPDATE world_subtypes
-         SET name = ?, preset_key = ?, updated_at = ${NOW}
-         WHERE entity_type = 'character' AND preset_key = ?`
-      )
-      for (const { oldKey, newKey, newName } of CHARACTER_RENAMES) {
-        rename.run(newName, newKey, oldKey)
-      }
+    // 逐条改名；表缺失 / 同名自定义分类占用 / 其它预设占用均在共享实现内兜底。
+    for (const spec of CHARACTER_RENAMES) {
+      renameWorldSubtypePreset(instance, { entityType: 'character', ...spec })
     }
-    // 置迁移键（与改名同事务，失败一并回滚）。
+    // 置迁移键（与改名、chip_colors 迁移同事务，失败一并回滚）。
     markMigrationDone(instance)
   })()
 }

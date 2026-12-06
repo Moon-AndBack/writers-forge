@@ -30,7 +30,7 @@ export const VOLUME_SETTINGS: SeedVolume = {
           '弹窗打开期间，背后的书架或写作页不可点击、不可聚焦，必须先关掉弹窗',
           'Esc 关闭设置；底栏右侧的「关闭」与标题栏的 × 效果相同',
           '齿轮右侧依次是右栏开关、主题与帮助；帮助不受首启引导限制，随时可打开',
-          '第一次打开停在「基础偏好」；之后会停在上次浏览的分区'
+          '第一次打开停在「基础偏好」；同一次运行期间会停在上次浏览的分区，重启后回到「基础偏好」'
         ]),
         seedRichParagraph([{ text: '两栏布局与五个分区', bold: true }]),
         seedParagraph(
@@ -51,9 +51,9 @@ export const VOLUME_SETTINGS: SeedVolume = {
         seedParagraph(
           '弹窗宽度固定为 880px；高度在窗口足够时固定为 680px，窗口不够时按视口收缩。内容超出时只滚动右侧内容区，左侧导航与底栏不动；切换分区后内容区回到顶部。'
         ),
-        seedRichParagraph([{ text: '改动即时生效', bold: true }]),
+        seedRichParagraph([{ text: '多数偏好即时生效', bold: true }]),
         seedParagraph(
-          '设置没有「保存」按钮：改动一经操作就写入本地设置并立即生效。底栏左侧是「重置为默认」，右侧是「关闭」；弹窗打开时 Tab 与 Shift+Tab 只在弹窗内循环。'
+          '设置没有统一的「保存」按钮：多数偏好一经操作就写入本地设置并立即生效。API Key、自定义上下文窗口与备份重命名是例外，各自由所在分区的「保存」或提交动作落库。底栏左侧是「重置为默认」，右侧是「关闭」；弹窗打开时 Tab 与 Shift+Tab 只在弹窗内循环。'
         ),
         seedRichParagraph([{ text: '注意', bold: true }]),
         seedBulletList([
@@ -85,7 +85,7 @@ export const VOLUME_SETTINGS: SeedVolume = {
           '「界面语言」只有两档：简体中文与 English。选中即切换，整个界面（按钮、提示、空态）立刻换语言，并写入设置，下次启动保持。'
         ),
         seedParagraph(
-          '语言的默认值按首次启动时的系统语言解析：中文系统用简体中文，其它情况回退简体中文。重置为默认时会重新按当前系统语言解析，而不是固定成某一档。'
+          '语言的默认值按首次启动时的系统语言解析：英文系统用 English，其余情况（含无法判断）用简体中文。重置为默认时会重新按当前系统语言解析，而不是固定成某一档。'
         ),
         seedRichParagraph([{ text: '自动保存', bold: true }]),
         seedParagraph(
@@ -177,15 +177,16 @@ export const VOLUME_SETTINGS: SeedVolume = {
           'Esc：关闭弹窗 / 搜索浮窗 / 右键菜单 / 主题面板 / 状态栏弹层；取消内联改名；收起悬浮活动栏',
           'Tab 与 Shift+Tab：在弹窗内循环焦点',
           'Enter 或空格：选中卡片、卷行、分组、章节',
+          'Ctrl+Shift+G：打开 / 关闭全书关系大图（仅写作页）',
           'macOS 上把 Ctrl 换成 Cmd，其余键位对应不变'
         ]),
         seedRichParagraph([{ text: '编辑器通用', bold: true }]),
         seedBulletList([
           'Ctrl+B 加粗 / Ctrl+I 斜体 / Ctrl+U 下划线',
           'Ctrl+Shift+S 删除线 / Ctrl+E 行内代码',
-          'Ctrl+Z 撤销 / Ctrl+Shift+Z 重做',
-          '章节正文、大纲正文、剧情正文与设定正文都支持这组格式键',
-          '章节正文没有格式工具栏，只能靠快捷键；其余三处同时提供标题栏工具栏'
+          'Ctrl+Z 撤销 / Ctrl+Shift+Z 或 Ctrl+Y 重做',
+          '章节正文、大纲正文、剧情正文与设定正文都支持这组格式键；伏笔与灵感正文同样支持',
+          '章节正文没有格式工具栏，只能靠快捷键；其余富文本正文（大纲、剧情、设定、伏笔、灵感）均有标题栏工具栏'
         ]),
         seedRichParagraph([{ text: '列表、表格与输入框', bold: true }]),
         seedBulletList([
@@ -229,7 +230,7 @@ export const VOLUME_SETTINGS: SeedVolume = {
         seedRichParagraph([{ text: '快捷键速查', bold: true }]),
         seedParagraph('忘记组合键时先看这里，比翻本书的「快捷键速查」章更快。三组覆盖范围如下：'),
         seedBulletList([
-          '全局：Ctrl/Cmd+S 保存当前模块；Ctrl/Cmd+F 查找（仅章节 / 大纲）；Ctrl/Cmd+1 到 9 切换前九个模块；Esc 关闭弹窗或浮层',
+          '全局：Ctrl/Cmd+S 保存当前模块；Ctrl/Cmd+F 查找（仅章节 / 大纲）；Ctrl/Cmd+1 到 9 切换前九个模块；Ctrl/Cmd+Shift+G 开关全书关系大图；Esc 关闭弹窗或浮层',
           '编辑器：Ctrl/Cmd+B 加粗、Ctrl/Cmd+I 斜体、Ctrl/Cmd+U 下划线、Ctrl/Cmd+Shift+S 删除线、Ctrl/Cmd+E 行内代码、Ctrl/Cmd+Z 撤销、Ctrl/Cmd+Shift+Z 或 Ctrl/Cmd+Y 重做',
           '列表与输入框：Enter / Space 打开选中的列表行；Enter 确认输入或重命名；Esc 取消；↑ / ↓ 在选项中上下移动',
           'Windows / Linux 显示 Ctrl，macOS 显示 ⌘；组合键随平台显示，实际键位与界面一致'

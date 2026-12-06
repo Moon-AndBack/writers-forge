@@ -2,6 +2,7 @@ import { getDb } from './index'
 import { deleteSetting, getSetting, setSetting } from './settings'
 import { addWorldRef, createWorldEntity } from './worldEntities'
 import type { WorldEntityType } from './worldEntities'
+import { saveWorldPowerStructure } from './worldPowerStructureWrite'
 import { plainTextToDocJson } from './richText'
 import { HIERARCHY_SEMANTIC_CODES } from './worldSemanticCodes'
 import { seedGuidePlotSceneEntities } from './worldEntityPlotSeed'
@@ -14,7 +15,8 @@ import { ensureCustomSubtypeByName, ensurePresetSubtypes, listWorldSubtypes } fr
  * 实体数据在 `worldEntitySeedEntities.ts`（§3 拆分）；本文件负责播种流程。
  * 覆盖五大类（worldview / character / item / faction / power_system）：
  * - 世界观：砚境（世界）、文心城（地点）；两者之间以「上级」示范世界观参与关联关系；
- * - 境界体系：**3 个示例**（文心九境 / 百艺殊途 / 果位与闰位），无专属字段，体系形态写进正文；
+ * - 境界体系：**3 个示例**（文心九境 / 百艺殊途 / 果位与闰位），结构写
+ *   `world_power_structure` + `world_power_realm`（主大类 / 附加机制 / 境界列表）；
  * - 角色：砚秋（核心人物）、笔灵（主要人物）、墨守拙（主要人物）、律无咎 / 简不孤 / 墨童（次要人物）、
  *   焦尾生（背景人物）；墨童无任何关系，用于关系图「未连线角色」演示；
  * - 物品功法：锻笔剑（武器）、过目成诵（天赋）走预设子表；
@@ -237,8 +239,6 @@ function seedEntities(bookId: string): Map<string, number> {
       characterBirths: demo.characterBirths?.map((birth) =>
         birth.timelineId === 'default' ? { ...birth, timelineId: activeTimelineId } : birth
       ),
-      grade: demo.grade,
-      rank: demo.rank,
       aliases: demo.aliases,
       tags: demo.tags,
       body: demo.body,
@@ -252,6 +252,27 @@ function seedEntities(bookId: string): Map<string, number> {
     idByKey.set(demo.key, created.id)
   }
   return idByKey
+}
+
+/**
+ * 播种境界体系结构（B-lite）。
+ *
+ * 实体刚创建、结构表为空，`saveWorldPowerStructure` 走整体替换：先删后插，
+ * 父境界按提交数组下标回填。重复播种（标记被清 / 教学书重灌）时旧结构随实体
+ * 物理删除级联清理，不会叠加。
+ */
+function seedPowerStructures(idByKey: ReadonlyMap<string, number>): void {
+  for (const demo of DEMO_ENTITIES) {
+    if (!demo.powerStructure) continue
+    const entityId = idByKey.get(demo.key)
+    if (entityId === undefined) continue
+    const result = saveWorldPowerStructure(entityId, demo.powerStructure)
+    if (!result.ok) {
+      throw new Error(
+        `境界体系结构播种失败：${demo.key} / ${result.issues.map((issue) => issue.code).join(',')}`
+      )
+    }
+  }
 }
 
 /** 播种实体间通用引用（按 key 解析，语义码须已入字典）。 */
@@ -300,6 +321,7 @@ export function seedDemoWorldEntities(bookId: string): void {
     ).run(bookId)
     seedSemanticCodeDictionary()
     const idByKey = seedEntities(bookId)
+    seedPowerStructures(idByKey)
     seedRefs(bookId, idByKey)
     seedGuidePlotSceneEntities(bookId, idByKey)
     setSetting(seedMarkerKey(bookId), '1')

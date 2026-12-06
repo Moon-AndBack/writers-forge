@@ -26,6 +26,7 @@ import { registerStatsIpc } from './stats'
 import { registerThemeIpc } from './theme'
 import { registerWindowIpc } from './window'
 import { registerWorldEntitiesIpc } from './worldEntities'
+import { registerWorldPowerIpc } from './worldPower'
 import { registerWorldSubtypesIpc } from './worldSubtypes'
 
 /**
@@ -62,5 +63,6 @@ export function registerIpc(diagnosticsReport: DiagnosticsReport): void {
   registerThemeIpc()
   registerWindowIpc()
   registerWorldEntitiesIpc()
+  registerWorldPowerIpc()
   registerWorldSubtypesIpc()
 }

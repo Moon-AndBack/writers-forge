@@ -52,8 +52,8 @@ const HelpDialog = lazy(loadHelpDialog)
  * - 设置入口为**弹窗**（`SettingsDialog`）：齿轮点击打开，打开期间齿轮形变为 ×、
  *   再次点击关闭；品牌名不再随设置变化。帮助同为**弹窗**（`HelpDialog`），点击问号
  *   打开，不随首启引导门控禁用。
- *   右栏面板开关全页面显示（active 高亮 = 右栏**实际**显示中；窄窗由 CSS 强制
- *   隐藏右栏时按钮同步为不可用，窗口变宽后按用户偏好恢复），
+ *   右栏面板开关仅写作页显示（书架 / 欢迎页没有右栏；active 高亮 = 右栏**实际**
+ *   显示中；窄窗由 CSS 强制隐藏右栏时按钮同步为不可用，窗口变宽后按用户偏好恢复），
  *   主题入口沿用 `ThemeSwitcherPopover`（改为纯图标触发，弹窗内容见其实现）；
  * - `.tb-right-tools` 置于 `.tb-spacer` 之后、系统预留区之前，不与系统按钮重叠；
  * - 标题栏整体 `-webkit-app-region: drag`，内部交互元素由 shell.css 统一
@@ -103,8 +103,8 @@ export default function TitleBar({ settingsLocked = false }: TitleBarProps) {
 
   const actions = useTitleBarActions()
 
-  // 右栏显隐（用户偏好，settings 持久化）：按钮全页面渲染、读写；
-  // 写作页实际消费显隐（非写作页点击仅记录状态，回到写作页时生效）。
+  // 右栏显隐（用户偏好，settings 持久化）：按钮只在写作页渲染（非写作页无右栏）；
+  // 写作页实际消费显隐。
   // 按钮态取 `effectiveHidden`（偏好隐藏 OR 窄窗强制隐藏），保证与实际右栏一致；
   // 窄窗下按钮禁用并提示，避免「高亮但右栏不存在」的误导。
   const {
@@ -255,32 +255,34 @@ export default function TitleBar({ settingsLocked = false }: TitleBarProps) {
             />
           </IconButton>
 
-          {/* 右栏面板开关：全页面显示；active 高亮 = 右栏实际显示中。
-              图标为 morphicons 形变图标：收起 / 展开时在「面板 + 向内箭头」与
-              「面板 + 向外箭头」两态间平滑形变（`reducedMotion="user"` 跟随系统
-              减少动效偏好）；点击行为与按钮位置不变。
+          {/* 右栏面板开关：仅写作页显示（书架 / 欢迎页不存在右栏，避免无效开关）。
+              active 高亮 = 右栏实际显示中；图标为 morphicons 形变图标：收起 / 展开时
+              在「面板 + 向内箭头」与「面板 + 向外箭头」两态间平滑形变
+              （`reducedMotion="user"` 跟随系统减少动效偏好）。
               窄窗（≤1240px）时 CSS 强制隐藏右栏，按钮同步禁用并提示，
               避免按钮高亮而右栏不可见。 */}
-          <IconButton
-            variant="ghost"
-            className={`tb-tool tb-pane-toggle${!rightPaneEffectiveHidden ? ' is-active' : ''}`}
-            label={rightPaneLabel}
-            tooltip={rightPaneLabel}
-            aria-pressed={!rightPaneEffectiveHidden}
-            disabled={rightPaneNarrow}
-            onClick={toggleRightPane}
-          >
-            <MorphIcon
-              icon={
-                rightPaneEffectiveHidden
-                  ? RIGHT_PANE_MORPH_ICONS.hidden
-                  : RIGHT_PANE_MORPH_ICONS.shown
-              }
-              size={16}
-              strokeWidth={1.9}
-              reducedMotion="user"
-            />
-          </IconButton>
+          {isWriter ? (
+            <IconButton
+              variant="ghost"
+              className={`tb-tool tb-pane-toggle${!rightPaneEffectiveHidden ? ' is-active' : ''}`}
+              label={rightPaneLabel}
+              tooltip={rightPaneLabel}
+              aria-pressed={!rightPaneEffectiveHidden}
+              disabled={rightPaneNarrow}
+              onClick={toggleRightPane}
+            >
+              <MorphIcon
+                icon={
+                  rightPaneEffectiveHidden
+                    ? RIGHT_PANE_MORPH_ICONS.hidden
+                    : RIGHT_PANE_MORPH_ICONS.shown
+                }
+                size={16}
+                strokeWidth={1.9}
+                reducedMotion="user"
+              />
+            </IconButton>
+          ) : null}
 
           <ThemeSwitcherPopover />
 
@@ -317,7 +319,11 @@ export default function TitleBar({ settingsLocked = false }: TitleBarProps) {
       {/* 帮助弹窗：与设置弹窗同为 portal + 懒加载；首次打开才挂载。 */}
       {helpMounted ? (
         <Suspense fallback={null}>
-          <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
+          <HelpDialog
+            open={helpOpen}
+            onClose={() => setHelpOpen(false)}
+            guideLocked={settingsLocked}
+          />
         </Suspense>
       ) : null}
     </>

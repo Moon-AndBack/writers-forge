@@ -37,8 +37,8 @@ import type Database from 'better-sqlite3'
  *   `chapterWordCountMigration.ts` 一次性回填；软删章不清列，回收站还原后字数自然恢复；
  * - **软删除 / 回收站**：两表均有 `deleted_at TEXT`（NULL = 未删除）；
  * - 全部 `CREATE ... IF NOT EXISTS`，幂等；**不写任何一次性迁移**（用户手动删库，新库直建）。
- *   注：老库 `volumes` 表可能残留已废弃的 `has_outline` 列（SQLite 不支持 `DROP COLUMN`），
- *   新代码不再读写它，按项目既有约定（用户手动删库重建）处理。
+ *   注：老库残留的废弃 `volumes.has_outline` 列由 `database/worldDropVolumeHasOutline.ts`
+ *   一次性 `DROP COLUMN` 收敛（幂等、事务、守卫键），新代码不再读写该列。
  */
 export function createChapterSchema(db: Database.Database): void {
   db.exec(`

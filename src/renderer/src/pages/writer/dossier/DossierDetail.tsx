@@ -9,7 +9,6 @@ import {
   buildDossierPatch,
   createDossierDraft,
   createSubtypeValues,
-  parseRank,
   type DossierDraft,
   type DossierSubtypeValues
 } from './dossierDraft'
@@ -21,6 +20,7 @@ import type {
 } from './dossierTree'
 import DossierBodyEditor from './DossierBodyEditor'
 import CharacterAgeFields from './CharacterAgeFields'
+import PowerSystemSummary from './PowerSystemSummary'
 import SubtypeFieldsPanel from './SubtypeFieldsPanel'
 
 export interface DossierDetailProps {
@@ -32,7 +32,7 @@ export interface DossierDetailProps {
   detailPending: boolean
   /** 右栏上报的未保存改动（保存按钮禁用态；真源为本面板草稿比对）。 */
   dirty: boolean
-  /** 更新（正文 / 子类字段 / 品阶档位 / 自定义键值 / 角色出生年补丁；返回值 = 是否落库成功，供「保存中」态与守卫判定）。 */
+  /** 更新（正文 / 子类字段 / 自定义键值 / 角色出生年补丁；返回值 = 是否落库成功，供「保存中」态与守卫判定）。 */
   onUpdate: (id: number, patch: DossierUpdatePatch) => Promise<boolean>
   /** 脏态上报（切换守卫 + 保存按钮共用）。 */
   onDirtyChange: (dirty: boolean) => void
@@ -45,8 +45,8 @@ export interface DossierDetailProps {
  * **上下两张卡片 + 底部保存条**：
  *
  * - **上段** `.dossier-fields-panel`：只放**子类表内字段**——世界观 / 物品功法 / 势力
- *   各自的专属字段组、物品预设子类的品阶 / 档位、自定义子类的键值字段（`SubtypeFieldsPanel`）；
- *   境界体系无专属字段，走空态；角色没有子类字段，
+ *   各自的专属字段组、自定义子类的键值字段（`SubtypeFieldsPanel`）；
+ *   境界体系上卡为独立的体系结构摘要 / 编辑入口（`PowerSystemSummary`）；角色没有子类字段，
  *   上段只放按时间线独立的**出生年**（`CharacterAgeFields`）。名称 / 类别 / 别名 / 性别的
  *   编辑入口在中栏卡片铅笔弹窗 `DossierEditDialog`；标签与关系同样不在右栏展示；
  *   删除只在中栏卡片垃圾桶。
@@ -54,7 +54,7 @@ export interface DossierDetailProps {
  *   撑满剩余高度、内部独立滚动。
  * - **底部** `.dossier-save-bar`：独立底色卡片，内含手动保存按钮（无脏禁用 / 保存中 loading）。
  *
- * **保存口径（批 B 手动）**：本面板集中持有草稿（正文 + 子类字段 + 品阶档位 +
+ * **保存口径（批 B 手动）**：本面板集中持有草稿（正文 + 子类字段 +
  * 自定义键值 + 角色出生年），子组件全部受控；草稿与 `detail` 原值比对得出脏态并上报，点保存才组装
  * 「仅变更字段」补丁一次提交（正文两列成对）。未保存时切换条目由 `useDossierWorkspace`
  * 弹两态确认；切模块则由 workspace 在右栏卸载前自动保存兜底。
@@ -170,12 +170,10 @@ function DossierDetailForm({
     setDraft((prev) => ({ ...prev, body: value.text, bodyJson: value.json ?? '' }))
   }, [])
 
-  // 手动保存：仅落变更字段；无改动为空操作。档位原文先归一为整数文本，
-  // 避免「007」之类中间输入留存（非法 / 空白归 0，与旧失焦提交同口径）。
+  // 手动保存：仅落变更字段；无改动为空操作。
   // 返回值 = 是否落库成功（模块切换守卫失败时不切换、不清脏）。
   const saveNow = useCallback((): void | Promise<boolean> => {
     if (!changed) return
-    setDraft((prev) => ({ ...prev, rankText: String(parseRank(prev.rankText)) }))
     setSaving(true)
     // 写完（含失败）即复位：失败下详情未回写、脏态仍为 true，按钮可再次点击重试。
     return Promise.resolve(onUpdate(detail.id, patch))
@@ -205,9 +203,11 @@ function DossierDetailForm({
         {/* `on-soft`：本卡片为 --soft-solid 底色，内部子类字段控件需换用
             --control-on-soft 令牌，否则输入框与卡片同色、边界不可辨（见 form.css）。 */}
         <div className="dossier-fields-panel on-soft">
-          {/* 角色没有子类专属字段，上段只放出生年；其它四域维持子类字段面板。
-              两者互斥，避免角色同时出现出生年输入与「暂无可填写的子类专属字段」空态。 */}
-          {detail.entityType === 'character' ? (
+          {/* 角色没有子类专属字段，上段只放出生年；境界体系上段换成体系结构摘要 / 编辑；
+              其它三域维持子类字段面板。三者互斥，避免同时出现不相干的输入与空态。 */}
+          {detail.entityType === 'power_system' ? (
+            <PowerSystemSummary entityId={detail.id} entityName={detail.name} />
+          ) : detail.entityType === 'character' ? (
             <div className="dossier-subtype-fields">
               <CharacterAgeFields
                 bookId={detail.bookId}

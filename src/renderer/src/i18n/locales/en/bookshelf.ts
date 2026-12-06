@@ -13,7 +13,9 @@ const bookshelf = {
     description: 'Create a book to start writing your story.',
     filteredTitle: 'No matching books',
     filteredDescription: 'Try changing the status filter or search terms.',
-    clearFilters: 'Clear filters'
+    clearFilters: 'Clear filters',
+    restoreGuide: 'Restore user guide',
+    restoringGuide: 'Restoring…'
   },
   filter: {
     all: 'All',
@@ -113,10 +115,13 @@ const bookshelf = {
     deleteBook: {
       title: 'Delete Book',
       message:
-        'Delete “{{title}}”? Its chapters and text will be permanently deleted and cannot be recovered.',
+        'Delete “{{title}}”? Its chapters and text will be permanently deleted and cannot be recovered. If this is the user guide, you can restore it later from Help or the empty bookshelf.',
       confirm: 'Delete'
     },
     bookDeletedToast: 'Deleted “{{title}}”',
+    guideRestoredToast: "Restored “Writer's Forge · User Guide”",
+    guideExistsToast: 'The user guide already exists',
+    guideRestoreFailedToast: 'Failed to restore the user guide. Please try again.',
     bookCreateFailedToast: 'Failed to create “{{title}}”. Please try again.',
     bookUpdateFailedToast: 'Failed to save “{{title}}”. Please try again.',
     bookDeleteFailedToast: 'Failed to delete “{{title}}”. Please try again.',

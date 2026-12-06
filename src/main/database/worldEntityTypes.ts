@@ -1,7 +1,7 @@
 /**
  * 统一设定库 · 数据层公共类型与枚举常量（五类统一寻址）。
  *
- * 结构真源见 `schema/worldEntities.ts` / `schema/worldPowers.ts`。类型集中于此，
+ * 结构真源见 `schema/worldEntities.ts` / `schema/worldPowerStructure.ts`。类型集中于此，
  * 由 `worldEntities.ts` 统一再导出，供 IPC / preload / 渲染层以单一入口取用。
  */
 
@@ -117,19 +117,6 @@ export interface WorldEntityRow {
    * 完整引用行时见 `listWorldRefs` / `listWorldRefsTo`。
    */
   relations: WorldEntityRelationSummary[]
-  /**
-   * 物品 / 天赋等级显示标签。
-   *
-   * 第 3 批起存于物品预设子分类表（`world_weapon` / `world_skill` / `world_pill` /
-   * `world_talent` / `world_equipment`）的 `grade` 列；非物品或未命中这 5 个子类时为空串。
-   */
-  grade: string
-  /**
-   * 物品 / 天赋可比较档位（0 = 未定级）。
-   *
-   * 与 `grade` 同表存放；非物品或未命中这 5 个子类时为 0。
-   */
-  rank: number
   revision: number
   createdAt: string
   updatedAt: string
@@ -293,8 +280,6 @@ export interface CreateWorldEntityInput {
    * 仅为兼容既有种子（仍传 `kind`）而保留；子类真源请用 `subtypeId` + 对应专属字段。
    */
   kind?: string
-  grade?: string
-  rank?: number
   aliases?: string[]
   tags?: string[]
   body?: string
@@ -318,8 +303,6 @@ export interface UpdateWorldEntityPatch {
   characterBirths?: CharacterBirthAnchor[]
   /** @deprecated 批 L1 起废弃，数据层忽略、IPC 不再解析；子类真源为 `subtypeId`。 */
   kind?: string
-  grade?: string
-  rank?: number
   aliases?: string[]
   tags?: string[]
   body?: string

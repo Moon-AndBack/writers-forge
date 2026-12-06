@@ -10,7 +10,7 @@ import {
 import type { DossierSubtypeValues } from './dossierDraft'
 
 export interface SubtypeFieldsPanelProps {
-  /** 当前条目详情（只读：子类 / 品阶档位 / 各域字段结构来源）。 */
+  /** 当前条目详情（只读：子类 / 各域字段结构来源）。 */
   detail: DossierDetailData
   /** 当前草稿值（受控）。 */
   values: DossierSubtypeValues
@@ -30,9 +30,9 @@ export interface SubtypeFieldsPanelProps {
  * 子类专属字段面板（五域通用，§9 通用组件优先）：
  * 只承载**子类表内字段**，不含名称 / 类别 / 别名 / 标签 / 关系 / 正文。
  *
- * - 境界体系无专属字段，走现有空态（`noSubtypeFields`）；
- * - 品阶 / 档位：仅物品预设子类 weapon / skill / pill / talent / equipment；
- * - 预设子类字段：世界观五类，物品功法 / 势力各六类，按 `presetKey` 路由；
+ * - 境界体系无专属字段，右栏由 `PowerSystemSummary` 展示结构摘要；
+ * - 预设子类字段：世界观五类，物品功法六类、势力五类，按 `presetKey` 路由
+ *   （物品只含各子类清单字段，如 `tier`，无通用品阶 / 档位）；
  * - 自定义子类（物品 / 势力，`presetKey = ''`）：动态键值行；
  *   世界观自定义子类无专属字段存储，保持不出字段组。
  *
@@ -62,41 +62,7 @@ export default function SubtypeFieldsPanel({
     detail.subtypeId !== null &&
     detail.presetKey === ''
 
-  const gradeId = `entity-field-grade-${detail.id}`
-  const rankId = `entity-field-rank-${detail.id}`
-
-  // 品阶 / 档位：仅物品预设子类 weapon/skill/pill/talent/equipment（与主进程白名单同步）。
-  const gradeRankBlock =
-    entityType === 'item' && detail.presetKey !== '' && detail.presetKey !== 'material' ? (
-      <div className="dossier-detail__section dossier-grade-rank">
-        <FormField label={t('detail.gradeLabel')} htmlFor={gradeId}>
-          <Input
-            id={gradeId}
-            value={values.grade}
-            placeholder={t('detail.gradePlaceholder')}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => onChange({ grade: event.target.value })}
-          />
-        </FormField>
-        <FormField label={t('detail.rankLabel')} htmlFor={rankId}>
-          <Input
-            id={rankId}
-            type="number"
-            min={0}
-            step={1}
-            value={values.rankText}
-            placeholder={t('detail.rankPlaceholder')}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => onChange({ rankText: event.target.value })}
-          />
-        </FormField>
-      </div>
-    ) : null
-
   const hasFields =
-    gradeRankBlock !== null ||
     worldviewFieldKeys.length > 0 ||
     itemFieldKeys.length > 0 ||
     factionFieldKeys.length > 0 ||
@@ -111,8 +77,6 @@ export default function SubtypeFieldsPanel({
 
   return (
     <div className="dossier-subtype-fields">
-      {gradeRankBlock}
-
       <SubtypeFieldsGroup
         id={detail.id}
         prefix="wv"

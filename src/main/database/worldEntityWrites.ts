@@ -17,7 +17,6 @@ import {
   ensureSubtypeRows,
   migrateSubtypeRows
 } from './worldEntitySubtypeFields'
-import { writeGradeRank } from './worldItemGradeRank'
 import { replaceCharacterBirths } from './worldCharacterAge'
 import { NO_SUBTYPE, NOW, WV_SUBTYPE_TABLE } from './worldEntityShared'
 import { getWorldEntity } from './worldEntityQueries'
@@ -72,8 +71,6 @@ function applyWorldviewFields(
  * 写入 / 覆盖子表专属字段（类型不匹配时 UPDATE 命中 0 行，自动忽略）。
  *
  * 批 L1：`kind` 已废弃，本函数不再读写该列（子类真源为 `subtypeId`）。
- * 第 3 批：`world_item` 已下线，物品 `grade` / `rank` 改由 `worldItemGradeRank.ts` 按
- * `preset_key` 写入 5 张预设子分类表（材料 / 自定义子类 / 未分类无品阶，静默忽略）。
  * 物品功法 / 势力子分类字段与 `world_custom` 交由 `worldEntitySubtypeFields.ts` 处理。
  * 境界体系 `world_power_system` 已整表下线，无专属字段。
  */
@@ -86,8 +83,6 @@ function applyChildFields(
     gender?: string
     /** 角色出生年（整体替换）；非 character 静默忽略。 */
     characterBirths?: CharacterBirthAnchor[]
-    grade?: string
-    rank?: number
     worldviewFields?: Record<string, string>
     itemFields?: Record<string, string>
     factionFields?: Record<string, string>
@@ -108,12 +103,6 @@ function applyChildFields(
     // 出生年挂在角色子表语义下：先补角色行（触发器通常已建，老数据可能缺失），再全量替换。
     db.prepare('INSERT OR IGNORE INTO world_character (entity_id) VALUES (?)').run(entityId)
     replaceCharacterBirths(db, entityId, fields.characterBirths)
-  }
-  if (fields.grade !== undefined || fields.rank !== undefined) {
-    writeGradeRank(entityType, entityId, subtype.presetKey, {
-      grade: fields.grade,
-      rank: fields.rank
-    })
   }
   if (WV_SUBTYPE_TABLE[subtype.presetKey]) {
     ensureWorldviewSubtable(entityId, subtype.presetKey)
@@ -159,8 +148,6 @@ export function createWorldEntity(input: CreateWorldEntityInput): WorldEntityDet
     applyChildFields(input.entityType, id, subtype, {
       gender: input.gender,
       characterBirths: input.characterBirths,
-      grade: input.grade,
-      rank: input.rank,
       worldviewFields: input.worldviewFields,
       itemFields: input.itemFields,
       factionFields: input.factionFields,
@@ -254,8 +241,6 @@ export function updateWorldEntity(
     applyChildFields(existing.entityType, id, newSubtype, {
       gender: patch.gender,
       characterBirths: patch.characterBirths,
-      grade: patch.grade,
-      rank: patch.rank,
       worldviewFields: patch.worldviewFields,
       itemFields: patch.itemFields,
       factionFields: patch.factionFields,

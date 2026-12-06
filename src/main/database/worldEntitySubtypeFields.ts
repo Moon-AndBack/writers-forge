@@ -2,7 +2,6 @@ import { getDb } from './index'
 import { CUSTOM_TABLE } from './schema/worldCustom'
 import { FACTION_SUBTYPE_TABLES } from './schema/worldFactionSubtypes'
 import { ITEM_SUBTYPE_TABLES } from './schema/worldItemSubtypes'
-import { loadGradeRank, writeGradeRank } from './worldItemGradeRank'
 import { FACTION_SUBTYPE_FIELDS, ITEM_SUBTYPE_FIELDS } from './worldEntityTypes'
 import type {
   WorldCustomField,
@@ -15,7 +14,7 @@ import type {
  * 第 5 批：自定义子类改为键值行式）。
  *
  * 本文件从 `worldEntities.ts` 拆出（§3 单文件 ≤500 行），只负责**子分类表**：
- * - 预设子类：`world_weapon` / `world_sect` 等 12 张一对一子表（`schema/worldItemSubtypes.ts`
+ * - 预设子类：`world_weapon` / `world_sect` 等 11 张一对一子表（`schema/worldItemSubtypes.ts`
  *   / `schema/worldFactionSubtypes.ts`）；
  * - 非预设子类：通用表 `world_custom`（`schema/worldCustom.ts`），一条实体多行键值。
  *
@@ -26,9 +25,6 @@ import type {
  *
  * 预设判定使用 `world_subtypes.preset_key`（ASCII 稳定键），不再使用可改名的中文名称。
  * `kind` 列已废弃，本文件不读写。
- *
- * 第 3 批：物品品阶 `grade` / `rank` 不属于子类专属字段白名单，由
- * `worldItemGradeRank.ts` 单独读写物品 5 张预设子分类表；本文件保持纯子类字段职责。
  *
  * 子表行按需建 / 删（与世界观五类同口径）：预设子类在创建 / 子类变更 / 写入字段时
  * `INSERT OR IGNORE`，子类迁离或切成未分类时 `DELETE`。第 5 批起**自定义子类不预建空行**：
@@ -242,13 +238,6 @@ export function migrateSubtypeRows(
   ) {
     return
   }
-  // 物品品阶随子类迁移一并带上（第 3 批起品阶在子分类表，删旧行会丢值）；
-  // 新子类无品阶列（材料 / 自定义 / 未分类）时 `writeGradeRank` 静默忽略。
-  const carried =
-    entityType === 'item' ? loadGradeRank(entityType, oldSubtype.presetKey, entityId) : null
   deleteSubtypeRows(entityType, entityId, oldSubtype)
   ensureSubtypeRows(entityType, entityId, newSubtype)
-  if (carried && (carried.grade !== '' || carried.rank !== 0)) {
-    writeGradeRank(entityType, entityId, newSubtype.presetKey, carried)
-  }
 }

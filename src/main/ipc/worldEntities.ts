@@ -66,11 +66,6 @@ function isPositiveInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0
 }
 
-/** 非负整数（等级档位 / 排序）。 */
-function isNonNegativeInt(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0
-}
-
 function isEntityType(value: unknown): value is WorldEntityType {
   return typeof value === 'string' && WORLD_ENTITY_TYPES.includes(value as WorldEntityType)
 }
@@ -152,9 +147,6 @@ function parseCreateInput(input: unknown): CreateWorldEntityInput | null {
   if (characterBirths === null) return null
   if (characterBirths !== undefined) parsed.characterBirths = characterBirths
   // `kind` 已废弃：IPC 不再解析，入参中即使出现也被忽略。
-  const grade = readOptionalString(input.grade)
-  if (grade === null) return null
-  if (grade !== undefined) parsed.grade = grade
   const body = readOptionalString(input.body)
   if (body === null || (body !== undefined && body.length > MAX_TEXT_LENGTH)) return null
   if (body !== undefined) parsed.body = body
@@ -162,11 +154,6 @@ function parseCreateInput(input: unknown): CreateWorldEntityInput | null {
   if (bodyJson === null || (bodyJson !== undefined && bodyJson.length > MAX_TEXT_LENGTH))
     return null
   if (bodyJson !== undefined) parsed.bodyJson = bodyJson
-
-  if (input.rank !== undefined) {
-    if (!isNonNegativeInt(input.rank)) return null
-    parsed.rank = input.rank
-  }
 
   const subtype = readOptionalId(input.subtypeId)
   if (!subtype.ok) return null
@@ -223,14 +210,6 @@ function parseUpdatePatch(input: unknown): UpdateWorldEntityPatch | null {
   if (characterBirths === null) return null
   if (characterBirths !== undefined) patch.characterBirths = characterBirths
   // `kind` 已废弃：IPC 不再解析，入参中即使出现也被忽略（体系子表已下线）。
-  if (input.grade !== undefined) {
-    if (typeof input.grade !== 'string') return null
-    patch.grade = input.grade
-  }
-  if (input.rank !== undefined) {
-    if (!isNonNegativeInt(input.rank)) return null
-    patch.rank = input.rank
-  }
   if (input.body !== undefined) {
     if (!isTextWithinLimit(input.body)) return null
     patch.body = input.body

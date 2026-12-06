@@ -20,6 +20,7 @@ import { markChapterContentChanged } from './chapterContentVersion'
 import { CHAPTER_SEED_VERSION } from './chapterSeedLog'
 import { clearGuideThreadSeedMarker, seedGuideThreads } from './guideThreadSeed'
 import { logger } from '../logger'
+import type { GuideBookRestoreResult } from '../../shared/guideBook'
 
 /** 章节种子域日志 scope。 */
 const log = logger.scope('chapterSeed')
@@ -203,6 +204,53 @@ function seedGuideBook(): void {
 }
 
 /**
+ * 重建教学书内容（调用方负责事务）：擦除章节域 / 大纲域 / 剧情线 / 伏笔 / 灵感，
+ * 清 demo 实体与伏笔播种标记，再按种子文案重播书行、卷章、大纲、剧情、设定与伏笔。
+ *
+ * 首启一次性重灌（`resetChapterDataOnce`）与用户删书后的「恢复使用指南」
+ * （`restoreGuideBookIfMissing`）共用本函数，保证两条路径内容一致。
+ */
+function rebuildGuideContent(): void {
+  const db = getDb()
+  clearChapterDomain(db, GUIDE_BOOK.id)
+  // 演示实体随教学书一并重灌：删按书播种标记，使 `seedDemoWorldEntities` 不再跳过。
+  clearWorldEntitySeedMarker(GUIDE_BOOK.id)
+  seedGuideBook()
+  // 实体必须在剧情线之后重播：场景已就绪，`seedGuidePlotSceneEntities` 才能按标题回填。
+  seedDemoWorldEntities(GUIDE_BOOK.id)
+  // 实体 id 已随重建变化：按名称兜底回填一次（`setPlotSceneEntities` 先删后插，幂等）。
+  relinkGuidePlotSceneEntities(GUIDE_BOOK.id)
+  // 伏笔 / 灵感：删按书标记后由 `seedGuideThreads` 先物理清空再重播（幂等）。
+  clearGuideThreadSeedMarker(GUIDE_BOOK.id)
+  seedGuideThreads(GUIDE_BOOK.id)
+}
+
+/**
+ * 恢复教学书「Writer's Forge · 使用指南」（用户删除后经书架空态 / 帮助触发）。
+ *
+ * 幂等：`books` 中已有固定 id `guide` 的行时直接返回 `{ restored: false }`，不重复
+ * 插入 / 不覆盖用户对教学书的修改；仅当书行缺失时在同一事务内重建全部教学内容。
+ * 失败抛出，由 IPC 层收敛为失败结果，不影响应用其余数据。
+ */
+export function restoreGuideBookIfMissing(): GuideBookRestoreResult {
+  const db = getDb()
+  const exists = db.prepare('SELECT 1 FROM books WHERE id = ?').get(GUIDE_BOOK.id)
+  if (exists) return { restored: false }
+
+  try {
+    db.transaction(() => {
+      rebuildGuideContent()
+    })()
+  } catch (error) {
+    log.error('恢复教学书失败（事务已回滚）', error)
+    throw error
+  }
+
+  log.info('教学书已恢复', { bookId: GUIDE_BOOK.id })
+  return { restored: true }
+}
+
+/**
  * 一次性重建章节数据（幂等，见文件头注释）。
  * 调用点：`database/index.ts` 的 `getDb()`，在建表与 `seedBooksIfEmpty` 之后。
  *
@@ -226,19 +274,9 @@ export function resetChapterDataOnce(): void {
 
   try {
     db.transaction(() => {
-      // 擦除教学书的章节域 / 大纲域 / 示范剧情线 / 伏笔 / 灵感（教学书为唯一内容真源，清后重灌）。
-      clearChapterDomain(db, GUIDE_BOOK.id)
-      // 演示实体随教学书一并重灌：删按书播种标记，使 `seedDemoWorldEntities` 不再跳过。
-      clearWorldEntitySeedMarker(GUIDE_BOOK.id)
-      // 旧 demo 书籍行清理由 seedBooksIfEmpty（books.ts）负责；此处仅灌教学书。
-      seedGuideBook()
-      // 实体必须在剧情线之后重播：场景已就绪，`seedGuidePlotSceneEntities` 才能按标题回填。
-      seedDemoWorldEntities(GUIDE_BOOK.id)
-      // 实体 id 已随重建变化：按名称兜底回填一次（`setPlotSceneEntities` 先删后插，幂等）。
-      relinkGuidePlotSceneEntities(GUIDE_BOOK.id)
-      // 伏笔 / 灵感：删按书标记后由 `seedGuideThreads` 先物理清空再重播（幂等）。
-      clearGuideThreadSeedMarker(GUIDE_BOOK.id)
-      seedGuideThreads(GUIDE_BOOK.id)
+      // 教学书为唯一内容真源：清域 → 重播书行 / 卷章 / 大纲 / 剧情 / 设定 / 伏笔。
+      // 与「恢复使用指南」共用同一实现，避免两条路径文案 / 结构漂移。
+      rebuildGuideContent()
       setSetting(MIGRATION_KEY, '1')
     })()
   } catch (error) {

@@ -12,9 +12,9 @@ import type Database from 'better-sqlite3'
  *   子表**（第 3 批下线 `world_worldview` / `world_item` / `world_faction`，本批下线 `world_power_system`），其子类字段全部落在 L3 子分类表
  *   （`schema/worldWorldviewSubtypes.ts` / `schema/worldItemSubtypes.ts` /
  *   `schema/worldFactionSubtypes.ts`），未命中预设时落 `world_custom`；
- *   物品品阶 `grade`（显示标签）/ `rank`（可比较档位）随之下沉到物品 5 张预设子分类表
- *   （B 批起材料不再有自身的 `grade_label`，品阶改由 `tier` 表达）。**天赋是有等级的独立实体**，归入 `item`
- *   （子类 `preset_key = 'talent'`），等级取 `world_talent.grade` / `rank`；
+ *   物品各子类只保留清单字段（`tier` 品阶等），不再有通用 `grade` / `rank` 列。
+ *   **天赋是有等级的独立实体**，归入 `item`（子类 `preset_key = 'talent'`），
+ *   等级取 `world_talent.tier`；
  *   第 6 批起角色 ↔ 天赋专用关系表 `world_character_talents` 已下线（零消费）；
  * - **通用附属表**（FK → 主表 / books，CASCADE）：`world_texts`（正文）、`world_aliases`
  *   （别名，`kind` 自由文本）、`world_tags`（按书标签字典，`UNIQUE(book_id, name)`）、
@@ -33,9 +33,11 @@ import type Database from 'better-sqlite3'
  * 匹配不到则建一条自定义分类后回填。
  *
  * 已下线（第 3 批）：`world_worldview` / `world_item` / `world_faction` 三张模块子表 ——
- * 前两张删掉废弃字段后只剩 `entity_id`（空壳），`world_item` 的 `kind` 已废弃、`grade` /
- * `rank` 下沉到物品子分类表。老库由 `database/worldItemGradeRankDown.ts` 一次性
- * 「回填品阶 → 删表」（守卫键 `worldItem:gradeRankDown:v1`）。
+ * 前两张删掉废弃字段后只剩 `entity_id`（空壳），`world_item` 的 `kind` 已废弃。老库由
+ * `database/worldItemGradeRankDown.ts` 一次性「回填品阶 → 删表」
+ * （守卫键 `worldItem:gradeRankDown:v1`，历史快照保留）；
+ * 物品子表上的通用 `grade` / `rank` 列由 `database/worldItemGradeRankDrop.ts` 删除
+ * （守卫键 `worldItem:gradeRankDrop:v1`）。
  * 已下线（简介列）：主表的 `summary` 与 `world_power_system.summary` ——
  * 五域统一删除简介列，历史数据直接丢弃（简介后续走正文）。老库由
  * `database/worldEntitiesDropSummary.ts` 一次性「重建 → 删列」收敛

@@ -90,6 +90,15 @@
   color: var(--warn);
 }
 
+/* 教学书提示：笔名步骤下方的一句说明，不参与表单校验。 */
+.wf-welcome__guide {
+  margin: 12px 0 0;
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+  text-align: center;
+  color: var(--text-mute);
+}
+
 /* ---------- 底部操作区 ----------
    布局与分隔线由 Window 底部区（.wf-window__footer）提供，
    此处仅保留左右按钮间的弹性占位。 */

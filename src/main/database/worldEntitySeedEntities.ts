@@ -1,3 +1,4 @@
+import type { WorldPowerStructureInput } from '../../shared/powerSystem'
 import type { CharacterBirthAnchor, WorldCustomFieldInput, WorldEntityType } from './worldEntities'
 
 /**
@@ -6,8 +7,9 @@ import type { CharacterBirthAnchor, WorldCustomFieldInput, WorldEntityType } fro
  *
  * 覆盖五大类（worldview / character / item / faction / power_system）：
  * - 世界观：砚境（世界）、文心城（地点）；两者之间以「上级」示范世界观参与关联关系；
- * - 境界体系：**3 个示例**——文心九境（线性）、百艺殊途（多途径）、
- *   果位与闰位（果位 / 闰位两类），体系形态写进正文，无专属字段；
+ * - 境界体系：**3 个示例**——文心九境（线性九境）、百艺殊途（多轨并行）、
+ *   果位与闰位（名额果位）；主大类 / 附加机制 / 境界列表走
+ *   `world_power_structure` + `world_power_realm`（B-lite），不再写进正文；
  * - 角色：砚秋（核心人物）、笔灵（主要人物）、墨守拙（主要人物）、律无咎 / 简不孤 / 墨童（次要人物）、
  *   焦尾生（背景人物）；墨童没有任何关系，专门演示关系图的「未连线角色」；
  * - 物品功法：锻笔剑（`武器`）、九转墨丹（`丹药`）、过目成诵（`天赋`）、
@@ -23,7 +25,7 @@ import type { CharacterBirthAnchor, WorldCustomFieldInput, WorldEntityType } fro
  * 再把 `subtypeId` 交给 `createWorldEntity`；
  * 境界体系三条示例统一落默认分类「境界体系」（与新建口径一致）。
  * `kind` 列已废弃，物品 / 势力条目**不写**；`world_power_system` 整表下线后，
- * 境界体系同样无专属字段，体系类型写进正文。
+ * 境界体系改用 `powerStructure` 播种结构化字段（主大类 / 附加机制 / 境界列表）。
  */
 
 /** 示范实体定义。 */
@@ -37,8 +39,6 @@ export interface SeedEntity {
   gender?: string
   /** 角色出生年（按时间线独立；示范数据只挂默认时间线）。 */
   characterBirths?: CharacterBirthAnchor[]
-  grade?: string
-  rank?: number
   aliases: string[]
   tags: string[]
   body: string
@@ -47,6 +47,8 @@ export interface SeedEntity {
   factionFields?: Record<string, string>
   /** 自定义子类键值字段（第 5 批：任意字段名 + 文本值，整体替换）。 */
   customFields?: WorldCustomFieldInput[]
+  /** 境界体系结构（B-lite，仅 power_system 使用；整体替换写入）。 */
+  powerStructure?: WorldPowerStructureInput
 }
 
 /** 五大类示范实体。 */
@@ -82,7 +84,32 @@ export const DEMO_ENTITIES: ReadonlyArray<SeedEntity> = [
     name: '文心九境',
     aliases: ['九境'],
     tags: ['体系'],
-    body: '文心九境是线性体系示例：体系类型为线性，境界从第一境逐级升到第九境，顺序固定、层层递进。境界体系右栏上段无专属字段，把完整的境界序列写进下段正文，点底部「保存」落库。'
+    body: '文心九境是线性体系示例：主大类为等级直升，境界从第一境逐级升到第九境，顺序固定、层层递进。右栏上卡选主大类、附加机制与境界列表，填完点底部「保存」落库；体系内部关系由父境界、顺序与境界类型实时推导。',
+    powerStructure: {
+      mainType: 'linear',
+      plugins: ['resource_cost'],
+      realms: [
+        { name: '第一境·开笔', requirements: '能静心临帖' },
+        { name: '第二境·凝墨', parentIndex: 0, requirements: '连续七日临帖不辍' },
+        { name: '第三境·成字', parentIndex: 1, requirements: '写出一幅完整字帖' },
+        { name: '第四境·成句', parentIndex: 2, requirements: '以文心驱动三句成文' },
+        {
+          name: '第五境·成篇',
+          parentIndex: 3,
+          requirements: '独立抄成一篇经文',
+          cost: '心力与墨锭各一'
+        },
+        { name: '第六境·立章', parentIndex: 4, requirements: '自撰一章并得师长认可' },
+        {
+          name: '第七境·通卷',
+          parentIndex: 5,
+          requirements: '通读并校勘一卷残卷',
+          cost: '校勘百卷的目力'
+        },
+        { name: '第八境·化境', parentIndex: 6, requirements: '将墨意化入自身笔迹' },
+        { name: '第九境·文心', parentIndex: 7, requirements: '以文心照见一城文字' }
+      ]
+    }
   },
   {
     key: 'power-paths',
@@ -91,7 +118,19 @@ export const DEMO_ENTITIES: ReadonlyArray<SeedEntity> = [
     name: '百艺殊途',
     aliases: ['殊途'],
     tags: ['体系'],
-    body: '百艺殊途是多途径体系示例：体系类型为多途径，同一体系下可以并行多条修行方向（如剑修 / 书修）。境界体系右栏上段无专属字段，每条方向的境界序列与突破条件都写进下段正文，点底部「保存」落库。'
+    body: '百艺殊途是多轨并行体系示例：主大类为多轨并行，剑修与书修各有一条独立境界序列，互不覆盖。境界列表里两条轨道各以自己的首境为根，轨道内按父境界向下延伸；附加机制开了多轨扩展，用来承载并行轨道。',
+    powerStructure: {
+      mainType: 'multitrack',
+      plugins: ['multitrack_extra'],
+      realms: [
+        { name: '剑修·剑心', realmType: 'parallel', requirements: '以剑意入定' },
+        { name: '剑修·剑意', parentIndex: 0, requirements: '一剑劈开三尺墨雾' },
+        { name: '剑修·剑境', parentIndex: 1, requirements: '剑心与剑意合一' },
+        { name: '书修·笔意', realmType: 'parallel', requirements: '落笔不滞' },
+        { name: '书修·文心', parentIndex: 3, requirements: '以文章打动一位读者' },
+        { name: '书修·书境', parentIndex: 4, requirements: '自成一卷可传之书' }
+      ]
+    }
   },
   {
     key: 'power-fruit',
@@ -100,7 +139,28 @@ export const DEMO_ENTITIES: ReadonlyArray<SeedEntity> = [
     name: '果位与闰位',
     aliases: ['果位'],
     tags: ['体系'],
-    body: '果位与闰位演示特殊境界结构：体系类型为果位，果位是正位序列（下品 → 中品 → 上品），闰位是借位序列。境界体系右栏上段无专属字段，两者的转化条件写进下段正文，点底部「保存」落库。'
+    body: '果位与闰位是名额果位体系示例：主大类为名额果位，下品 / 中品 / 上品果位都是独占名额，同一位置只容一人。闰位·借果挂在果位序列之后，只有果位空缺时才能借位；每行境界都勾选「唯一名额」，借位条件写在突破条件里。',
+    powerStructure: {
+      mainType: 'quota',
+      plugins: ['unique_quota'],
+      realms: [
+        {
+          name: '下品果位',
+          realmType: 'quota',
+          uniqueSlot: true,
+          requirements: '夺得一枚空缺果位'
+        },
+        { name: '中品果位', realmType: 'quota', uniqueSlot: true, parentIndex: 0 },
+        { name: '上品果位', realmType: 'quota', uniqueSlot: true, parentIndex: 1 },
+        {
+          name: '闰位·借果',
+          realmType: 'quota',
+          uniqueSlot: true,
+          parentIndex: 2,
+          requirements: '果位空缺时方可借位'
+        }
+      ]
+    }
   },
   {
     key: 'hero',
@@ -155,7 +215,7 @@ export const DEMO_ENTITIES: ReadonlyArray<SeedEntity> = [
     characterBirths: [{ timelineId: 'default', birthYear: 117 }],
     aliases: ['墨童子'],
     tags: ['人物'],
-    body: '墨童是演示「未连线角色」的次要人物：他没有与任何人物或势力建立关系。角色关系图会把他放进画布内主图下方的「未连线角色」区，这一区随画布一起缩放与平移，卡片也能单独拖拽；回到卡片视图后，他的关系行保持空白，可随时用「关联关系」按钮补一条。'
+    body: '墨童是演示「未连线角色」的次要人物：他没有与任何人物或势力建立关系。角色关系图会把他放进画布内主图下方的「未连线角色」区，这一区随画布一起缩放与平移，但托盘节点不能拖拽；回到卡片视图后，他的关系行保持空白，可随时用「关联关系」按钮补一条。'
   },
   {
     key: 'jian-bugu',
@@ -166,7 +226,7 @@ export const DEMO_ENTITIES: ReadonlyArray<SeedEntity> = [
     characterBirths: [{ timelineId: 'default', birthYear: 99 }],
     aliases: ['简翁'],
     tags: ['人物'],
-    body: '简不孤是断简盟的发起人，也是本指南演示「次要人物」子类的角色。联盟来去自由，成员以「属于」登记；本书示范里简不孤挂到断简盟，架构图上文心城的下级分支因此有一名直接成员。人物关系示范里，简不孤少年时指点过砚秋抄书与律法，以「师父」指向砚秋；又与焦尾生是多年对峙的「敌人」。'
+    body: '简不孤是断简盟的发起人，也是本指南演示「次要人物」子类的角色。联盟来去自由，成员以「属于」登记；本书示范里断简盟在势力架构图中直接作为根节点，简不孤以「属于」成为它的直接成员。人物关系示范里，简不孤少年时指点过砚秋抄书与律法，以「师父」指向砚秋；又与焦尾生是多年对峙的「敌人」。'
   },
   {
     key: 'jiao-weisheng',
@@ -184,11 +244,9 @@ export const DEMO_ENTITIES: ReadonlyArray<SeedEntity> = [
     entityType: 'item',
     subTypeName: '武器',
     name: '锻笔剑',
-    grade: '上品',
-    rank: 3,
     aliases: ['锻笔'],
     tags: ['器物'],
-    body: '锻笔剑是物品功法域「武器」子类示例。物品功法共六种子类（武器 / 功法 / 丹药 / 天赋 / 装备 / 材料），子类决定右栏上段出现哪组专属字段——武器填品阶 / 攻击力 / 耐久 / 重量 / 材质；品阶与档位随「武器」子类存放，不记在条目主档，改完点右栏底部「保存」落库。「品阶」是武器自身的等阶（如黄阶），通用的品阶 / 档位另作横向比较，两者并存。',
+    body: '锻笔剑是物品功法域「武器」子类示例。物品功法共六种子类（武器 / 功法 / 丹药 / 天赋 / 装备 / 材料），子类决定右栏上段出现哪组专属字段——武器填品阶（tier）/ 攻击力 / 耐久 / 重量 / 材质；专属字段随「武器」子类存放，不记在条目主档，改完点右栏底部「保存」落库。',
     itemFields: {
       tier: '黄阶',
       attack: '锋锐 +12',
@@ -202,11 +260,9 @@ export const DEMO_ENTITIES: ReadonlyArray<SeedEntity> = [
     entityType: 'item',
     subTypeName: '丹药',
     name: '九转墨丹',
-    grade: '上品',
-    rank: 1,
     aliases: ['墨丹'],
     tags: ['丹药'],
-    body: '九转墨丹是物品功法域「丹药」子类示例：右栏上段先填「品阶」（如丹阶上品），再填药效 / 副作用 / 炼制难度 / 保质期；品阶与档位随「丹药」子类存放，改完点底部「保存」落库。',
+    body: '九转墨丹是物品功法域「丹药」子类示例：右栏上段先填「品阶」（如丹阶上品），再填药效 / 副作用 / 炼制难度 / 保质期；专属字段随「丹药」子类存放，改完点底部「保存」落库。',
     itemFields: {
       tier: '丹阶上品',
       effect: '落笔成真',
@@ -220,11 +276,9 @@ export const DEMO_ENTITIES: ReadonlyArray<SeedEntity> = [
     entityType: 'item',
     subTypeName: '天赋',
     name: '过目成诵',
-    grade: '甲等',
-    rank: 2,
     aliases: ['过目不忘'],
     tags: ['天赋'],
-    body: '过目成诵是物品功法域「天赋」子类示例：天赋是有品阶的独立实体，品阶 / 档位随「天赋」子类存放；右栏上段先填「品阶」（如玄阶），另有天赋类型 / 觉醒条件 / 成长性 / 限制四项专属字段，改完点底部「保存」落库。',
+    body: '过目成诵是物品功法域「天赋」子类示例：天赋是有品阶的独立实体，专属字段随「天赋」子类存放；右栏上段先填「品阶」（如玄阶），另有天赋类型 / 觉醒条件 / 成长性 / 限制四项专属字段，改完点底部「保存」落库。',
     itemFields: {
       tier: '玄阶',
       talent_type: '记忆类',
@@ -238,11 +292,9 @@ export const DEMO_ENTITIES: ReadonlyArray<SeedEntity> = [
     entityType: 'item',
     subTypeName: '装备',
     name: '云纹墨甲',
-    grade: '中品',
-    rank: 2,
     aliases: ['墨甲'],
     tags: ['器物'],
-    body: '云纹墨甲是物品功法域「装备」子类示例：右栏上段先填「品阶」（如黄阶），再填增益属性 / 部位 / 套装 / 耐久；旧「防御力」已由「增益属性」取代，品阶 / 档位随「装备」子类存放，改完点底部「保存」落库。',
+    body: '云纹墨甲是物品功法域「装备」子类示例：右栏上段先填「品阶」（如黄阶），再填增益属性 / 部位 / 套装 / 耐久；旧「防御力」已由「增益属性」取代，专属字段随「装备」子类存放，改完点底部「保存」落库。',
     itemFields: {
       tier: '黄阶',
       buff: '墨气护体',
@@ -376,7 +428,7 @@ export const DEMO_ENTITIES: ReadonlyArray<SeedEntity> = [
     name: '断简盟',
     aliases: ['断简会'],
     tags: ['势力'],
-    body: '断简盟是势力域「联盟」子类示例，也是文心城中的散修结盟。联盟专属字段为形式 / 成员 / 宗旨 / 自由，改完点右栏底部「保存」落库。本书示范里文心城以「上级」指向断简盟，简不孤以「属于」挂在本盟；架构图只画势力，断简盟没有势力上级，因此直接作为根。',
+    body: '断简盟是势力域「联盟」子类示例，也是文心城中的散修结盟。联盟专属字段为组织形式 / 成员数 / 目标 / 自由度，改完点右栏底部「保存」落库。本书示范里文心城以「上级」指向断简盟，简不孤以「属于」挂在本盟；架构图只画势力，断简盟没有势力上级，因此直接作为根。',
     factionFields: {
       form: '松散结盟',
       members: '散修百余人',

@@ -10,9 +10,7 @@ import type {
 } from './worldEntityTypes'
 import { WORLD_ENTITY_TYPES, WORLDVIEW_SUBTYPE_FIELDS } from './worldEntityTypes'
 import { loadCustomFields, loadFactionFields, loadItemFields } from './worldEntitySubtypeFields'
-import { loadGradeRank, loadGradeRankMap } from './worldItemGradeRank'
 import { loadCharacterBirths, loadCharacterBirthsMap } from './worldCharacterAge'
-import type { ItemGradeRank } from './worldItemGradeRank'
 import { loadRelationSummaryMap } from './worldRefs'
 import { WV_SUBTYPE_TABLE } from './worldEntityShared'
 
@@ -62,7 +60,6 @@ interface WorldEntityDbRow {
 /** 数据库行 → 领域行（枚举非法值回退默认，避免脏数据击穿类型）。 */
 function toEntityRow(
   row: WorldEntityDbRow,
-  gradeRank?: ItemGradeRank,
   aliases: string[] = [],
   relations: WorldEntityRelationSummary[] = [],
   characterBirths: CharacterBirthAnchor[] = []
@@ -84,9 +81,6 @@ function toEntityRow(
     characterBirths,
     aliases,
     relations,
-    // 物品品阶由子分类表读出（第 3 批起 `world_item` 已下线），其余实体为空串 + 0。
-    grade: gradeRank?.grade ?? '',
-    rank: gradeRank?.rank ?? 0,
     revision: row.revision,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -125,8 +119,6 @@ function loadAliasMap(ids: readonly number[]): Map<number, string[]> {
  * 列出某书实体；可选按类型 / 子类分类 id 过滤（`subtypeId` 精确匹配）。
  * 排序：类型 → id，保证同类型内创建序稳定。
  *
- * 物品品阶（`grade` / `rank`）不在主表：命中 5 个预设子类时按 `presetKey` 批量从对应
- * 子分类表补齐（一次每子表一条查询），其余实体为空串 + 0。
  * 关系摘要（`relations`）由 `worldRefs.ts` 的 `loadRelationSummaryMap` 批量补齐
  * （出边 + 入边，出边在前）。
  */
@@ -151,9 +143,6 @@ export function listWorldEntities(
        WHERE ${where.join(' AND ')} ORDER BY e.entity_type, e.id`
     )
     .all(params) as WorldEntityDbRow[]
-  const gradeRanks = loadGradeRankMap(
-    rows.map((row) => ({ id: row.id, entityType: row.entityType, presetKey: row.presetKey }))
-  )
   const aliasMap = loadAliasMap(rows.map((row) => row.id))
   const relationMap = loadRelationSummaryMap(rows.map((row) => row.id))
   // 角色出生年：只对角色批量读（一条 IN），供卡片亲缘称谓按共同时间线比较年龄。
@@ -164,7 +153,6 @@ export function listWorldEntities(
   return rows.map((row) =>
     toEntityRow(
       row,
-      gradeRanks.get(row.id),
       aliasMap.get(row.id) ?? [],
       relationMap.get(row.id) ?? [],
       birthsMap.get(row.id) ?? []
@@ -215,7 +203,6 @@ export function getWorldEntity(id: number): WorldEntityDetail | null {
   return {
     ...toEntityRow(
       row,
-      loadGradeRank(row.entityType, row.presetKey, id),
       aliases,
       // 详情也填充关系摘要：悬停卡需要「关联关系」行，且摘要自带对端模块 / 预设键，
       // 可直接用于关系胶囊着色（与列表路径同一结构，避免渲染层再按 peerId 回查）。

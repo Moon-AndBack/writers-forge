@@ -2,9 +2,12 @@
 node_modules/
 
 # Build output（build/ 为 electron-builder 资源目录，图标由 scripts/generate-icon.mjs 生成）
+# 仅放行打包 / 窗口图标两个二进制文件，build/ 下其它生成物仍忽略。
 out/
 dist/
-build/
+build/*
+!build/icon.ico
+!build/icon.png
 
 # Logs
 *.log

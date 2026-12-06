@@ -71,7 +71,7 @@ function checkOrphanChildren(
       .all() as Array<{ rowid: number }>
     for (const row of rows) items.push(`${table}#${String(row.rowid)}`)
   }
-  // 子类专属子表孤儿行检查：世界观五类（批 K1）+ 物品功法 / 势力各六类 +
+  // 子类专属子表孤儿行检查：世界观五类（批 K1）+ 物品功法六类 / 势力五类 +
   // 通用自定义表（批 L1，第 5 批起一实体多行键值，按 entity_id 同样适用）。
   const subtypeTables = [
     'world_overview',
@@ -81,7 +81,11 @@ function checkOrphanChildren(
     'world_economy',
     ...Object.values(ITEM_SUBTYPE_TABLES),
     ...Object.values(FACTION_SUBTYPE_TABLES),
-    CUSTOM_TABLE
+    CUSTOM_TABLE,
+    // 境界体系结构（B-lite）：体系配置一实体一行、境界一实体多行；未配置实体没有行，
+    // 只检查「有子行、主表无实体」的孤儿，不要求每个 power_system 都有结构行。
+    'world_power_structure',
+    'world_power_realm'
   ]
   for (const table of subtypeTables) {
     if (!has(table)) continue

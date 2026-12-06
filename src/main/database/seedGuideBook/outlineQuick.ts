@@ -47,7 +47,8 @@ export const OUTLINE_QUICK_GROUPS: readonly SeedOutlineGroup[] = [
           seedBulletList([
             '活动栏共 11 个模块：章节、大纲、剧情、五个设定域，再加时间线、伏笔、灵感。',
             'Ctrl+1–9 切前九个模块；伏笔与灵感没有数字键；当前模块有未保存草稿时，先问保存还是放弃。',
-            '五个设定域、伏笔、灵感没有左栏；窗口过窄时右栏强制隐藏，右栏按钮同时禁用。'
+            '五个设定域、伏笔、灵感没有左栏；窗口过窄时右栏强制隐藏，右栏按钮同时禁用。',
+            '境界体系没有子类字段，右栏上卡是主大类 / 附加机制 / 境界列表；其它四域按子类显示字段。'
           ])
         ])
       }
@@ -139,9 +140,7 @@ export const OUTLINE_QUICK_GROUPS: readonly SeedOutlineGroup[] = [
         title: '右栏页签：章节六项 / 大纲四项',
         doc: seedOutlineDoc([
           seedHeading('要点'),
-          seedParagraph(
-            '章节与大纲共用同一套右栏页签，只切换可见子集；页签顺序的唯一真源是 rightPaneTabSets。'
-          ),
+          seedParagraph('章节与大纲共用同一套右栏页签，只按模块切换可见子集，页签顺序固定。'),
           seedBulletList([
             '章节：大纲、剧情、伏笔、灵感、实体、AI，默认停在「大纲」。',
             '大纲：剧情、伏笔、灵感、实体，没有「大纲」与「AI」，实体排在最后。',

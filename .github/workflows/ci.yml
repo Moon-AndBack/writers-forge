@@ -25,8 +25,8 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          # package.json 未声明 engines，这里显式指定 LTS 版本。
-          node-version: '24'
+          # 与 .nvmrc / package.json engines 保持一致（Node 22 LTS）。
+          node-version: '22'
           cache: npm
 
       - name: Install dependencies
@@ -40,6 +40,9 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
+
+      - name: Build
+        run: npm run build
 
       - name: Format check
         run: npm run format:check

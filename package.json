@@ -1,6 +1,6 @@
 {
   "name": "writers-forge",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "productName": "Writer's Forge",
   "description": "Cross-platform desktop writing application built with Electron, TypeScript and React.",
   "author": "Moon-AndBack",
@@ -10,6 +10,9 @@
   },
   "license": "MIT",
   "private": true,
+  "engines": {
+    "node": ">=22"
+  },
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",

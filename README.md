@@ -20,7 +20,7 @@
 
 ## 环境要求
 
-- **Node.js ≥ 22**（`better-sqlite3` 的 `engines` 要求）
+- **Node.js 22**（与 `.nvmrc` / CI 一致；`package.json` 的 `engines` 要求 ≥22）
 - npm（随 Node.js 安装）
 - Windows / macOS / Linux
 
@@ -39,17 +39,15 @@ Electron 二进制镜像配置在 `package.json` 的 `config.electron_mirror`（
 
 如需更换镜像，按 `@electron/get` 的读取优先级从高到低为：`npm_config_electron_mirror`（环境变量）→ `NPM_CONFIG_ELECTRON_MIRROR` → `npm_package_config_electron_mirror`（即本仓库 `package.json`）→ `ELECTRON_MIRROR`。因此要覆盖本仓库配置，请使用 `npm_config_electron_mirror`；单独设置 `ELECTRON_MIRROR` 不会生效。
 
-### 生成应用图标（首次克隆后必做）
+### 生成 / 更新应用图标
 
-`build/` 目录未纳入版本库（已在 `.gitignore` 中整体忽略），其中的 `icon.svg` / `icon.png` / `icon.ico` 需在本地生成：
+`build/` 仅把打包所需的 `icon.png` / `icon.ico` 纳入版本库，其余生成物仍被 `.gitignore` 忽略；如需从 `icon.svg` 重新生成：
 
 ```bash
 npm run icon
 ```
 
-该脚本等价于 `node scripts/generate-icon.mjs`，零依赖，秒级完成。
-
-若跳过此步：开发态窗口图标会缺失（`src/main/window.ts` 读取 `build/icon.png`），且 `npm run build:win` 会因缺少 `build/icon.ico` 导致打包失败。
+该脚本等价于 `node scripts/generate-icon.mjs`，零依赖，秒级完成。首次克隆无需再手动生成图标；若 `icon.svg` 有更新，重跑脚本后一并提交两个图标文件即可。
 
 ## 常用命令
 

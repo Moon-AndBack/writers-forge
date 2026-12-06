@@ -1,9 +1,9 @@
-import { app, BrowserWindow, Menu } from 'electron'
+import { app, BrowserWindow, dialog, Menu } from 'electron'
 import { configureAppPaths } from './appPaths'
 import { closeDb, getDb } from './database'
 import { runDiagnostics } from './database/diagnostics'
 import { registerIpc } from './ipc'
-import { configureLogger, logger } from './logger'
+import { configureLogger, getLogFilePath, logger } from './logger'
 import { cleanupLegacyOneDriveClientId } from './onedrive/clientIdCleanup'
 import { registerResizeSnap } from './resizeSnap'
 import { applyThemeSource, readInitialThemeId } from './theme'
@@ -43,49 +43,56 @@ function startApplication(): void {
   })
 
   app.whenReady().then(() => {
-    log.info('app ready', {
-      version: app.getVersion(),
-      packaged: app.isPackaged,
-      platform: process.platform
-    })
-
-    // 自绘标题栏：移除系统应用菜单栏
-    Menu.setApplicationMenu(null)
-
-    // 初始化数据库（触发建表）并注册 IPC
+    // 启动初始化整体兜底：数据库 / IPC / 建窗任一步失败都不能留下「无窗口但仍持有
+    // 单实例锁」的半死进程（用户再次启动会被 second-instance 吞掉）。失败时弹框告知
+    // 日志位置并主动退出，释放单实例锁，让用户可以修复后重试。
     try {
+      log.info('app ready', {
+        version: app.getVersion(),
+        packaged: app.isPackaged,
+        platform: process.platform
+      })
+
+      // 自绘标题栏：移除系统应用菜单栏
+      Menu.setApplicationMenu(null)
+
+      // 初始化数据库（触发建表与迁移）并注册 IPC。迁移失败会从这里抛出。
       getDb()
+
+      // 主题 → DWM 材质明暗：必须在建窗前应用，保证首帧窗口材质即与持久化主题一致。
+      // 仅 Windows 写入 nativeTheme.themeSource；读取 / 应用异常均已在内部降级，不阻断启动。
+      applyThemeSource(readInitialThemeId())
+
+      // 一次性清理已下线的自定义 clientId；失败只记日志，不阻断启动。
+      cleanupLegacyOneDriveClientId()
+
+      // 数据健康自检：在数据库就绪（含 foreign_keys=ON）之后、窗口创建之前同步执行一次。
+      // 结果存主进程内存，供渲染层经 `diagnostics:get` 拉取——此时序保证渲染层挂载时
+      // 报告必然已就绪（getDb() 同步且早于 createMainWindow()），无竞态。
+      const diagnosticsReport = runDiagnostics()
+
+      registerIpc(diagnosticsReport)
+      log.info('IPC 注册完成')
+
+      const mainWindow = createMainWindow()
+      // 注册宽度磁吸监听（默认不启用，由书籍页 IPC 开启）
+      registerResizeSnap(mainWindow)
+
+      app.on('activate', () => {
+        // macOS：点击 Dock 图标且无窗口时重建
+        if (BrowserWindow.getAllWindows().length === 0) {
+          log.info('activate 且无窗口，重建主窗口')
+          registerResizeSnap(createMainWindow())
+        }
+      })
     } catch (error) {
-      log.error('数据库初始化失败', error)
-      throw error
+      log.error('启动初始化失败（数据库 / IPC / 窗口）', error)
+      dialog.showErrorBox(
+        '数据库初始化失败',
+        `Writer's Forge 启动失败，详细日志：\n${getLogFilePath()}\n\n应用将退出，请修复后重试。`
+      )
+      app.quit()
     }
-
-    // 主题 → DWM 材质明暗：必须在建窗前应用，保证首帧窗口材质即与持久化主题一致。
-    // 仅 Windows 写入 nativeTheme.themeSource；读取 / 应用异常均已在内部降级，不阻断启动。
-    applyThemeSource(readInitialThemeId())
-
-    // 一次性清理已下线的自定义 clientId；失败只记日志，不阻断启动。
-    cleanupLegacyOneDriveClientId()
-
-    // 数据健康自检：在数据库就绪（含 foreign_keys=ON）之后、窗口创建之前同步执行一次。
-    // 结果存主进程内存，供渲染层经 `diagnostics:get` 拉取——此时序保证渲染层挂载时
-    // 报告必然已就绪（getDb() 同步且早于 createMainWindow()），无竞态。
-    const diagnosticsReport = runDiagnostics()
-
-    registerIpc(diagnosticsReport)
-    log.info('IPC 注册完成')
-
-    const mainWindow = createMainWindow()
-    // 注册宽度磁吸监听（默认不启用，由书籍页 IPC 开启）
-    registerResizeSnap(mainWindow)
-
-    app.on('activate', () => {
-      // macOS：点击 Dock 图标且无窗口时重建
-      if (BrowserWindow.getAllWindows().length === 0) {
-        log.info('activate 且无窗口，重建主窗口')
-        registerResizeSnap(createMainWindow())
-      }
-    })
   })
 
   app.on('window-all-closed', () => {

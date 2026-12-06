@@ -74,7 +74,9 @@ import type {
   WindowMaterial
 } from './types/plot'
 import type { Api } from './types/window'
+import type { GuideBookRestoreResult } from '../shared/guideBook'
 import { worldEntityApi } from './api/worldEntity'
+import { worldPowerApi } from './api/worldPower'
 import { worldSubtypeApi } from './api/worldSubtype'
 import { chipColorsApi } from './api/chipColors'
 import { aiApi } from './api/ai'
@@ -114,6 +116,8 @@ const api = {
     update: (id: string, patch: UpdateBookPatch): Promise<BookRow | null> =>
       ipcRenderer.invoke('books:update', id, patch),
     delete: (id: string): Promise<boolean> => ipcRenderer.invoke('books:delete', id),
+    /** 恢复教学书（幂等）：书行已存在时不重复灌入 */
+    restoreGuide: (): Promise<GuideBookRestoreResult> => ipcRenderer.invoke('books:restoreGuide'),
     /**
      * 批量取全部书籍的真实统计（章数 / 定稿数 / 有效字数 / 进度），键为 bookId。
      * 书架一次性获取，避免逐书调 chapters:stats 的 N+1 IPC。
@@ -227,6 +231,8 @@ const api = {
   },
   /** 统一设定库：四域统一寻址（软删除）；含别名 / 长文本 / 标签 / 引用 / 境界体系 */
   worldEntity: worldEntityApi,
+  /** 境界体系结构：主大类 + 附加机制 + 境界列表（整体替换） */
+  worldPower: worldPowerApi,
   /** 统一设定库：子类分类表（预设 21 条 + 用户自定义，软删除） */
   worldSubtype: worldSubtypeApi,
   /** 胶囊配色表（26 行：21 预设子类 + 5 模块兜底），全局只读 */

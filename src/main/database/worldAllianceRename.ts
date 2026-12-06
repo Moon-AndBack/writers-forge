@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3'
+import { renameWorldSubtypePreset } from './worldSubtypeRenameSupport'
 
 /**
  * 一次性迁移：势力预设子类「散修联盟」改名「联盟」。
@@ -6,15 +7,15 @@ import type Database from 'better-sqlite3'
  * 背景（用户确认，仅改名）：势力 C 批终版五类为 宗门 / 家族 / 王朝 / 商会 /
  * 联盟，其中第五类的预设展示名由「散修联盟」简化为「联盟」；路由键
  * `preset_key = 'alliance'`、专属子表 `world_alliance`、字段白名单与配色路由
- * 一律按 `preset_key`，均不受影响；实体挂载（`subtype_id` 外键）也不动。
+ * 一律按 `preset_key`，均不受影响。
  *
- * 手法（最小变更）：
- * - `UPDATE world_subtypes SET name / updated_at` 按
- *   `entity_type = 'faction' AND preset_key = 'alliance'` 全书改名存量预设行
+ * 手法：
+ * - 按 `entity_type = 'faction' AND preset_key = 'alliance'` 逐书改名存量预设行
  *   （含已软删行：复活仍由 `ensurePresetSubtypes` 的 `INSERT OR IGNORE` 口径决定，
- *   本迁移不碰 `deleted_at`；自定义分类 `preset_key = ''` 不在匹配内，不动）；
- * - 唯一键为 `(book_id, entity_type, name)`，改名后仍满足「一书一类型一名一行」，
- *   不新增、不删除任何行。
+ *   本迁移不碰 `deleted_at`；自定义分类 `preset_key = ''` 不在匹配内）；
+ * - 唯一键 `(book_id, entity_type, name)` 冲突时兜底：占用行是自定义分类则把实体
+ *   改指预设行并物理删除占用行；是其它预设则跳过该书并 `log.warn`，**绝不让启动失败**。
+ *   本改名键不变，`chip_colors` 同步为空操作。
  *
  * 幂等：settings 键 `worldFaction:allianceRename:v1` 守卫（只执行一次）。
  * 整体事务包裹，任一步失败即回滚且不置键，下次启动自动重试。
@@ -32,9 +33,6 @@ const ENTITY_TYPE = 'faction'
 const PRESET_KEY = 'alliance'
 const NEW_NAME = '联盟'
 
-/** 毫秒精度时间戳（与 `worldSubtypes.ts` 的分类读写口径一致）。 */
-const NOW = `strftime('%Y-%m-%d %H:%M:%f', 'now')`
-
 /** 写入迁移守卫键（迁移内直读写，避免重入 `getDb()`）。 */
 function markMigrationDone(instance: Database.Database): void {
   instance
@@ -51,19 +49,13 @@ export function migrateWorldAllianceRename(instance: Database.Database): void {
   if (done) return
 
   instance.transaction(() => {
-    // 分类表缺失时此语句抛错，故先探测（与 `migrateWorldDemonicDrop` 同口径）。
-    const hasSubtypes = instance
-      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'world_subtypes'")
-      .get()
-    if (hasSubtypes) {
-      instance
-        .prepare(
-          `UPDATE world_subtypes
-           SET name = ?, updated_at = ${NOW}
-           WHERE entity_type = ? AND preset_key = ?`
-        )
-        .run(NEW_NAME, ENTITY_TYPE, PRESET_KEY)
-    }
+    // 表缺失 / 同名自定义分类占用 / 其它预设占用均在共享实现内兜底。
+    renameWorldSubtypePreset(instance, {
+      entityType: ENTITY_TYPE,
+      oldKey: PRESET_KEY,
+      newKey: PRESET_KEY,
+      newName: NEW_NAME
+    })
     // 置迁移键（与改名同事务，失败一并回滚）。
     markMigrationDone(instance)
   })()

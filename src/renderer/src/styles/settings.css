@@ -204,6 +204,14 @@
   margin-left: auto;
 }
 
+/* 静态只读值（如已确定的云服务商）：不使用控件外观，避免误导为可交互。 */
+.settings-static-value {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
 /* 宽控件行（API Key / 自定义上下文窗口）：控件换到说明下方整行排列，
    避免两栏后内容列变窄时把左侧说明压成一条竖线。 */
 .settings-row--stack {

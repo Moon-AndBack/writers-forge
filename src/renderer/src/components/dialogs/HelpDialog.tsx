@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router-dom'
+import { GUIDE_BOOK_ID } from '../../../../shared/guideBook'
 import { Button, Modal } from '../ui'
 import '../../styles/components/help-dialog.css'
 
@@ -8,6 +10,8 @@ export interface HelpDialogProps {
   open: boolean
   /** 关闭回调（底栏「关闭」/ 标题区 × / 遮罩 / Esc）。 */
   onClose: () => void
+  /** 首启引导未完成：教学书入口禁用（此时路由会重定向回欢迎页）。 */
+  guideLocked?: boolean
 }
 
 /** 快捷键分组配置：键名保持字面量，交由 i18next 的类型增强校验。 */
@@ -43,7 +47,9 @@ const SHORTCUT_GROUPS = [
       { action: 'shortcuts.lists.activate', keys: 'shortcuts.lists.activateKeys' },
       { action: 'shortcuts.lists.confirm', keys: 'shortcuts.lists.confirmKeys' },
       { action: 'shortcuts.lists.cancel', keys: 'shortcuts.lists.cancelKeys' },
-      { action: 'shortcuts.lists.move', keys: 'shortcuts.lists.moveKeys' }
+      { action: 'shortcuts.lists.move', keys: 'shortcuts.lists.moveKeys' },
+      { action: 'shortcuts.lists.focusMove', keys: 'shortcuts.lists.focusMoveKeys' },
+      { action: 'shortcuts.lists.aiSend', keys: 'shortcuts.lists.aiSendKeys' }
     ]
   }
 ] as const
@@ -51,8 +57,8 @@ const SHORTCUT_GROUPS = [
 type ShortcutGroup = (typeof SHORTCUT_GROUPS)[number]
 
 /**
- * 双栏配置：左栏「全局 + 列表与输入框」（9 条），右栏「编辑器」（7 条），
- * 两栏行数接近，避免一栏明显长于另一栏。
+ * 双栏配置：左栏「全局 + 列表与输入框」（11 条），右栏「编辑器」（7 条）；
+ * 列表与输入框合并承载焦点移动 / AI 输入两条，保持快捷键表按交互域分组。
  */
 const SHORTCUT_COLUMNS: ReadonlyArray<{ id: string; groups: readonly ShortcutGroup[] }> = [
   { id: 'global-lists', groups: [SHORTCUT_GROUPS[0], SHORTCUT_GROUPS[2]] },
@@ -81,11 +87,11 @@ function useAppVersion(): string {
 
   useEffect(() => {
     let cancelled = false
-    void window.api.app
-      .getVersion()
+    // 可选链兜底：preload 缺失 / 非 Electron 预览时不让整个帮助弹窗崩溃。
+    Promise.resolve(window.api?.app?.getVersion?.())
       .then((value) => {
         if (cancelled) return
-        setVersion(value.trim() === '' ? '—' : value)
+        setVersion(typeof value === 'string' && value.trim() !== '' ? value : '—')
       })
       .catch(() => {
         if (!cancelled) setVersion('—')
@@ -96,6 +102,46 @@ function useAppVersion(): string {
   }, [])
 
   return version
+}
+
+/** 教学书状态：是否存在 / 首次读取中。 */
+interface GuideBookState {
+  exists: boolean
+  loading: boolean
+}
+
+/**
+ * 读取教学书是否存在（帮助打开时刷新一次）。
+ * 只读 `books:list`，不新增专用 IPC；读取失败按「不存在」处理，展示恢复入口。
+ */
+function useGuideBook(open: boolean): GuideBookState {
+  const [state, setState] = useState<GuideBookState>({ exists: false, loading: true })
+
+  useEffect(() => {
+    if (!open) return undefined
+    const books = window.api?.books
+    if (!books) {
+      // 微任务写入，避免 effect 内同步 setState（react-hooks/set-state-in-effect）。
+      void Promise.resolve().then(() => setState({ exists: false, loading: false }))
+      return undefined
+    }
+    let cancelled = false
+    books
+      .list()
+      .then((rows) => {
+        if (!cancelled) {
+          setState({ exists: rows.some((row) => row.id === GUIDE_BOOK_ID), loading: false })
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setState({ exists: false, loading: false })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open])
+
+  return state
 }
 
 /**
@@ -139,11 +185,41 @@ function ShortcutTable({ groups }: { groups: readonly ShortcutGroup[] }) {
  * 关于信息横向排列。外壳复用 `Modal` + `Window`，关闭由底栏主按钮、
  * 标题区 ×、遮罩与 Esc 共同承担；`help` 命名空间承载全部文案。
  */
-export default function HelpDialog({ open, onClose }: HelpDialogProps) {
+export default function HelpDialog({ open, onClose, guideLocked = false }: HelpDialogProps) {
   const { t } = useTranslation('help')
+  const navigate = useNavigate()
   const version = useAppVersion()
+  const guide = useGuideBook(open)
+  const [restoringGuide, setRestoringGuide] = useState(false)
+  const [guideRestoreFailed, setGuideRestoreFailed] = useState(false)
   const idBase = useId()
   const currentYear = new Date().getFullYear()
+
+  const canRestoreGuide = typeof window.api?.books?.restoreGuide === 'function'
+  const guideDisabled =
+    guideLocked || guide.loading || restoringGuide || (!guide.exists && !canRestoreGuide)
+
+  const openGuideRoute = (): void => {
+    onClose()
+    navigate(`/write/${encodeURIComponent(GUIDE_BOOK_ID)}`)
+  }
+
+  /** 教学书入口：已存在则关闭帮助并打开；缺失则先幂等恢复，再打开。 */
+  const handleGuide = (): void => {
+    if (guideDisabled) return
+    if (guide.exists) {
+      openGuideRoute()
+      return
+    }
+    const restoreGuide = window.api?.books?.restoreGuide
+    if (!restoreGuide) return
+    setRestoringGuide(true)
+    setGuideRestoreFailed(false)
+    void restoreGuide()
+      .then(() => openGuideRoute())
+      .catch(() => setGuideRestoreFailed(true))
+      .finally(() => setRestoringGuide(false))
+  }
 
   return (
     <Modal
@@ -174,6 +250,34 @@ export default function HelpDialog({ open, onClose }: HelpDialogProps) {
               <ShortcutTable key={column.id} groups={column.groups} />
             ))}
           </div>
+        </section>
+
+        <section className="help-section" aria-labelledby={`${idBase}-guide`}>
+          <h2 className="help-section__title" id={`${idBase}-guide`}>
+            {t('sections.guide')}
+          </h2>
+          <div className="help-guide">
+            <p className="help-guide__desc">{t('guide.description')}</p>
+            <Button
+              variant="secondary"
+              disabled={guideDisabled}
+              loading={restoringGuide}
+              onClick={handleGuide}
+            >
+              {restoringGuide
+                ? t('guide.restoring')
+                : guide.loading
+                  ? t('guide.loading')
+                  : guide.exists
+                    ? t('guide.open')
+                    : t('guide.restore')}
+            </Button>
+          </div>
+          {guideRestoreFailed ? (
+            <p className="help-guide__error" role="alert">
+              {t('guide.restoreFailed')}
+            </p>
+          ) : null}
         </section>
 
         <section className="help-section" aria-labelledby={`${idBase}-about`}>

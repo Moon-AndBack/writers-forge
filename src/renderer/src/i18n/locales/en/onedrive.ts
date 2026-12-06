@@ -11,8 +11,7 @@ const onedrive = {
   },
   provider: {
     label: 'Cloud provider',
-    description:
-      'Only OneDrive is currently supported. This provider choice is saved in local settings.',
+    description: 'Only OneDrive is currently supported; more providers will appear here later.',
     oneDrive: 'OneDrive'
   },
   account: {
