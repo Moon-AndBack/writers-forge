@@ -1,12 +1,12 @@
 # 数据库表分层规范
 
-Writer's Forge 的本地数据全部落在单个 SQLite 文件（`userData/writers-forge.db`），由 better-sqlite3 在 `getDb()` 首次打开时幂等建齐，并在同一次装配中执行一次性结构迁移。本文说明 **53 张表**的分层归属、关键列、子类预设与读写口径。
+Writer's Forge 的本地数据全部落在单个 SQLite 文件（`userData/writers-forge.db`），由 better-sqlite3 在 `getDb()` 首次打开时幂等建齐，并在同一次装配中执行一次性结构迁移。本文说明 **51 张表**的分层归属、关键列、子类预设与读写口径。
 
-真源声明：表名 / 列名的唯一真源是 DDL（`src/main/database/index.ts` + `src/main/database/schema/*.ts`，20 个文件），设计侧镜像为 `src/main/database/diagnostics/expected.ts`及其 4 个分片。本文与二者逐字对齐，**任何 DDL 改动须同时改三处**。
+真源声明：表名 / 列名的唯一真源是 DDL（`src/main/database/index.ts` + `src/main/database/schema/*.ts`，19 个文件），设计侧镜像为 `src/main/database/diagnostics/expected.ts`及其 4 个分片。本文与二者逐字对齐，**任何 DDL 改动须同时改三处**。
 
 ## 1. 表来源分布
 
-schema 目录下 20 个文件承载 49 张表；`settings` / `books` / `book_covers` / `book_cover_thumbs` 四张表由 `database/index.ts` 内联建表（`books` 为驼峰列名，与其余域的 snake_case 不同）。
+schema 目录下 19 个文件承载 47 张表；`settings` / `books` / `book_covers` / `book_cover_thumbs` 四张表由 `database/index.ts` 内联建表（`books` 为驼峰列名，与其余域的 snake_case 不同）。
 
 | schema 文件                      | 表                                                                                                                                                                  |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -29,27 +29,25 @@ schema 目录下 20 个文件承载 49 张表；`settings` / `books` / `book_cov
 | `worldItemSubtypes.ts`           | `world_weapon`、`world_skill`、`world_pill`、`world_talent`、`world_equipment`、`world_material`                                                                    |
 | `worldFactionSubtypes.ts`        | `world_sect`、`world_family`、`world_dynasty`、`world_guild`、`world_alliance`                                                                                      |
 | `worldCustom.ts`                 | `world_custom`                                                                                                                                                      |
-| `worldPowerStructure.ts`         | `world_power_structure`、`world_power_realm`                                                                                                                        |
 | `database/index.ts`（非 schema） | `settings`、`books`、`book_covers`、`book_cover_thumbs`                                                                                                             |
 
-合计：49 + 4 = **53**。注意 `world_entities` 由模板函数 `worldEntitiesTableDdl('world_entities')`（`schema/worldEntities.ts`）生成、`foreshadows` 由 `foreshadowsTableDdl('foreshadows')` 生成，**按 `CREATE TABLE` 字面量做正则会漏表**，统计表数一律以 `EXPECTED_TABLES` 为准。`world_power_system` / `world_demonic` / `world_ruleset` 已整表下线，不在上表。
+合计：47 + 4 = **51**。注意 `world_entities` 由模板函数 `worldEntitiesTableDdl('world_entities')`（`schema/worldEntities.ts`）生成、`foreshadows` 由 `foreshadowsTableDdl('foreshadows')` 生成，**按 `CREATE TABLE` 字面量做正则会漏表**，统计表数一律以 `EXPECTED_TABLES` 为准。`world_power_system` / `world_demonic` / `world_ruleset` 已整表下线；B-lite 的两张结构表本批下线，均不在上表。
 
 ## 2. 分层总览
 
-| 层              | 表数 | 代表表                                            | 判定依据                                             |
-| --------------- | ---- | ------------------------------------------------- | ---------------------------------------------------- |
-| L0 基础层       | 16   | `books`、`chapters`、`paragraphs`、`settings`     | 不含统一设定库语义的书稿 / 全局基础数据              |
-| L1 主表与附属   | 7    | `world_entities`、`world_subtypes`、`world_texts` | 五类实体共用的身份、分类与通用附属                   |
-| L1.5 自定义字段 | 1    | `world_custom`                                    | 用户自建子类的键值行                                 |
-| L2 模块子表     | 2    | `world_character`、`world_character_age`          | 模块级扩展表；`world_character_age` 按时间线一对多   |
-| L3 子分类表     | 16   | `world_overview` … `world_alliance`               | 按 `preset_key` 路由的一对一强类型子表               |
-| L3.5 关系边     | 1    | `world_refs`                                      | 实体间的有向语义边                                   |
-| L4 境界专表     | 2    | `world_power_structure`、`world_power_realm`      | 境界体系 B-lite：体系配置 + 境界行，内部关系实时推导 |
-| 剧情域          | 3    | `plot_lines`、`plot_scenes`                       | 独立两级结构，不复用卷章                             |
-| AI 域           | 2    | `ai_chat_sessions`、`ai_chat_messages`            | 按书归属的对话过程数据                               |
-| 旧实体域        | 3    | `entities`、`entity_aliases`、`entity_relations`  | 早期实体 CRUD，仅保留旧链路                          |
+| 层              | 表数 | 代表表                                            | 判定依据                                           |
+| --------------- | ---- | ------------------------------------------------- | -------------------------------------------------- |
+| L0 基础层       | 16   | `books`、`chapters`、`paragraphs`、`settings`     | 不含统一设定库语义的书稿 / 全局基础数据            |
+| L1 主表与附属   | 7    | `world_entities`、`world_subtypes`、`world_texts` | 五类实体共用的身份、分类与通用附属                 |
+| L1.5 自定义字段 | 1    | `world_custom`                                    | 用户自建子类的键值行                               |
+| L2 模块子表     | 2    | `world_character`、`world_character_age`          | 模块级扩展表；`world_character_age` 按时间线一对多 |
+| L3 子分类表     | 16   | `world_overview` … `world_alliance`               | 按 `preset_key` 路由的一对一强类型子表             |
+| L3.5 关系边     | 1    | `world_refs`                                      | 实体间的有向语义边                                 |
+| 剧情域          | 3    | `plot_lines`、`plot_scenes`                       | 独立两级结构，不复用卷章                           |
+| AI 域           | 2    | `ai_chat_sessions`、`ai_chat_messages`            | 按书归属的对话过程数据                             |
+| 旧实体域        | 3    | `entities`、`entity_aliases`、`entity_relations`  | 早期实体 CRUD，仅保留旧链路                        |
 
-分层求和：16 + 7 + 1 + 2 + 16 + 1 + 2 + 3 + 2 + 3 = **53**。
+分层求和：16 + 7 + 1 + 2 + 16 + 1 + 3 + 2 + 3 = **51**。
 
 ## 3. 各层详细说明
 
@@ -103,7 +101,7 @@ schema 目录下 20 个文件承载 49 张表；`settings` / `books` / `book_cov
 | `world_character`     | `entity_id`（PK/FK）、`gender`                  | 角色模块级字段：性别（预设 code 或自定义原文）；角色仍有 4 个预设子类，但**无角色专属子表**  |
 | `world_character_age` | `entity_id` + `timeline_id`（PK）、`birth_year` | 角色按时间线的出生年（带符号整数：纪前为负 / 元年 0 / 纪后为正）；同一角色可有多条时间线记录 |
 
-`world_character` 的行由触发器保证（见 §8）：只要有 `entity_type='character'` 的主行，就必有对应子行；`world_character_age` 由写入路径按时间线维护。`world_power_system` 已整表下线；`power_system` 实体本身仍无模块子表，其结构落在 L4 两张专表（见 §3.7）。
+`world_character` 的行由触发器保证（见 §8）：只要有 `entity_type='character'` 的主行，就必有对应子行；`world_character_age` 由写入路径按时间线维护。`world_power_system` 与 B-lite 的两张结构表均已整表下线；`power_system` 实体无模块子表，也没有结构专表，体系形态只写在正文。
 
 ### 3.5 L3 子分类表（16 张）
 
@@ -121,29 +119,15 @@ schema 目录下 20 个文件承载 49 张表；`settings` / `books` / `book_cov
 
 `world_refs`：`from_id`、`to_id`（均 FK `world_entities` CASCADE）、`semantic_code`（FK `world_semantic_codes(code)`）、`role`（补充说明）、`sort_order`、`valid_from`、`valid_to`、`note`、`CHECK (from_id <> to_id)`。三条命名索引分别服务按书、正向（`from_id, semantic_code`）、反向（`to_id, semantic_code`）。写入路径按语义码的 `from_type` / `to_type` 校验端点类型；两端均为角色时另做「同一对人物只允许一条关系」的应用层去重（无库级唯一约束）。
 
-### 3.7 L4 境界专表（2 张）
-
-境界体系 B-lite 结构：`world_power_structure`（一实体一行）+ `world_power_realm`（一实体多行），均为 `CREATE ... IF NOT EXISTS`、无回填。
-
-| 表                      | 关键列                                                                                                                                           | 设计意图                                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `world_power_structure` | `entity_id`（PK/FK CASCADE）、`main_type`、`plugins_json`（JSON 数组，`CHECK json_valid`）、`updated_at`                                         | 主大类 6 类 + 附加机制 7 项；`main_type = ''` 表示未配置                                   |
-| `world_power_realm`     | `id`、`entity_id`（FK CASCADE）、`name`、`sort_order`、`realm_type`、`parent_realm_id`（自引用 SET NULL）、`requirements`、`cost`、`unique_slot` | 境界行；`realm_type` 为 `sequence` / `branch` / `quota` / `parallel`，`unique_slot` 仅 0/1 |
-
-- **无关系表**：内部父子关系由 `parent_realm_id + sort_order + realm_type` 在 `src/shared/powerSystem.ts` 实时推导，不写 `world_refs`；体系与角色 / 势力等外部实体的关系仍走 `world_refs`。
-- **整体替换**：保存时事务内删除该实体全部境界行与结构行，再按提交顺序插入并回填父 id，随后刷新 `world_entities.updated_at` + `revision + 1`。
-- **校验**：父环、空名 / 重名、唯一名额冲突、超长文本在数据层拒绝；老库 `power_system` 实体首读返回 `configured = false`，不自动补行。
-- **旧表下线**：`world_power_paths` / `world_power_tiers` / `world_power_transitions` / `world_character_powers` 四表在第 6 批 DROP；`world_power_system` 随后整表 DROP，均不在本层计数。
-
-### 3.8 剧情域（3 张）
+### 3.7 剧情域（3 张）
 
 `plot_lines`（`line_type` 8 型默认 `main`、`line_color` 默认 `purple`、`timeline_id` 默认 `default`、`default_origin`、`deleted_at`）→ `plot_scenes`（`line_id` NOT NULL / FK CASCADE、`time_text`/`time_year`/`time_desc`、`description` 纯文本 + `description_json` 富文本）两级结构；`time_year` 为**带符号整数**（负 = 纪前 / 0 = 元年 / 正 = 纪后，NULL = 未定年），展示层统一格式化为「纪前 N 年 / 元年 / 纪后 N 年」；`plot_scene_world_entities` 为场景 ↔ 设定库实体多对多连接表（`PRIMARY KEY (scene_id, entity_id)`）。剧情域**不复用**卷章与大纲表。
 
-### 3.9 AI 域（2 张）
+### 3.8 AI 域（2 张）
 
 `ai_chat_sessions`（`book_id`、`provider`、`model`、`title`、`created_at`、`updated_at`）按书归属（与章解耦）；`ai_chat_messages`（`session_id`、`chapter_id` 纯来源标记、`role` CHECK `system`/`user`/`assistant`、`content`、`status`、`action`、`usage_json`、`context_json`）。`context_json` 只存上下文类型 / 字数 / 前段片段，不存全文。无软删除，删除即物理删除并级联。
 
-### 3.10 旧实体域（3 张）
+### 3.9 旧实体域（3 张）
 
 `entities`（`book_id`、`name`、`type`、`description`）、`entity_aliases`、`entity_relations`（`entity_id`、`target_id`、`relation` 为自由文本）。这是统一设定库之前的实体 CRUD 三表，目前仅保留给旧链路；正文实体匹配已改走 `world_entities` + `world_aliases`（见 `database/entities.ts:270-273`），新功能不得再扩这两套并行结构。
 
@@ -151,31 +135,31 @@ schema 目录下 20 个文件承载 49 张表；`settings` / `books` / `book_cov
 
 真源 `database/worldSubtypes.ts` 的 `PRESET_WORLD_SUBTYPES`，由 `ensurePresetSubtypes(bookId)` 按书 `INSERT OR IGNORE` 幂等补齐（每本新书 21 行）。名称为数据常量（不译），`sortOrder` 在各模块内独立从 0 递增。
 
-| 类型         | 名称     | `preset_key`           | 落表                                                       |
-| ------------ | -------- | ---------------------- | ---------------------------------------------------------- |
-| worldview    | 世界概况 | `overview`             | `world_overview`                                           |
-| worldview    | 地理环境 | `geography`            | `world_geography`                                          |
-| worldview    | 文化背景 | `culture`              | `world_culture`                                            |
-| worldview    | 种族生物 | `race`                 | `world_race`                                               |
-| worldview    | 经济体系 | `economy`              | `world_economy`                                            |
-| item         | 武器     | `weapon`               | `world_weapon`                                             |
-| item         | 功法     | `skill`                | `world_skill`                                              |
-| item         | 丹药     | `pill`                 | `world_pill`                                               |
-| item         | 天赋     | `talent`               | `world_talent`                                             |
-| item         | 装备     | `equipment`            | `world_equipment`                                          |
-| item         | 材料     | `material`             | `world_material`                                           |
-| faction      | 宗门     | `sect`                 | `world_sect`                                               |
-| faction      | 家族     | `family`               | `world_family`                                             |
-| faction      | 王朝     | `dynasty`              | `world_dynasty`                                            |
-| faction      | 商会     | `guild`                | `world_guild`                                              |
-| faction      | 联盟     | `alliance`             | `world_alliance`                                           |
-| character    | 核心人物 | `character-core`       | 无专属子表（`world_character`）                            |
-| character    | 主要人物 | `character-primary`    | 无专属子表（`world_character`）                            |
-| character    | 次要人物 | `character-secondary`  | 无专属子表（`world_character`）                            |
-| character    | 背景人物 | `character-background` | 无专属子表（`world_character`）                            |
-| power_system | 境界体系 | `power_system`         | `world_power_structure` / `world_power_realm`（L4 结构表） |
+| 类型         | 名称     | `preset_key`           | 落表                            |
+| ------------ | -------- | ---------------------- | ------------------------------- |
+| worldview    | 世界概况 | `overview`             | `world_overview`                |
+| worldview    | 地理环境 | `geography`            | `world_geography`               |
+| worldview    | 文化背景 | `culture`              | `world_culture`                 |
+| worldview    | 种族生物 | `race`                 | `world_race`                    |
+| worldview    | 经济体系 | `economy`              | `world_economy`                 |
+| item         | 武器     | `weapon`               | `world_weapon`                  |
+| item         | 功法     | `skill`                | `world_skill`                   |
+| item         | 丹药     | `pill`                 | `world_pill`                    |
+| item         | 天赋     | `talent`               | `world_talent`                  |
+| item         | 装备     | `equipment`            | `world_equipment`               |
+| item         | 材料     | `material`             | `world_material`                |
+| faction      | 宗门     | `sect`                 | `world_sect`                    |
+| faction      | 家族     | `family`               | `world_family`                  |
+| faction      | 王朝     | `dynasty`              | `world_dynasty`                 |
+| faction      | 商会     | `guild`                | `world_guild`                   |
+| faction      | 联盟     | `alliance`             | `world_alliance`                |
+| character    | 核心人物 | `character-core`       | 无专属子表（`world_character`） |
+| character    | 主要人物 | `character-primary`    | 无专属子表（`world_character`） |
+| character    | 次要人物 | `character-secondary`  | 无专属子表（`world_character`） |
+| character    | 背景人物 | `character-background` | 无专属子表（`world_character`） |
+| power_system | 境界体系 | `power_system`         | 无专属子表（只有正文描述）      |
 
-5 + 6 + 5 + 4 + 1 = **21**。境界体系不显示分类选择器，写入时由 `resolveDefaultSubtypeId` 自动补该默认分类；该分类不再走 L3 子类字段，体系结构落在 L4 两表。
+5 + 6 + 5 + 4 + 1 = **21**。境界体系不显示分类选择器，写入时由 `resolveDefaultSubtypeId` 自动补该默认分类；该分类不承载专属字段，体系形态只写在正文。
 
 ## 5. 关键设计规则
 
@@ -183,7 +167,7 @@ schema 目录下 20 个文件承载 49 张表；`settings` / `books` / `book_cov
 
 **5.2 子类三层互斥。** 任一实体只能是三者之一：未分类（`subtype_id IS NULL`）、预设子类（`preset_key` 非空）、自定义子类（`subtype_id` 非空且 `preset_key = ''`）。三者对应的字段落点互不重叠——未分类不写任何子表，预设写 L3 对应表，自定义写 `world_custom`。`worldEntitySubtypeFields.ts` 的 `resolveTarget` 是这条规则的单点实现。
 
-**5.3 模块层表始终有行。** `world_character` 不允许出现「有主行无子行」：由 §8 的触发器在插入与类型变更时补建。注意这只覆盖 L2，**L3 子分类表不预建空行**（预设子类在创建 / 子类变更 / 首次写字段时才 `INSERT OR IGNORE`），`world_custom` 更是只在写入字段时产生行。`world_power_system` 已下线；L4 境界结构同样不预建空行，首次保存才产生结构行与境界行。
+**5.3 模块层表始终有行。** `world_character` 不允许出现「有主行无子行」：由 §8 的触发器在插入与类型变更时补建。注意这只覆盖 L2，**L3 子分类表不预建空行**（预设子类在创建 / 子类变更 / 首次写字段时才 `INSERT OR IGNORE`），`world_custom` 更是只在写入字段时产生行。`world_power_system` 与 B-lite 结构表均已下线，境界体系不预建任何结构行。
 
 **5.4 关系语义码是 18 个：组织四码 + 人物十四码。** 组织 / 通用四码 `superior`（上级）/ `subordinate`（下级）/ `peer`（平级）/ `belongs_to`（属于）的 `from_type` / `to_type` 为 `NULL`，真源 `database/worldSemanticCodes.ts`；人物十四码（`parent_of` / `child_of` / `mentor_of` / `apprentice_of` / `leader_of` / `reports_to` 六个有向码，`sibling_of` / `spouse_of` / `friend_of` / `ally_of` / `fellow_disciple_of` / `enemy_of` / `rival_of` / `lover_of` 八个对称码）的 `from_type = to_type = 'character'`，写入时校验两端必须是角色。人物码顺序 / 分组 / 反向映射真源为 `src/shared/worldRelationCodes.ts`。展示名真源为**渲染层 i18n**（`dossier` ns 的 `detail.relation.typeName.*` / `peerLabel.*`，入口 `pages/writer/dossier/useRelationLabels.ts`），口径是「直接描述对方身份」——`from` 是 `to` 的上级时，`from` 卡片显示「下级 对端名」、`to` 卡片显示「上级 对端名」；`belongs_to` 例外，胶囊不分方向、不分模块一律只显示对端名（无「属于 / 所属」前缀），「属于」只作为类型名出现在新增关系的类型下拉里。`src/shared/worldRelationCodes.ts` 的中文名只写进 `world_semantic_codes.note`，作未知 / 自定义码兜底。组织四码的 `from_type` / `to_type` 保持 `NULL`，某对模块能选哪些码由渲染层 `relationCodesForPair` 计算；人物组合只给十四码且不提供 `belongs_to`。新建引用时 `semanticCode` 必填；两端均为角色时数据层拒绝第二条关系（正 / 反向 / 对称镜像都算同一对）。
 
@@ -227,16 +211,16 @@ schema 目录下 20 个文件承载 49 张表；`settings` / `books` / `book_cov
 
 ## 9. 诊断层
 
-`diagnostics/expected.ts` 是**设计一侧的唯一真源**，导出 `EXPECTED_TABLES`（53 项，含逐表列清单）与 `EXPECTED_INDEXES`（48 个命名索引），并聚合 4 个分片：
+`diagnostics/expected.ts` 是**设计一侧的唯一真源**，导出 `EXPECTED_TABLES`（51 项，含逐表列清单）与 `EXPECTED_INDEXES`（46 个命名索引），并聚合 4 个分片：
 
 - `expectedWorldSubtypes.ts`：1 表 + 1 索引；
 - `expectedWorldviewSubtypes.ts`：5 表；
 - `expectedItemFactionSubtypes.ts`：11 表 + `world_custom` 1 表 + 1 索引；
-- `expectedWorldPowers.ts`：2 表 + 2 索引（`world_power_structure` / `world_power_realm`）。
+- `expectedWorldPowers.ts`：0 表 + 0 索引（B-lite 结构表已下线，空清单）。
 
 比对是**严格相等**（`diagnostics/structure.ts`）：表 / 列 / 索引缺失与多出**都**报问题（`structure.missingTable` / `extraTable` / `missingColumn` / `extraColumn` / `missingIndex` / `extraIndex`）。只比索引**名**集合，不比定义；`sqlite_%` 自动对象被过滤（`sqlite_sequence`、`sqlite_autoindex_*` 不算问题）。
 
-索引计数：基础清单 42 + 违禁词库 2 = 44，加 `world_subtypes` 1、`world_custom` 1、境界 2 = **48**。
+索引计数：基础清单 42 + 违禁词库 2 = 44，加 `world_subtypes` 1、`world_custom` 1 = **46**。
 
 DDL 变更同步清单（缺一即被自检误报）：
 
@@ -272,8 +256,6 @@ DDL 变更同步清单（缺一即被自检误报）：
 | L1.5    | `world_custom`                                                       | `worldCustom.ts`            | `worldCustomKeyValue.ts`、`worldEntitySubtypeFields.ts`                                       |
 | L2      | `world_character`                                                    | `worldEntities.ts`          | `worldEntityWrites.ts`（`gender`）                                                            |
 | L2      | `world_character_age`                                                | `worldEntities.ts`          | `worldCharacterAge.ts`                                                                        |
-| L4      | `world_power_structure`                                              | `worldPowerStructure.ts`    | `worldPowerStructureRead.ts`、`worldPowerStructureWrite.ts`                                   |
-| L4      | `world_power_realm`                                                  | `worldPowerStructure.ts`    | `worldPowerStructureRead.ts`、`worldPowerStructureWrite.ts`、`shared/powerSystem.ts`（推导）  |
 | L3      | 世界观 5 表                                                          | `worldWorldviewSubtypes.ts` | `worldEntityWrites.ts` / `worldEntityQueries.ts`（`WV_SUBTYPE_TABLE`）                        |
 | L3      | 物品 6 表                                                            | `worldItemSubtypes.ts`      | `worldEntitySubtypeFields.ts`                                                                 |
 | L3      | 势力 5 表                                                            | `worldFactionSubtypes.ts`   | `worldEntitySubtypeFields.ts`                                                                 |
@@ -292,6 +274,6 @@ DDL 变更同步清单（缺一即被自检误报）：
 5. **`subtype_id` 允许 NULL 是读侧兼容，不是写侧合法。** 读：未分类照常回显空子类名；写：IPC 拒绝 `null`（境界体系自动补默认分类），且未分类不接受任何子类字段。把「可空」直接读成「可以不选分类」是最常见的误解。
 6. **`books` 是 14 列且列为驼峰。** 无 `author` / `targetWords`（已由 `booksDropColumns.ts` 一次性 DROP）。粘贴列清单时不要归一化大小写。
 7. **统计表数别用正则。** `world_entities` 由 `worldEntitiesTableDdl()`、`foreshadows` 由 `foreshadowsTableDdl()` 模板生成，按 `CREATE TABLE` 字面量扫会漏表；统计一律以 `EXPECTED_TABLES` 为准。
-8. **境界结构不是子类字段。** `world_power_structure` / `world_power_realm` 是 L4 专表，不按 `preset_key` 路由，也不在 `world_custom`；旧 `world_power_system` 已 DROP，任何「境界体系走子类字段 / 空态」的旧描述都已过时。
+8. **境界体系只有正文。** 不拆主大类 / 附加机制 / 境界列表，体系形态、层级与突破条件都写在 `world_texts.body` / `body_json`。右栏只渲染正文卡与保存条，不显示上卡或空态；B-lite 的两张结构表已由 `worldPowerStructureDropOut.ts` 一次性 DROP（守卫键 `worldPower:structureDropOut:v1`），任何「境界走结构专表」的旧描述都已过时。
 
 最后核对：2026-12-07

@@ -81,11 +81,7 @@ function checkOrphanChildren(
     'world_economy',
     ...Object.values(ITEM_SUBTYPE_TABLES),
     ...Object.values(FACTION_SUBTYPE_TABLES),
-    CUSTOM_TABLE,
-    // 境界体系结构（B-lite）：体系配置一实体一行、境界一实体多行；未配置实体没有行，
-    // 只检查「有子行、主表无实体」的孤儿，不要求每个 power_system 都有结构行。
-    'world_power_structure',
-    'world_power_realm'
+    CUSTOM_TABLE
   ]
   for (const table of subtypeTables) {
     if (!has(table)) continue

@@ -76,7 +76,6 @@ import type {
 import type { Api } from './types/window'
 import type { GuideBookRestoreResult } from '../shared/guideBook'
 import { worldEntityApi } from './api/worldEntity'
-import { worldPowerApi } from './api/worldPower'
 import { worldSubtypeApi } from './api/worldSubtype'
 import { chipColorsApi } from './api/chipColors'
 import { aiApi } from './api/ai'
@@ -231,8 +230,6 @@ const api = {
   },
   /** 统一设定库：四域统一寻址（软删除）；含别名 / 长文本 / 标签 / 引用 / 境界体系 */
   worldEntity: worldEntityApi,
-  /** 境界体系结构：主大类 + 附加机制 + 境界列表（整体替换） */
-  worldPower: worldPowerApi,
   /** 统一设定库：子类分类表（预设 21 条 + 用户自定义，软删除） */
   worldSubtype: worldSubtypeApi,
   /** 胶囊配色表（26 行：21 预设子类 + 5 模块兜底），全局只读 */

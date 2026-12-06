@@ -3,7 +3,7 @@
  *
  * 单独成文件的原因：AGENTS §3 规定单文件 ≤500 行；日志随每批功能增长，
  * 故本文件只保留**当前版本 + 上一版**摘要，历史逐版记录全部放在文档目录：
- * `docs/seed-changelog/`（v3 → v214，按区间分文件，索引见该目录 README）。
+ * `docs/seed-changelog/`（v3 → v215，按区间分文件，索引见该目录 README）。
  *
  * 追溯旧版本、确认某功能由哪一版引入，请查上述文档；本文件不参与种子重建。
  *
@@ -12,10 +12,17 @@
  */
 
 /** 当前种子契约版本：`chapterSeed.ts` 的 `MIGRATION_KEY` 由此拼出（升版本 = 老库强制重灌）。 */
-export const CHAPTER_SEED_VERSION = 'v216'
+export const CHAPTER_SEED_VERSION = 'v217'
 
 /**
- * 最近版本变更日志（v216 / v215；更早版本见 `docs/seed-changelog/`）。
+ * 最近版本变更日志（v217 / v216；更早版本见 `docs/seed-changelog/`）。
+ *
+ * `v217`（境界体系回退普通版）：删除 B-lite 的 `world_power_structure` /
+ * `world_power_realm` 两表与右栏结构编辑，境界体系右栏不再渲染上卡，只保留
+ * 富文本正文。三套演示体系（文心九境 / 百艺殊途 / 果位与闰位）删除结构数据，
+ * 正文改为纯正文描述。教学书卷五第 9 章与大纲速查同步回退；老库结构表由
+ * `worldPowerStructureDropOut.ts` 一次性 DROP（守卫键
+ * `worldPower:structureDropOut:v1`）。升版本重灌教学书并重播演示实体。
  *
  * `v216`（教学书文案对齐批）：右栏实体只读详情描述删除已下线的「物品的品阶等
  * 分类字段」，改为「类型与类别、别名、首次与最后登场、全部关系，以及富文本正文」；
@@ -24,12 +31,5 @@ export const CHAPTER_SEED_VERSION = 'v216'
  * （`entity_id` / `epoch` / `scale` / `population`），数据保留。无教学书结构变化；
  * 升版本重灌教学书并重播演示实体。
  *
- * `v215`（物品字段收敛批）：物品实体严格以各子类清单为准，删除通用品阶 `grade` /
- * 档位 `rank`——五张预设子表（武器 / 功法 / 丹药 / 天赋 / 装备）DROP 两列，
- * 数据层 / IPC / 右栏面板 / 悬停卡 / 只读详情 / i18n 同步移除；保留各子类 `tier`
- * （品阶）等清单字段。旧值按用户确认丢弃。教学书卷五「子类与专属字段」物品段与
- * 大纲速查同步改为「仅 tier 等清单字段，无通用品阶 / 档位」。升版本重灌教学书并
- * 重播演示实体。
- *
- * v214 已迁至 `docs/seed-changelog/v214.md`；v213 及更早版本见该目录 README。
+ * v215 已迁至 `docs/seed-changelog/v215.md`；v214 及更早版本见该目录 README。
  */

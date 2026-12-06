@@ -1,4 +1,3 @@
-import type { WorldPowerStructureInput } from '../../shared/powerSystem'
 import type { CharacterBirthAnchor, WorldCustomFieldInput, WorldEntityType } from './worldEntities'
 
 /**
@@ -7,9 +6,8 @@ import type { CharacterBirthAnchor, WorldCustomFieldInput, WorldEntityType } fro
  *
  * 覆盖五大类（worldview / character / item / faction / power_system）：
  * - 世界观：砚境（世界）、文心城（地点）；两者之间以「上级」示范世界观参与关联关系；
- * - 境界体系：**3 个示例**——文心九境（线性九境）、百艺殊途（多轨并行）、
- *   果位与闰位（名额果位）；主大类 / 附加机制 / 境界列表走
- *   `world_power_structure` + `world_power_realm`（B-lite），不再写进正文；
+ * - 境界体系：**3 个示例**——文心九境（线性）、百艺殊途（多途径）、
+ *   果位与闰位（果位 / 闰位两类）；体系形态只写正文，右栏没有结构上卡；
  * - 角色：砚秋（核心人物）、笔灵（主要人物）、墨守拙（主要人物）、律无咎 / 简不孤 / 墨童（次要人物）、
  *   焦尾生（背景人物）；墨童没有任何关系，专门演示关系图的「未连线角色」；
  * - 物品功法：锻笔剑（`武器`）、九转墨丹（`丹药`）、过目成诵（`天赋`）、
@@ -25,7 +23,7 @@ import type { CharacterBirthAnchor, WorldCustomFieldInput, WorldEntityType } fro
  * 再把 `subtypeId` 交给 `createWorldEntity`；
  * 境界体系三条示例统一落默认分类「境界体系」（与新建口径一致）。
  * `kind` 列已废弃，物品 / 势力条目**不写**；`world_power_system` 整表下线后，
- * 境界体系改用 `powerStructure` 播种结构化字段（主大类 / 附加机制 / 境界列表）。
+ * 境界体系只有正文描述，不播种任何结构字段。
  */
 
 /** 示范实体定义。 */
@@ -47,8 +45,6 @@ export interface SeedEntity {
   factionFields?: Record<string, string>
   /** 自定义子类键值字段（第 5 批：任意字段名 + 文本值，整体替换）。 */
   customFields?: WorldCustomFieldInput[]
-  /** 境界体系结构（B-lite，仅 power_system 使用；整体替换写入）。 */
-  powerStructure?: WorldPowerStructureInput
 }
 
 /** 五大类示范实体。 */
@@ -84,32 +80,7 @@ export const DEMO_ENTITIES: ReadonlyArray<SeedEntity> = [
     name: '文心九境',
     aliases: ['九境'],
     tags: ['体系'],
-    body: '文心九境是线性体系示例：主大类为等级直升，境界从第一境逐级升到第九境，顺序固定、层层递进。右栏上卡选主大类、附加机制与境界列表，填完点底部「保存」落库；体系内部关系由父境界、顺序与境界类型实时推导。',
-    powerStructure: {
-      mainType: 'linear',
-      plugins: ['resource_cost'],
-      realms: [
-        { name: '第一境·开笔', requirements: '能静心临帖' },
-        { name: '第二境·凝墨', parentIndex: 0, requirements: '连续七日临帖不辍' },
-        { name: '第三境·成字', parentIndex: 1, requirements: '写出一幅完整字帖' },
-        { name: '第四境·成句', parentIndex: 2, requirements: '以文心驱动三句成文' },
-        {
-          name: '第五境·成篇',
-          parentIndex: 3,
-          requirements: '独立抄成一篇经文',
-          cost: '心力与墨锭各一'
-        },
-        { name: '第六境·立章', parentIndex: 4, requirements: '自撰一章并得师长认可' },
-        {
-          name: '第七境·通卷',
-          parentIndex: 5,
-          requirements: '通读并校勘一卷残卷',
-          cost: '校勘百卷的目力'
-        },
-        { name: '第八境·化境', parentIndex: 6, requirements: '将墨意化入自身笔迹' },
-        { name: '第九境·文心', parentIndex: 7, requirements: '以文心照见一城文字' }
-      ]
-    }
+    body: '文心九境是线性体系示例：境界从第一境逐级升到第九境，顺序固定、层层递进。境界体系只有正文描述，右栏没有上卡，体系形态直接写在这里，点底部「保存」落库。'
   },
   {
     key: 'power-paths',
@@ -118,19 +89,7 @@ export const DEMO_ENTITIES: ReadonlyArray<SeedEntity> = [
     name: '百艺殊途',
     aliases: ['殊途'],
     tags: ['体系'],
-    body: '百艺殊途是多轨并行体系示例：主大类为多轨并行，剑修与书修各有一条独立境界序列，互不覆盖。境界列表里两条轨道各以自己的首境为根，轨道内按父境界向下延伸；附加机制开了多轨扩展，用来承载并行轨道。',
-    powerStructure: {
-      mainType: 'multitrack',
-      plugins: ['multitrack_extra'],
-      realms: [
-        { name: '剑修·剑心', realmType: 'parallel', requirements: '以剑意入定' },
-        { name: '剑修·剑意', parentIndex: 0, requirements: '一剑劈开三尺墨雾' },
-        { name: '剑修·剑境', parentIndex: 1, requirements: '剑心与剑意合一' },
-        { name: '书修·笔意', realmType: 'parallel', requirements: '落笔不滞' },
-        { name: '书修·文心', parentIndex: 3, requirements: '以文章打动一位读者' },
-        { name: '书修·书境', parentIndex: 4, requirements: '自成一卷可传之书' }
-      ]
-    }
+    body: '百艺殊途是多途径体系示例：同一体系下可以并行多条修行方向（如剑修 / 书修），每条方向有自己的境界序列与突破条件。境界体系只有正文描述，右栏没有上卡，体系形态直接写在这里，点底部「保存」落库。'
   },
   {
     key: 'power-fruit',
@@ -139,28 +98,7 @@ export const DEMO_ENTITIES: ReadonlyArray<SeedEntity> = [
     name: '果位与闰位',
     aliases: ['果位'],
     tags: ['体系'],
-    body: '果位与闰位是名额果位体系示例：主大类为名额果位，下品 / 中品 / 上品果位都是独占名额，同一位置只容一人。闰位·借果挂在果位序列之后，只有果位空缺时才能借位；每行境界都勾选「唯一名额」，借位条件写在突破条件里。',
-    powerStructure: {
-      mainType: 'quota',
-      plugins: ['unique_quota'],
-      realms: [
-        {
-          name: '下品果位',
-          realmType: 'quota',
-          uniqueSlot: true,
-          requirements: '夺得一枚空缺果位'
-        },
-        { name: '中品果位', realmType: 'quota', uniqueSlot: true, parentIndex: 0 },
-        { name: '上品果位', realmType: 'quota', uniqueSlot: true, parentIndex: 1 },
-        {
-          name: '闰位·借果',
-          realmType: 'quota',
-          uniqueSlot: true,
-          parentIndex: 2,
-          requirements: '果位空缺时方可借位'
-        }
-      ]
-    }
+    body: '果位与闰位演示特殊境界形态：果位是正位序列（下品 → 中品 → 上品），闰位是借位序列，只有果位空缺时才能借位。境界体系只有正文描述，右栏没有上卡，体系形态直接写在这里，点底部「保存」落库。'
   },
   {
     key: 'hero',

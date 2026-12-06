@@ -25,9 +25,9 @@
  *   `world_faction` 已于第 3 批下线，见文末说明）
  * - 关系属性表已于批「关系属性下线」移除（表由 `database/index.ts` 的
  *   `migrateDropWorldRefAttrs` 一次性 DROP），本清单不再包含
- * - 境界体系结构（2）→ `./expectedWorldPowers`（`world_power_structure` /
- *   `world_power_realm`；旧 `world_power_system` 由 `database/worldPowerSystemDropDown.ts`
- *   一次性 DROP，本清单不再包含）
+ * - 境界体系结构（0，已下线）→ `./expectedWorldPowers` 空分片（B-lite 的
+ *   `world_power_structure` / `world_power_realm` 由
+ *   `database/worldPowerStructureDropOut.ts` 一次性 DROP，本清单不再包含）
  * - 违禁词库（`clean_word_list`，全局共享词表、无书域 / 实体外键）→ `schema/cleanWords.ts`
  *   （旧工具明细表 `world_forbidden_words` / `world_substitutions` 已随该批下线：由
  *   `schema/cleanWords.ts` 的 `migrateDropLegacyWordTables` 一次性 DROP，本清单不再包含）
@@ -397,15 +397,15 @@ export const EXPECTED_TABLES: readonly ExpectedTable[] = [
       'note'
     ]
   },
-  // 境界体系结构（B-lite，2 表）：见 `./expectedWorldPowers`
+  // 境界体系结构（0，B-lite 两表已下线）：见 `./expectedWorldPowers`
   ...EXPECTED_POWER_TABLES
 ]
 
 /**
  * 设计命名索引清单（`sqlite_autoindex_*` 由 SQLite 自动生成，不在此列、自检时过滤）。
  * 计数：本文件静态清单 44（含违禁词库 2 + 伏笔 3 + 灵感 2）+ `./expectedWorldSubtypes` 1
- * + `./expectedWorldPowers` 2 + `./expectedItemFactionSubtypes` 1（`world_custom`）
- * = **48**。
+ * + `./expectedWorldPowers` 0 + `./expectedItemFactionSubtypes` 1（`world_custom`）
+ * = **46**。
  */
 export const EXPECTED_INDEXES: readonly string[] = [
   // schema/chapters.ts（7，含 1 个部分唯一索引）
@@ -467,6 +467,6 @@ export const EXPECTED_INDEXES: readonly string[] = [
   // schema/cleanWords.ts（2：检测热路径 enabled 前缀 / 来源过滤 + 按来源类别聚合）
   'idx_clean_word_list_enabled_category',
   'idx_clean_word_list_source_category',
-  // 境界体系结构（2 索引，分片见 `./expectedWorldPowers`）
+  // 境界体系结构（0 索引，B-lite 两表已下线；分片见 `./expectedWorldPowers`）
   ...EXPECTED_POWER_INDEXES
 ]

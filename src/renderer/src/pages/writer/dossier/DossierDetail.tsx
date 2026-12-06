@@ -20,7 +20,6 @@ import type {
 } from './dossierTree'
 import DossierBodyEditor from './DossierBodyEditor'
 import CharacterAgeFields from './CharacterAgeFields'
-import PowerSystemSummary from './PowerSystemSummary'
 import SubtypeFieldsPanel from './SubtypeFieldsPanel'
 
 export interface DossierDetailProps {
@@ -42,12 +41,12 @@ export interface DossierDetailProps {
 
 /**
  * 设定档案右栏详情面板（五域共用，按 module 参数化）
- * **上下两张卡片 + 底部保存条**：
+ * **上下两张卡片 + 底部保存条**（境界体系只有正文卡与保存条）：
  *
  * - **上段** `.dossier-fields-panel`：只放**子类表内字段**——世界观 / 物品功法 / 势力
  *   各自的专属字段组、自定义子类的键值字段（`SubtypeFieldsPanel`）；
- *   境界体系上卡为独立的体系结构摘要 / 编辑入口（`PowerSystemSummary`）；角色没有子类字段，
- *   上段只放按时间线独立的**出生年**（`CharacterAgeFields`）。名称 / 类别 / 别名 / 性别的
+ *   角色没有子类字段，上段只放按时间线独立的**出生年**（`CharacterAgeFields`）。
+ *   境界体系不渲染上卡（不显示空态），右栏只有下卡正文；名称 / 类别 / 别名 / 性别的
  *   编辑入口在中栏卡片铅笔弹窗 `DossierEditDialog`；标签与关系同样不在右栏展示；
  *   删除只在中栏卡片垃圾桶。
  * - **下段** `.dossier-body-panel`：富文本正文 `DossierBodyEditor`，
@@ -200,31 +199,30 @@ function DossierDetailForm({
   return (
     <>
       <div className="dossier-detail dossier-detail--split">
-        {/* `on-soft`：本卡片为 --soft-solid 底色，内部子类字段控件需换用
-            --control-on-soft 令牌，否则输入框与卡片同色、边界不可辨（见 form.css）。 */}
-        <div className="dossier-fields-panel on-soft">
-          {/* 角色没有子类专属字段，上段只放出生年；境界体系上段换成体系结构摘要 / 编辑；
-              其它三域维持子类字段面板。三者互斥，避免同时出现不相干的输入与空态。 */}
-          {detail.entityType === 'power_system' ? (
-            <PowerSystemSummary entityId={detail.id} entityName={detail.name} />
-          ) : detail.entityType === 'character' ? (
-            <div className="dossier-subtype-fields">
-              <CharacterAgeFields
-                bookId={detail.bookId}
-                entityId={detail.id}
-                values={draft.characterBirths}
-                onChange={handleCharacterBirthsChange}
+        {/* 境界体系只有正文：上卡完全不渲染（不显示空态）；其余四域照旧。
+            本卡片为 --soft-solid 底色，内部子类字段控件需换用 --control-on-soft
+            令牌，否则输入框与卡片同色、边界不可辨（见 form.css）。 */}
+        {detail.entityType === 'power_system' ? null : (
+          <div className="dossier-fields-panel on-soft">
+            {detail.entityType === 'character' ? (
+              <div className="dossier-subtype-fields">
+                <CharacterAgeFields
+                  bookId={detail.bookId}
+                  entityId={detail.id}
+                  values={draft.characterBirths}
+                  onChange={handleCharacterBirthsChange}
+                />
+              </div>
+            ) : (
+              <SubtypeFieldsPanel
+                detail={detail}
+                values={draft}
+                onChange={handleFieldsChange}
+                showEmptyHint
               />
-            </div>
-          ) : (
-            <SubtypeFieldsPanel
-              detail={detail}
-              values={draft}
-              onChange={handleFieldsChange}
-              showEmptyHint
-            />
-          )}
-        </div>
+            )}
+          </div>
+        )}
         <div className="dossier-body-panel">
           <DossierBodyEditor
             bookId={detail.bookId}

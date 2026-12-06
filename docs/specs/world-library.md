@@ -2,7 +2,7 @@
 
 Writer's Forge 的「世界观 / 角色 / 物品功法 / 势力 / 境界体系」五类设定，共用一张主表 `world_entities` 与一套子类、附属、关系体系，本文统称**统一设定库**。本文说明其领域模型、表结构、子类与字段白名单、关系语义、正文双列、胶囊配色链路、读写路径与界面落点。
 
-真源声明：结构以 `src/main/database/schema/worldEntities.ts`（模板 DDL）+ `schema/world{Worldview,Item,Faction}Subtypes.ts` / `schema/worldCustom.ts` / `schema/worldPowerStructure.ts` 为准；类型与枚举以 `src/main/database/worldEntityTypes.ts` 与 `src/shared/powerSystem.ts` 为准；子类预设以 `worldSubtypes.ts` 的 `PRESET_WORLD_SUBTYPES` 为准；字段白名单以 `src/shared/worldSubtypeFields.ts` 为准；语义码列表与字典 `note` 兜底名以 `src/shared/worldRelationCodes.ts` 为准（展示名见 §5，由渲染层 i18n 提供）。文档只做解释，冲突一律以代码为准。
+真源声明：结构以 `src/main/database/schema/worldEntities.ts`（模板 DDL）+ `schema/world{Worldview,Item,Faction}Subtypes.ts` / `schema/worldCustom.ts` 为准；类型与枚举以 `src/main/database/worldEntityTypes.ts` 为准；子类预设以 `worldSubtypes.ts` 的 `PRESET_WORLD_SUBTYPES` 为准；字段白名单以 `src/shared/worldSubtypeFields.ts` 为准；语义码列表与字典 `note` 兜底名以 `src/shared/worldRelationCodes.ts` 为准（展示名见 §5，由渲染层 i18n 提供）。文档只做解释，冲突一律以代码为准。
 
 ## 1. 领域模型总览
 
@@ -36,7 +36,7 @@ Writer's Forge 的「世界观 / 角色 / 物品功法 / 势力 / 境界体系�
               └────────────────────┘
 ```
 
-模块级子表只剩 1 张：`world_character`（仅 `gender`）。世界观 / 物品 / 势力的模块子表已在第 3 批下线；旧境界体系子表 `world_power_system`（仅 `kind`）已下线，其结构改由 L4 的 `world_power_structure` + `world_power_realm` 承载（B-lite，不走 L3 子类字段）。
+模块级子表只剩 1 张：`world_character`（仅 `gender`）。世界观 / 物品 / 势力的模块子表已在第 3 批下线；旧境界体系子表 `world_power_system`（仅 `kind`）已下线，境界体系只保留主表行与正文描述，不建任何结构表。
 
 **为什么是单表 + subtype，而不是五张表**
 
@@ -130,15 +130,15 @@ DDL 由 `worldEntitiesTableDdl('world_entities')` 生成，新库建表与两处
 
 五类的其余专属字段：
 
-| 模块                  | 落表                                          | 字段                                                           |
-| --------------------- | --------------------------------------------- | -------------------------------------------------------------- |
-| 角色                  | `world_character`（模块子表）                 | `gender`（预设 `male` / `female` 或自定义原文）                |
-| 境界体系              | `world_power_structure` + `world_power_realm` | 主大类（6 类）+ 附加机制（7 项）+ 境界行；不占用子类字段列     |
-| 物品预设 6 类         | 对应 L3 子表                                  | 各子类清单字段，均以 `tier`（品阶）开头；无通用品阶 / 档位字段 |
-| 物品 / 势力自定义子类 | `world_custom`（键值行）                      | 字段名与值均由用户填写                                         |
-| 世界观自定义子类      | 无                                            | 无专属字段存储，只可写正文 / 别名 / 标签 / 关系                |
+| 模块                  | 落表                          | 字段                                                           |
+| --------------------- | ----------------------------- | -------------------------------------------------------------- |
+| 角色                  | `world_character`（模块子表） | `gender`（预设 `male` / `female` 或自定义原文）                |
+| 境界体系              | 无专属子表                    | 只有正文描述（右栏不渲染上卡）                                 |
+| 物品预设 6 类         | 对应 L3 子表                  | 各子类清单字段，均以 `tier`（品阶）开头；无通用品阶 / 档位字段 |
+| 物品 / 势力自定义子类 | `world_custom`（键值行）      | 字段名与值均由用户填写                                         |
+| 世界观自定义子类      | 无                            | 无专属字段存储，只可写正文 / 别名 / 标签 / 关系                |
 
-**境界体系结构（B-lite）**：`world_power_structure` 一实体一行，存 `main_type`（`linear` / `qualitative` / `branch` / `quota` / `trigger` / `multitrack`）与 `plugins_json`（7 项附加机制）；`world_power_realm` 一实体多行，存 `name` / `sort_order` / `realm_type`（`sequence` / `branch` / `quota` / `parallel`）/ `parent_realm_id` / `requirements` / `cost` / `unique_slot`。内部关系由父境界 + 顺序 + 类型实时推导，不建关系表、不写 `world_refs`；保存为整体替换并刷新主表 `revision`。老库 `power_system` 实体首读为未配置（`configured = false`），不自动回填。
+**境界体系只有正文**：不拆主大类 / 附加机制 / 境界列表，体系形态、境界层级与突破条件都写在 `world_texts.body` / `body_json`。右栏只渲染正文卡与底部保存条，不显示上卡，也不显示「未配置」空态；B-lite 的两张结构表已由 `worldPowerStructureDropOut.ts` 一次性 DROP（守卫键 `worldPower:structureDropOut:v1`）。
 
 **自定义字段边界**（`CUSTOM_FIELD_LIMITS`）：单实体最多 **64** 行；字段名去首尾空白后 1–64 字符（`keyMaxLength = 64`）；字段值 ≤2000 字符（`valueMaxLength = 2000`）。写入语义为**整体替换**（先删后插），空数组即清空；空白键 / 重复键跳过，按 `sort_order, field_key` 读取。
 
@@ -236,7 +236,7 @@ DDL 由 `worldEntitiesTableDdl('world_entities')` 生成，新库建表与两处
 
 ## 8. 读写路径与 IPC 摘要
 
-数据层按职责拆分，`worldEntities.ts` 只做再导出（`worldEntityTypes` / `worldEntityMeta` / `worldRefs` / `worldEntityQueries` / `worldEntityWrites` / `worldSubtypeFields`）。读：`listWorldEntities(bookId, type?, subtypeId?)`、`getWorldEntity(id)`；写：`createWorldEntity` / `updateWorldEntity` / `deleteWorldEntity`，均包事务，子表行由触发器保证存在。境界体系结构单独走 `worldPowerStructureRead.ts`（`getWorldPowerStructure`）与 `worldPowerStructureWrite.ts`（`saveWorldPowerStructure`，整体替换 + 父环 / 唯一名额校验 + `updated_at` / `revision` 刷新）。
+数据层按职责拆分，`worldEntities.ts` 只做再导出（`worldEntityTypes` / `worldEntityMeta` / `worldRefs` / `worldEntityQueries` / `worldEntityWrites` / `worldSubtypeFields`）。读：`listWorldEntities(bookId, type?, subtypeId?)`、`getWorldEntity(id)`；写：`createWorldEntity` / `updateWorldEntity` / `deleteWorldEntity`，均包事务，子表行由触发器保证存在。境界体系无结构表，只有正文，不另走专属读写模块。
 
 IPC 共 **21 个** `worldEntity:*` 通道，按用途分五组：
 
@@ -247,7 +247,7 @@ IPC 共 **21 个** `worldEntity:*` 通道，按用途分五组：
 | 关系      | `listRefs` / `listIncomingRefs` / `listSemanticCodes` / `listRefsByBook` / `addRef` / `updateRef` / `removeRef` | 出边 / 入边 / 字典 / 全书 refs-only 关系 / 增改删                                       |
 | 登场位置  | `appearances`                                                                                                   | 按阅读序扫描章节正文，一次返回首次 + 最后（未登场为 `null`）                            |
 
-另有独立前缀：`worldSubtype:list|create|update|delete|ensurePresets`（5 个）、`worldPower:getStructure|saveStructure`（2 个，境界体系结构整体替换）与 `chipColors:list`（1 个）。入参校验口径统一：非法一律返回 `[]` / `null` / `false` / `{ ok: false, issues }`，不向渲染层抛异常；写失败记 error 日志后按通道语义回落。
+另有独立前缀：`worldSubtype:list|create|update|delete|ensurePresets`（5 个）与 `chipColors:list`（1 个）。入参校验口径统一：非法一律返回 `[]` / `null` / `false` / `{ ok: false, issues }`，不向渲染层抛异常；写失败记 error 日志后按通道语义回落。
 
 实体匹配不在本前缀：`entities:match(bookId, text)` 与 `entities:revision(bookId)` 的词表已切到 `world_entities` + `world_aliases`，通道名保留以兼容既有调用方。
 
@@ -275,7 +275,7 @@ IPC 共 **21 个** `worldEntity:*` 通道，按用途分五组：
 | `worldMap/`                                                                  | 全书关系大图页面层（`pages/writer/worldMap/`）：写作页三栏原位渲染（portal 分发到栏内插槽）、CanvasGraph 力导向画布适配（`worldMapCanvas`，四类形状 / 四组边 / 折叠）、左栏筛选搜索图例、只读分区 / 字段块详情与对端定位                                                                            |
 | `graph-canvas/`                                                              | 共享 Canvas 2D 关系图引擎：模型 / 可见集 / 折叠、`force` 力导向与 `layered` 确定性分层布局（`canvasGraphLayeredLayout`）、模拟 / 渲染 / 相机 / 键盘 / 主题与材质探针；三张关系图共用（`CanvasGraph` / `canvasGraphModel` / `canvasGraphSimulation` / `canvasGraphRender` / `useCanvasGraphCamera`） |
 
-正文高亮与悬停卡：`pages/writer/entities/entityHighlight.ts` 的 `EntityHighlight` 扩展按段落缓存匹配结果（键 = 书 + 词表版本 + 段落文本），装饰类名复用 `entityChipClass(type, presetKey)`；`pages/writer/entities/HoverCard.tsx` 按 `peerId` 走 `worldEntity:get` 取详情并内置 LRU 缓存。悬停卡有分类专属字段时加宽为两栏：左列名称 / 别名 / 摘要 / 登场 / 关系保持原窄卡内容宽，右列按 `presetKey` 白名单展示全部非空专属字段（物品列品阶等清单字段，角色按时间线列出出生年，自定义子类列 `customFields` 键值；境界体系结构不占子类字段列），空值隐藏、长文本换行不截断；非空字段使整卡宽 560，无字段保持 340；视口不足 620px 时字段区落到下方并以 1px 分隔线隔开，整卡超高时卡片内部滚动。字段数量并入 `contentKey`，详情异步到达后重新贴合锚点；切换实体时清空旧详情，避免旧字段 / 旧宽度残留。
+正文高亮与悬停卡：`pages/writer/entities/entityHighlight.ts` 的 `EntityHighlight` 扩展按段落缓存匹配结果（键 = 书 + 词表版本 + 段落文本），装饰类名复用 `entityChipClass(type, presetKey)`；`pages/writer/entities/HoverCard.tsx` 按 `peerId` 走 `worldEntity:get` 取详情并内置 LRU 缓存。悬停卡有分类专属字段时加宽为两栏：左列名称 / 别名 / 摘要 / 登场 / 关系保持原窄卡内容宽，右列按 `presetKey` 白名单展示全部非空专属字段（物品列品阶等清单字段，角色按时间线列出出生年，自定义子类列 `customFields` 键值；境界体系无专属字段），空值隐藏、长文本换行不截断；非空字段使整卡宽 560，无字段保持 340；视口不足 620px 时字段区落到下方并以 1px 分隔线隔开，整卡超高时卡片内部滚动。字段数量并入 `contentKey`，详情异步到达后重新贴合锚点；切换实体时清空旧详情，避免旧字段 / 旧宽度残留。
 
 **实体登场位置（首次 / 最后）**（2026-11）：数据由主进程 `match/entityAppearances.ts` 提供（`worldEntity:appearances(bookId)`，按阅读序扫描章节正文，词表复用 `entityMatcher`，实体名 + 别名都参与；按词表版本 / 结构签名 / 各章内容版本校验，必要时整书构建或增量重扫）。**一次阅读序遍历同时记录首次与最后**：首次只在未记录时写入，最后每次覆盖，不做第二遍正文扫描。渲染层 `useEntityAppearances` 按书缓存一次 IPC；章节正文保存成功后由 `useChapterDoc` 广播 `wf:entity-appearances-invalidate`，实体新建 / 更新 / 删除成功后由 `useDossierMutations` 调用同一失效入口，后台重取并保留旧值。设定档案卡（`DossierCard` 的 `info` 槽）、实体总览卡（`EntitiesOverviewPanel` 复用同卡）、悬停卡（关联行之前）、章节 / 大纲右栏只读详情（`AppearanceFields` 两个 `ReadonlyField`）与全书关系大图右栏详情均展示首次 + 最后；位置串共用 `AppearanceLine` + 共享 `PlaceLine`，由 `formatChapterPlace` + `useChapterLabels` 生成（编号数字词跟随界面语言），只到章、不可点击。展示规则统一封装在 `resolveAppearanceRows`：不同章显示首次、最后两行；同一章只显示首次一行；从未登场只显示一行弱化「尚未登场」；加载中 / 失败不渲染。编辑详情 / 编辑弹窗不显示登场。悬停卡把首次 / 最后的出现与高度并入 `contentKey`，异步到达后重新贴合锚点。
 
@@ -314,7 +314,7 @@ IPC 共 **21 个** `worldEntity:*` 通道，按用途分五组：
 - **旧 `entities` 三表仍在**：`entities` / `entity_aliases` / `entity_relations`（`schema/entities.ts`）与 `world_*` 体系并存，属历史遗留。`entities:list|get|create|update|delete` 仍服务旧表，新功能不得再写入；仅 `entities:match` / `entities:revision` 已切到统一设定库。后续清理批次统一下线旧表与旧通道。
 - **无聚合视图**：早期按类型的 5 个视图（`v_worldview` 等）零查询，已随第 2 批删除；当前**没有**跨模块聚合 / 统计视图，汇总需渲染层按 `entity_type` 拉取后自行归并。
 - **`subtype_id` 的 NULL 读写口径**：读路径兼容（`LEFT JOIN world_subtypes ... AND st.deleted_at IS NULL`，为 `NULL` 或指向已软删分类时回显空分类名，不丢行）；写路径视为非法 —— `create` 必须解析到合法分类（境界体系自动补默认），`update` 显式传 `null` 直接拒绝，仅境界体系的历史未分类行会在任意更新时补默认分类。老库 `NULL` 数据仍可编辑，但界面要求用户重新选类别。
-- **`kind` 字段已废弃**：`WorldEntityDetail.kind` 恒为空串，`Create/Update` 入参中的 `kind` 被忽略；子类真源为 `subtypeId`，`world_power_system.kind`（`powerKind`）已随整表下线，不再读写。境界体系的新结构不叫 `kind`：主大类存 `world_power_structure.main_type`，境界类型存 `world_power_realm.realm_type`。
+- **`kind` 字段已废弃**：`WorldEntityDetail.kind` 恒为空串，`Create/Update` 入参中的 `kind` 被忽略；子类真源为 `subtypeId`，`world_power_system.kind`（`powerKind`）已随整表下线，不再读写。境界体系不另设结构字段：体系形态、层级与条件都写在正文。
 - **已删列不可回读**：`summary`、`sub_type` 文本列、`status` / `source` / `visibility` / `parent_id` 均为一次性迁移删列，历史值已丢弃（简介并入正文）。
 - **世界观自定义子类无字段存储**：`world_custom` 仅承载 item / faction 的自定义子类，世界观自定义分类只能写正文 / 别名 / 标签 / 关系，右栏不出字段组。
 - **关系缺少库级唯一约束**：同一对人物由数据层拒绝第二条（正 / 反向 / 对称镜像都算同一对）；其余组合仍只能靠交互层置灰已关联项规避，脚本 / 批量导入路径需自行去重。

@@ -1,7 +1,7 @@
 /**
  * 统一设定库 · 数据层公共类型与枚举常量（五类统一寻址）。
  *
- * 结构真源见 `schema/worldEntities.ts` / `schema/worldPowerStructure.ts`。类型集中于此，
+ * 结构真源见 `schema/worldEntities.ts`。类型集中于此，
  * 由 `worldEntities.ts` 统一再导出，供 IPC / preload / 渲染层以单一入口取用。
  */
 

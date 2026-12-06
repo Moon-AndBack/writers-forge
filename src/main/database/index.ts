@@ -30,7 +30,6 @@ import { createOutlineItemsSchema } from './schema/outlineItems'
 import { createParagraphSchema } from './schema/paragraphs'
 import { createPlotSchema } from './schema/plot'
 import { createWorldEntitiesSchema } from './schema/worldEntities'
-import { createWorldPowerStructureSchema } from './schema/worldPowerStructure'
 import { createWorldSubtypesSchema } from './schema/worldSubtypes'
 import { createWorldCustomSchema } from './schema/worldCustom'
 import { createWorldFactionSubtypesSchema } from './schema/worldFactionSubtypes'
@@ -74,6 +73,7 @@ import { migrateWorldCustomToKeyValue } from './worldCustomKeyValue'
 import { migrateWorldTablesDropDown } from './worldTablesDropDown'
 import { migrateWorldEntityPowerSystemType } from './worldPowerSystemMigration'
 import { migrateWorldPowerSystemDropDown } from './worldPowerSystemDropDown'
+import { migrateWorldPowerStructureDropOut } from './worldPowerStructureDropOut'
 import { migrateWorldRefsHierarchy } from './worldRefsHierarchyMigration'
 import { migrateWorldRefsPruneDeletedEndpoints } from './worldRefsPruneDeletedEndpoints'
 import { migrateWorldTextsBodyJson } from './worldTextsBodyJsonBackfill'
@@ -236,10 +236,11 @@ export function getDb(): Database.Database {
     // 境界体系子表下线：老库一次性 `DROP TABLE world_power_system`（幂等、守卫键、失败回滚）。
     // 须在 `migrateWorldEntityPowerSystemType` 之后、种子之前（触发器同步重建，只保留 character 分支）。
     migrateWorldPowerSystemDropDown(instance)
-    // 境界体系新结构（B-lite）：`world_power_structure` + `world_power_realm`，幂等建表，
-    // 无回填（老库 `power_system` 实体首读为未配置）。须在下线旧子表之后、种子之前；
-    // 外键按表名指向 `world_entities`，后续主表重建迁移在 `foreign_keys = OFF` 下不触碰本表数据。
-    createWorldPowerStructureSchema(instance)
+    // 境界体系结构（B-lite）下线：老库一次性 DROP `world_power_realm` /
+    // `world_power_structure`（历史数据按用户确认丢弃；幂等、守卫键
+    // `worldPower:structureDropOut:v1`、失败回滚）。须在下线旧子表之后、
+    // 主表重建迁移与种子之前（新库从未建过这两张表）。
+    migrateWorldPowerStructureDropOut(instance)
     // 第 2 批：老库重建 `world_entities`，删除 `status` / `source` / `visibility` / `parent_id`
     // 四列、新增可空 `subtype_id`（并回填）；须在 power_system 迁移（靠旧列判定是否已迁移）
     // 之后、第 4 批删 `sub_type` 之前（幂等、守卫键、失败回滚）。
