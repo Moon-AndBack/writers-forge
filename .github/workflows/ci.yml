@@ -25,7 +25,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          # 与 .nvmrc / package.json engines 保持一致（Node 22 LTS）。
+          # 与 package.json engines（≥22）保持一致（Node 22 LTS）；本地开发可用 26（.nvmrc）。
           node-version: '22'
           cache: npm
 

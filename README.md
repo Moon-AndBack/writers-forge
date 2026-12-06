@@ -20,7 +20,7 @@
 
 ## 环境要求
 
-- **Node.js 22**（与 `.nvmrc` / CI 一致；`package.json` 的 `engines` 要求 ≥22）
+- **Node.js 22+**：本地开发可用 26（`.nvmrc`），CI 使用 22，`package.json` 的 `engines` 要求 ≥22
 - npm（随 Node.js 安装）
 - Windows / macOS / Linux
 
