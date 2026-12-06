@@ -25,16 +25,15 @@ import { createWorldEntitiesSchema, worldEntitiesTableDdl } from './schema/world
  * - `sub_type` **保留原值**（不丢信息，展示层自行忽略）；
  * - 软删行（`deleted_at` 非空）同样迁移；
  * - 转换后删除其在 `world_worldview` 的旧子行（老库；该表已于第 3 批下线，缺失时跳过，
- *   否则 `world.entityChildMismatch` 立即报错），
- *   并为所有 `power_system` 主行补建 `world_power_system` 子行（`OR IGNORE` 保留既有
- *   `kind`；简介列 `summary` 已下线，见 `worldEntitiesDropSummary.ts`）。
+ *   否则 `world.entityChildMismatch` 立即报错）；`world_power_system` 已下线，不再补子行。
  *
  * 幂等：settings 键 `worldEntities:powerSystemType:v1` 守卫（只执行一次）；若表结构已含
  * `power_system`（新库首启 / 迁移已完成但键丢失），只补数据 + 置键，不重建。
  * 整体事务包裹，任一步失败即回滚且不置键，下次启动自动重试。
  *
- * 调用位置：`database/index.ts` 的 `getDb()`，须在 `createWorldPowersSchema`（子表存在）
- * 与 `createPlotSchema` 之后、`seedDemoWorldEntities` 之前。
+ * 调用位置：`database/index.ts` 的 `getDb()`，须在主表建表
+ * 与 `createPlotSchema` 之后、`seedDemoWorldEntities` 之前（`world_power_system`
+ * 已下线，本迁移不再建子行，见 `worldPowerSystemDropDown.ts`）。
  */
 
 /** 一次性迁移守卫键。 */
@@ -81,7 +80,7 @@ function hasTable(instance: Database.Database, table: string): boolean {
   return Boolean(row)
 }
 
-/** 修复子表归属：删 `world_worldview` 误挂行（老库），补 `world_power_system` 子行（保留 kind；简介列已下线）。 */
+/** 修复子表归属：删 `world_worldview` 误挂行（老库）；`world_power_system` 已下线，不再补子行。 */
 function repairPowerSystemChildren(instance: Database.Database): void {
   if (hasTable(instance, 'world_worldview')) {
     instance.exec(
@@ -89,10 +88,6 @@ function repairPowerSystemChildren(instance: Database.Database): void {
        WHERE entity_id IN (SELECT id FROM world_entities WHERE entity_type = 'power_system')`
     )
   }
-  instance.exec(
-    `INSERT OR IGNORE INTO world_power_system (entity_id)
-     SELECT id FROM world_entities WHERE entity_type = 'power_system'`
-  )
 }
 
 /** 恢复 AUTOINCREMENT 序号：取旧序号与新最大 id 的较大者。 */

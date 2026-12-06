@@ -21,15 +21,16 @@
  * - `ai_chat_sessions` / `ai_chat_messages`（AI 对话会话 / 多轮消息；会话按书归属，
  *   消息的 `chapter_id` 为纯来源标记）→ `schema/aiChat.ts`
  * - `world_entities` / 模块子表 `world_character` / 通用附属表 → `schema/worldEntities.ts`
- *   （`world_power_system` 属第五类模块子表，清单见 `schema/worldPowers.ts` 分片；
- *   `world_worldview` / `world_item` / `world_faction` 已于第 3 批下线，见文末说明）
+ *   （`world_power_system` 已整表下线，见下文；`world_worldview` / `world_item` /
+ *   `world_faction` 已于第 3 批下线，见文末说明）
  * - 关系属性表已于批「关系属性下线」移除（表由 `database/index.ts` 的
  *   `migrateDropWorldRefAttrs` 一次性 DROP），本清单不再包含
- * - 境界体系表（1）→ `schema/worldPowers.ts`
+ * - 境界体系表（0，已下线）→ `./expectedWorldPowers` 空分片（`world_power_system`
+ *   由 `database/worldPowerSystemDropDown.ts` 一次性 DROP，本清单不再包含）
  * - 违禁词库（`clean_word_list`，全局共享词表、无书域 / 实体外键）→ `schema/cleanWords.ts`
  *   （旧工具明细表 `world_forbidden_words` / `world_substitutions` 已随该批下线：由
  *   `schema/cleanWords.ts` 的 `migrateDropLegacyWordTables` 一次性 DROP，本清单不再包含）
- * - 物品功法 / 势力子类子表（12）→ `schema/worldItemSubtypes.ts` / `schema/worldFactionSubtypes.ts`
+ * - 物品功法 / 势力子类子表（11）→ `schema/worldItemSubtypes.ts` / `schema/worldFactionSubtypes.ts`
  * - 用户自定义类型通用表（1，键值行式）→ `schema/worldCustom.ts`
  * - 子类分类表（1）→ `schema/worldSubtypes.ts`
  *
@@ -394,7 +395,7 @@ export const EXPECTED_TABLES: readonly ExpectedTable[] = [
       'note'
     ]
   },
-  // schema/worldPowers.ts（境界体系 1 表，分片见 `./expectedWorldPowers`）
+  // 境界体系已下线（0 表（已下线），分片见 `./expectedWorldPowers`）
   ...EXPECTED_POWER_TABLES
 ]
 
@@ -464,6 +465,6 @@ export const EXPECTED_INDEXES: readonly string[] = [
   // schema/cleanWords.ts（2：检测热路径 enabled 前缀 / 来源过滤 + 按来源类别聚合）
   'idx_clean_word_list_enabled_category',
   'idx_clean_word_list_source_category',
-  // schema/worldPowers.ts（0 索引，分片见 `./expectedWorldPowers`）
+  // 境界体系已下线（0 索引，分片见 `./expectedWorldPowers`）
   ...EXPECTED_POWER_INDEXES
 ]

@@ -22,10 +22,9 @@ export type EntityCardFieldSource =
   | { kind: 'custom'; key: string; value: string }
   | { kind: 'grade'; value: string }
   | { kind: 'rank'; value: number }
-  | { kind: 'powerKind'; value: string }
   | { kind: 'birth'; timelineId: string; birthYear: number }
 
-/** 收集悬停卡右栏的全部非空字段（顺序：预设字段 → 物品品阶 / 档位 → 体系类型 → 出生年 → 自定义键值）。 */
+/** 收集悬停卡右栏的全部非空字段（顺序：预设字段 → 物品品阶 / 档位 → 出生年 → 自定义键值）。 */
 export function collectEntityCardFieldSources(detail: EntityDetail): EntityCardFieldSource[] {
   const sources: EntityCardFieldSource[] = []
   for (const entry of collectPresetSubtypeFields(detail)) {
@@ -40,9 +39,6 @@ export function collectEntityCardFieldSources(detail: EntityDetail): EntityCardF
   const grade = detail.grade.trim()
   if (grade !== '') sources.push({ kind: 'grade', value: grade })
   if (detail.rank > 0) sources.push({ kind: 'rank', value: detail.rank })
-
-  const powerKind = detail.powerKind.trim()
-  if (powerKind !== '') sources.push({ kind: 'powerKind', value: powerKind })
 
   if (detail.entityType === 'character') {
     for (const birth of detail.characterBirths) {

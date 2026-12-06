@@ -9,15 +9,15 @@ import type { ExpectedTable } from './expected'
 export const EXPECTED_WORLDVIEW_SUBTYPE_TABLES: readonly ExpectedTable[] = [
   {
     name: 'world_overview',
-    columns: ['entity_id', 'era', 'scale', 'population', 'epoch']
+    columns: ['entity_id', 'scale', 'population', 'epoch']
   },
   {
     name: 'world_geography',
-    columns: ['entity_id', 'coordinates', 'climate', 'area', 'terrain']
+    columns: ['entity_id', 'climate', 'area', 'terrain']
   },
   {
     name: 'world_culture',
-    columns: ['entity_id', 'language', 'customs', 'religion', 'art']
+    columns: ['entity_id', 'language', 'customs', 'religion']
   },
   {
     name: 'world_race',

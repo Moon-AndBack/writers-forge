@@ -30,7 +30,7 @@ export interface SubtypeFieldsPanelProps {
  * 子类专属字段面板（五域通用，§9 通用组件优先）：
  * 只承载**子类表内字段**，不含名称 / 类别 / 别名 / 标签 / 关系 / 正文。
  *
- * - 体系类型：仅境界体系（`world_power_system.kind`，本域唯一专属字段）；
+ * - 境界体系无专属字段，走现有空态（`noSubtypeFields`）；
  * - 品阶 / 档位：仅物品预设子类 weapon / skill / pill / talent / equipment；
  * - 预设子类字段：世界观 / 物品功法 / 势力各六类，按 `presetKey` 路由；
  * - 自定义子类（物品 / 势力，`presetKey = ''`）：动态键值行；
@@ -64,24 +64,6 @@ export default function SubtypeFieldsPanel({
 
   const gradeId = `entity-field-grade-${detail.id}`
   const rankId = `entity-field-rank-${detail.id}`
-  const powerKindId = `entity-field-power-kind-${detail.id}`
-
-  // 境界体系唯一专属字段：体系类型（`world_power_system.kind`，自由文本）。
-  const powerKindBlock =
-    entityType === 'power_system' ? (
-      <div className="dossier-detail__section">
-        <FormField label={t('detail.powerKindLabel')} htmlFor={powerKindId}>
-          <Input
-            id={powerKindId}
-            value={values.powerKind}
-            placeholder={t('detail.powerKindPlaceholder')}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => onChange({ powerKind: event.target.value })}
-          />
-        </FormField>
-      </div>
-    ) : null
 
   // 品阶 / 档位：仅物品预设子类 weapon/skill/pill/talent/equipment（与主进程白名单同步）。
   const gradeRankBlock =
@@ -114,7 +96,6 @@ export default function SubtypeFieldsPanel({
     ) : null
 
   const hasFields =
-    powerKindBlock !== null ||
     gradeRankBlock !== null ||
     worldviewFieldKeys.length > 0 ||
     itemFieldKeys.length > 0 ||
@@ -130,7 +111,6 @@ export default function SubtypeFieldsPanel({
 
   return (
     <div className="dossier-subtype-fields">
-      {powerKindBlock}
       {gradeRankBlock}
 
       <SubtypeFieldsGroup

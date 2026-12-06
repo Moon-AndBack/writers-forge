@@ -15,8 +15,6 @@ export interface DossierSubtypeValues {
   grade: string
   /** 档位**原文**（`type="number"` 允许中途为空，落库时再解析为整数）。 */
   rankText: string
-  /** 境界体系类型（`world_power_system.kind`；仅境界体系有值）。 */
-  powerKind: string
   worldviewFields: Record<string, string>
   itemFields: Record<string, string>
   factionFields: Record<string, string>
@@ -34,12 +32,11 @@ export interface DossierDraft extends DossierSubtypeValues {
   bodyJson: string
 }
 
-/** 取详情的子类字段原值（品阶 / 档位 / 体系类型 / 三组专属字段 / 自定义键值）建草稿片段。 */
+/** 取详情的子类字段原值（品阶 / 档位 / 三组专属字段 / 自定义键值）建草稿片段。 */
 export function createSubtypeValues(detail: DossierDetailData): DossierSubtypeValues {
   return {
     grade: detail.grade,
     rankText: String(detail.rank),
-    powerKind: detail.powerKind,
     worldviewFields: { ...detail.worldviewFields },
     itemFields: { ...detail.itemFields },
     factionFields: { ...detail.factionFields },
@@ -92,7 +89,6 @@ export function buildDossierPatch(
   if (draft.grade !== detail.grade) patch.grade = draft.grade
   const rank = parseRank(draft.rankText)
   if (rank !== detail.rank) patch.rank = rank
-  if (draft.powerKind !== detail.powerKind) patch.powerKind = draft.powerKind
   if (!characterBirthsEqual(draft.characterBirths, detail.characterBirths)) {
     // 按 timelineId 规范化顺序后整组提交（数据层全量替换）。
     patch.characterBirths = sortCharacterBirths(draft.characterBirths)

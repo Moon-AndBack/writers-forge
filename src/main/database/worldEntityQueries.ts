@@ -198,16 +198,13 @@ export function getWorldEntity(id: number): WorldEntityDetail | null {
   const row = getDb()
     .prepare(
       `SELECT ${SELECT_COLUMNS},
-              COALESCE(t.body_json, '') AS bodyJson,
-              COALESCE(ps.kind, '') AS powerKind
+              COALESCE(t.body_json, '') AS bodyJson
        ${SELECT_FROM}
-       LEFT JOIN world_power_system ps ON ps.entity_id = e.id
        WHERE e.id = ? AND e.deleted_at IS NULL`
     )
     .get(id) as
     | (WorldEntityDbRow & {
         bodyJson: string
-        powerKind: string
       })
     | undefined
   if (!row) return null
@@ -229,8 +226,6 @@ export function getWorldEntity(id: number): WorldEntityDetail | null {
     bodyJson: row.bodyJson,
     // 批 L1：`kind` 已废弃，恒返回空串（子类真源为 `subtypeId`），仅保留字段避免类型破坏。
     kind: '',
-    // 境界体系类型（`world_power_system.kind`）：其余实体恒为空串。
-    powerKind: row.powerKind,
     worldviewFields: loadWorldviewFields(row.entityType, row.presetKey, id),
     itemFields: loadItemFields(row.entityType, subtype, id),
     factionFields: loadFactionFields(row.entityType, subtype, id),

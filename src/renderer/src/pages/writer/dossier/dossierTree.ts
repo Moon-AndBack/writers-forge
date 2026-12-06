@@ -8,8 +8,8 @@
  * **按 module 参数化复用**（§9 通用组件优先，禁止为五域复制平行实现）。
  *
  * 境界体系（`power_system`）与其他四域同构：中栏为卡片网格，点卡在**右栏**详情面板
- * 编辑（上段「体系类型」+ 下段富文本正文），名称 / 别名走卡片铅笔弹窗，删除走卡片垃圾桶；
- * 该域无「关联关系」入口。
+ * 编辑（上段空态 + 下段富文本正文），名称 / 别名走卡片铅笔弹窗，删除走卡片垃圾桶；
+ * 该域无「关联关系」入口，无专属字段。
  */
 import type { RefObject } from 'react'
 import type {
@@ -19,7 +19,6 @@ import type {
   WorldEntityDetail as UnifiedEntityDetail,
   WorldEntityRow as UnifiedEntityRow,
   WorldEntityType,
-  WorldPowerSystemRow,
   WorldRefRow,
   WorldSemanticCodeRow
 } from '../../../../../preload/types/worldEntity'
@@ -36,7 +35,6 @@ export type {
   WorldCustomField,
   WorldCustomFieldInput,
   WorldEntityType,
-  WorldPowerSystemRow,
   WorldRefRow,
   WorldSemanticCodeRow
 }
@@ -208,8 +206,6 @@ export interface DossierUpdatePatch {
    * 数据层按「两列中任一提供即整体替换」写回（缺省列按空串写），缺一列会让摘要 / 真源失步。
    */
   bodyJson?: string
-  /** 境界体系类型（`world_power_system.kind`）；仅境界体系条目写入，其余类型忽略。 */
-  powerKind?: string
   /** 角色性别（预设 code `male` / `female` / 自定义原文 / 空串）；非角色忽略。 */
   gender?: string
   /** 角色出生年（整体替换：提交的数组即全部时间线的出生年；非角色忽略）。 */

@@ -178,8 +178,6 @@ const dossier = {
       birthYearInvalid: 'Birth year must be an integer',
       clearAnchor: 'Clear this timeline birth year'
     },
-    powerKindLabel: 'System type',
-    powerKindPlaceholder: 'e.g. linear / multi-path / fruition',
     aliasesLabel: 'Aliases',
     aliasesPlaceholder: 'Enter an alias',
     addAlias: 'Add alias',
@@ -287,18 +285,15 @@ const dossier = {
     deleteMessage:
       'Delete “{{name}}”? Its aliases, tags and relations will be removed as well. This cannot be undone.',
     worldviewFields: {
-      era: 'Era / Epoch',
       scale: 'Scale',
       population: 'Population',
       epoch: 'Epoch Name',
-      coordinates: 'Coordinates',
       climate: 'Climate',
       area: 'Area',
       terrain: 'Terrain',
       language: 'Language',
       customs: 'Customs',
       religion: 'Religion',
-      art: 'Art',
       lifespan: 'Lifespan',
       body_size: 'Body Size',
       reproduction: 'Reproduction',
@@ -329,11 +324,10 @@ const dossier = {
       awaken_condition: 'Awakening Condition',
       growth: 'Growth',
       limitation: 'Limitation',
-      defense: 'Defense',
+      buff: 'Buff',
       slot: 'Slot',
       set_bonus: 'Set Bonus',
       usage: 'Usage',
-      grade_label: 'Grade',
       origin: 'Origin',
       reserve: 'Reserve'
     },
@@ -342,7 +336,7 @@ const dossier = {
       disciples: 'Disciples',
       heritage: 'Technique Heritage',
       precepts: 'Precepts',
-      patriarch: 'Patriarch',
+      generation: 'Generation',
       family_rules: 'Family Rules',
       bloodline: 'Bloodline',
       ancestral_teaching: 'Ancestral Teachings',
@@ -357,11 +351,7 @@ const dossier = {
       form: 'Organization Form',
       members: 'Members',
       goal: 'Goal',
-      freedom: 'Freedom',
-      doctrine: 'Doctrine',
-      ritual: 'Rituals',
-      taboo: 'Taboo',
-      sphere: 'Sphere of Influence'
+      freedom: 'Freedom'
     },
     customFields: {
       title: 'Custom fields',

@@ -16,8 +16,10 @@ import type Database from 'better-sqlite3'
  * （武器 / 功法 / 丹药 / 天赋 / 装备）：
  * - `grade TEXT NOT NULL DEFAULT ''`：等级显示标签（域内自定义，如「上品」「S」）；
  * - `rank INTEGER NOT NULL DEFAULT 0`：0 起可比较档位（0 = 未定级），仅排序 / 比较用。
- * `world_material` 已有 `grade_label`，语义重叠，**不**再加 `grade` / `rank`。
- * 老库由 `database/worldItemGradeRankDown.ts` 一次性「补列 → 迁移 → 删 world_item」。
+ * B 批：5 张非功法子表（武器 / 丹药 / 天赋 / 装备 / 材料）新增首列
+ * `tier TEXT NOT NULL DEFAULT ''`（品阶，与 `grade` / `rank` 并存，含义见教学书品阶段）；
+ * 装备 `defense`（防御力）由 `buff`（增益属性）取代，材料 `grade_label`（品级）下线。
+ * 老库由 `database/worldItemAddTierBuff.ts` 一次性收敛（幂等 ADD / DROP，历史值丢弃）。
  */
 
 /**
@@ -37,8 +39,9 @@ export const ITEM_SUBTYPE_TABLES: Readonly<Record<string, string>> = {
 /**
  * 携带品阶列（`grade` / `rank`）的物品预设子类（`preset_key`）→ 子表。
  *
- * 第 3 批起品阶从模块表 `world_item` 下沉到此 5 张表；`材料`（`material`）用自身的
- * `grade_label` 表达品级，语义重复，故不在其中。
+ * 第 3 批起品阶从模块表 `world_item` 下沉到此 5 张表；B 批起 `tier`（品阶）列与
+ * `grade` / `rank` 并存（含义区分见教学书品阶段）；`材料`（`material`）不在其中，
+ * 其旧 `grade_label`（品级）列已下线，品阶改由 `tier` 表达。
  */
 export const ITEM_GRADE_RANK_TABLES: Readonly<Record<string, string>> = {
   weapon: 'world_weapon',
@@ -52,6 +55,7 @@ export function createWorldItemSubtypesSchema(db: Database.Database): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS world_weapon (
       entity_id INTEGER PRIMARY KEY REFERENCES world_entities(id) ON DELETE CASCADE,
+      tier TEXT NOT NULL DEFAULT '',
       attack TEXT NOT NULL DEFAULT '',
       durability TEXT NOT NULL DEFAULT '',
       weight TEXT NOT NULL DEFAULT '',
@@ -74,6 +78,7 @@ export function createWorldItemSubtypesSchema(db: Database.Database): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS world_pill (
       entity_id INTEGER PRIMARY KEY REFERENCES world_entities(id) ON DELETE CASCADE,
+      tier TEXT NOT NULL DEFAULT '',
       effect TEXT NOT NULL DEFAULT '',
       side_effect TEXT NOT NULL DEFAULT '',
       difficulty TEXT NOT NULL DEFAULT '',
@@ -85,6 +90,7 @@ export function createWorldItemSubtypesSchema(db: Database.Database): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS world_talent (
       entity_id INTEGER PRIMARY KEY REFERENCES world_entities(id) ON DELETE CASCADE,
+      tier TEXT NOT NULL DEFAULT '',
       talent_type TEXT NOT NULL DEFAULT '',
       awaken_condition TEXT NOT NULL DEFAULT '',
       growth TEXT NOT NULL DEFAULT '',
@@ -96,7 +102,8 @@ export function createWorldItemSubtypesSchema(db: Database.Database): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS world_equipment (
       entity_id INTEGER PRIMARY KEY REFERENCES world_entities(id) ON DELETE CASCADE,
-      defense TEXT NOT NULL DEFAULT '',
+      tier TEXT NOT NULL DEFAULT '',
+      buff TEXT NOT NULL DEFAULT '',
       slot TEXT NOT NULL DEFAULT '',
       set_bonus TEXT NOT NULL DEFAULT '',
       durability TEXT NOT NULL DEFAULT '',
@@ -107,8 +114,8 @@ export function createWorldItemSubtypesSchema(db: Database.Database): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS world_material (
       entity_id INTEGER PRIMARY KEY REFERENCES world_entities(id) ON DELETE CASCADE,
+      tier TEXT NOT NULL DEFAULT '',
       usage TEXT NOT NULL DEFAULT '',
-      grade_label TEXT NOT NULL DEFAULT '',
       origin TEXT NOT NULL DEFAULT '',
       reserve TEXT NOT NULL DEFAULT ''
     )

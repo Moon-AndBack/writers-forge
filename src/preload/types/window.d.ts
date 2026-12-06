@@ -82,13 +82,11 @@ import type {
   CreateWorldEntityInput,
   EntityAppearances,
   UpdateWorldEntityPatch,
-  UpdateWorldPowerSystemPatch,
   UpdateWorldRefPatch,
   WorldAliasRow,
   WorldEntityDetail,
   WorldEntityRow,
   WorldEntityType,
-  WorldPowerSystemRow,
   WorldRefInput,
   WorldRefRow,
   WorldSemanticCodeRow,
@@ -237,7 +235,7 @@ export interface Api {
     /** 词表版本签名（统一设定库实体 / 别名变更即变），供渲染层匹配缓存失效判定 */
     revision: (bookId: string) => Promise<string>
   }
-  /** 统一设定库（四域统一寻址，软删除；含别名 / 长文本 / 标签 / 引用 / 境界体系） */
+  /** 统一设定库（五类统一寻址，软删除；含别名 / 长文本 / 标签 / 引用；境界体系无专属字段） */
   worldEntity: {
     list: (bookId: string, type?: WorldEntityType, subtypeId?: number) => Promise<WorldEntityRow[]>
     get: (id: number) => Promise<WorldEntityDetail | null>
@@ -267,13 +265,8 @@ export interface Api {
     /** 更新关系（语义码 / 补充说明 / 备注 / 序 / 有效期） */
     updateRef: (id: number, patch: UpdateWorldRefPatch) => Promise<WorldRefRow | null>
     removeRef: (id: number) => Promise<boolean>
-    listPowerSystems: (bookId: string) => Promise<WorldPowerSystemRow[]>
     /** 实体登场位置（按阅读序扫描章节正文，一次返回首次 + 最后；未登场为 null） */
     appearances: (bookId: string) => Promise<EntityAppearances>
-    updatePowerSystem: (
-      entityId: number,
-      patch: UpdateWorldPowerSystemPatch
-    ) => Promise<WorldPowerSystemRow | null>
   }
   /** 统一设定库：子类分类表（预设 + 自定义，软删除） */
   worldSubtype: {

@@ -202,9 +202,6 @@ const dossier = {
       birthYearInvalid: '出生年需为整数',
       clearAnchor: '清除此时间线出生年'
     },
-    /** 境界体系唯一专属字段（`world_power_system.kind`）。 */
-    powerKindLabel: '体系类型',
-    powerKindPlaceholder: '如：线性 / 多途径 / 果位',
     aliasesLabel: '别名',
     aliasesPlaceholder: '输入别名',
     addAlias: '添加别名',
@@ -341,18 +338,15 @@ const dossier = {
     deleteTitle: '删除{{module}}',
     deleteMessage: '确定删除「{{name}}」？其别名、标签与关系将一并移除，此操作不可恢复。',
     worldviewFields: {
-      era: '时代/纪元',
       scale: '规模',
       population: '人口',
       epoch: '纪元名',
-      coordinates: '坐标',
       climate: '气候',
       area: '面积',
       terrain: '地形',
       language: '语言',
       customs: '习俗',
       religion: '宗教',
-      art: '艺术',
       lifespan: '寿命',
       body_size: '体型',
       reproduction: '繁衍',
@@ -383,11 +377,10 @@ const dossier = {
       awaken_condition: '觉醒条件',
       growth: '成长性',
       limitation: '限制',
-      defense: '防御力',
+      buff: '增益属性',
       slot: '部位',
       set_bonus: '套装',
       usage: '用途',
-      grade_label: '品级',
       origin: '产地',
       reserve: '储量'
     },
@@ -396,7 +389,7 @@ const dossier = {
       disciples: '弟子数',
       heritage: '功法传承',
       precepts: '戒律',
-      patriarch: '族长',
+      generation: '字辈',
       family_rules: '家规',
       bloodline: '血脉',
       ancestral_teaching: '祖训',
@@ -411,11 +404,7 @@ const dossier = {
       form: '组织形式',
       members: '成员数',
       goal: '目标',
-      freedom: '自由度',
-      doctrine: '教义',
-      ritual: '仪式',
-      taboo: '禁忌',
-      sphere: '势力范围'
+      freedom: '自由度'
     },
     customFields: {
       title: '自定义字段',

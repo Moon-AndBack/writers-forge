@@ -5,6 +5,7 @@
  * 取用，不逐字镜像（理由见 `database.d.ts` 文件头）。
  *
  * 第 6 批起境界体系只保留「体系」一张表：渠道 / 层级 / 晋升边 / 角色境界类型已下线。
+ * 本批 `world_power_system` 整表下线，无专属行类型。
  */
 
 import type {
@@ -12,7 +13,6 @@ import type {
   CharacterBirthAnchor,
   CreateWorldEntityInput as MainCreateWorldEntityInput,
   UpdateWorldEntityPatch as MainUpdateWorldEntityPatch,
-  UpdateWorldPowerSystemPatch,
   UpdateWorldRefPatch,
   WorldAliasRow,
   WorldCustomField,
@@ -20,7 +20,6 @@ import type {
   WorldEntityDetail,
   WorldEntityRow,
   WorldEntityType,
-  WorldPowerSystemRow,
   WorldRefInput,
   WorldRefRow,
   WorldSemanticCodeRow,
@@ -51,9 +50,7 @@ export type {
   WorldRefRow,
   WorldRefInput,
   UpdateWorldRefPatch,
-  WorldSemanticCodeRow,
-  WorldPowerSystemRow,
-  UpdateWorldPowerSystemPatch
+  WorldSemanticCodeRow
 }
 
 /** 实体登场位置（主进程按阅读序扫描章节正文；未登场为 `null`）。 */

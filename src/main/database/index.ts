@@ -35,7 +35,6 @@ import { createWorldCustomSchema } from './schema/worldCustom'
 import { createWorldFactionSubtypesSchema } from './schema/worldFactionSubtypes'
 import { createWorldItemSubtypesSchema } from './schema/worldItemSubtypes'
 import { createWorldviewSubtypesSchema } from './schema/worldWorldviewSubtypes'
-import { createWorldPowersSchema } from './schema/worldPowers'
 import { migrateDropLegacyDossierTables } from './legacyDossierDrop'
 import { purgeLegacyTrash } from './legacyTrashPurge'
 import { migrateDropWorldRefAttrs } from './worldRefAttrsDrop'
@@ -57,10 +56,18 @@ import { migrateWorldEntitiesDropSummary } from './worldEntitiesDropSummary'
 import { migrateWorldCharacterProfileColumns } from './worldCharacterProfileColumns'
 import { migrateWorldCharacterBirthYear } from './worldCharacterBirthYear'
 import { migrateWorldCharacterDropIdentity } from './worldCharacterIdentityDrop'
+import { migrateWorldOverviewDropEra } from './worldOverviewDropEra'
+import { migrateWorldGeographyDropCoordinates } from './worldGeographyDropCoordinates'
+import { migrateWorldCultureDropArt } from './worldCultureDropArt'
+import { migrateWorldItemAddTierBuff } from './worldItemAddTierBuff'
+import { migrateWorldDemonicDrop } from './worldDemonicDrop'
+import { migrateWorldAllianceRename } from './worldAllianceRename'
+import { migrateWorldFamilyPatriarchToGeneration } from './worldFamilyPatriarchToGeneration'
 import { migrateWorldSubtypeCharacterSplit } from './worldSubtypeCharacterSplit'
 import { migrateWorldCustomToKeyValue } from './worldCustomKeyValue'
 import { migrateWorldTablesDropDown } from './worldTablesDropDown'
 import { migrateWorldEntityPowerSystemType } from './worldPowerSystemMigration'
+import { migrateWorldPowerSystemDropDown } from './worldPowerSystemDropDown'
 import { migrateWorldRefsHierarchy } from './worldRefsHierarchyMigration'
 import { migrateWorldRefsPruneDeletedEndpoints } from './worldRefsPruneDeletedEndpoints'
 import { migrateWorldTextsBodyJson } from './worldTextsBodyJsonBackfill'
@@ -192,9 +199,6 @@ export function getDb(): Database.Database {
     // 旧设定档案四域（worldviews / characters / factions / items 及别名 / 关系表）
     // 已下线：老库一次性 DROP（幂等、事务、失败回滚；用户确认无需保留旧数据）。
     migrateDropLegacyDossierTables(instance)
-    // 统一设定库（第 4 层）：境界体系仅保留「体系」子表（一对一，FK → world_entities），
-    // 须在 createWorldEntitiesSchema 之后，幂等建表。
-    createWorldPowersSchema(instance)
     // 违禁词库初始化（建表 → 旧工具明细表一次性 DROP → 内置词库 v2 同步；守卫键
     // `cleanWords:dropWorldDetails:v1` / `cleanWords:seed:v2`，均失败回滚）。
     applyCleanWordsSetup(instance)
@@ -217,8 +221,11 @@ export function getDb(): Database.Database {
     migratePlotLinesTimeline(instance)
     // 第五类实体：老库重建 `world_entities`（CHECK 无法 ALTER），并把
     // `worldview + sub_type='境界体系'` 迁移为 `power_system`（幂等、守卫键、失败回滚）。
-    // 须在 createWorldPowersSchema（world_power_system 表）之后、种子之前。
+    // 须在主表建表之后、种子之前（`world_power_system` 已下线，不再建表）。
     migrateWorldEntityPowerSystemType(instance)
+    // 境界体系子表下线：老库一次性 `DROP TABLE world_power_system`（幂等、守卫键、失败回滚）。
+    // 须在 `migrateWorldEntityPowerSystemType` 之后、种子之前（触发器同步重建，只保留 character 分支）。
+    migrateWorldPowerSystemDropDown(instance)
     // 第 2 批：老库重建 `world_entities`，删除 `status` / `source` / `visibility` / `parent_id`
     // 四列、新增可空 `subtype_id`（并回填）；须在 power_system 迁移（靠旧列判定是否已迁移）
     // 之后、第 4 批删 `sub_type` 之前（幂等、守卫键、失败回滚）。
@@ -269,6 +276,37 @@ export function getDb(): Database.Database {
     // 幂等、守卫键 `worldCharacter:dropIdentity:v1`、失败回滚）。
     // 须在角色资料列迁移（确保 gender 齐备）之后、种子之前。
     migrateWorldCharacterDropIdentity(instance)
+    // 世界概况删列：删除 `world_overview.era`（历史数据按用户确认丢弃，只保留
+    // `scale` / `population` / `epoch`；幂等、守卫键 `worldOverview:dropEra:v1`、
+    // 失败回滚）。须在 `createWorldviewSubtypesSchema` 建表之后、种子之前。
+    migrateWorldOverviewDropEra(instance)
+    // 地理环境删列：删除 `world_geography.coordinates`（历史数据按用户确认丢弃，只保留
+    // `climate` / `area` / `terrain`；幂等、守卫键 `worldGeography:dropCoordinates:v1`、
+    // 失败回滚）。须在 `createWorldviewSubtypesSchema` 建表之后、种子之前。
+    migrateWorldGeographyDropCoordinates(instance)
+    // 文化背景删列：删除 `world_culture.art`（历史数据按用户确认丢弃，只保留
+    // `language` / `customs` / `religion`；幂等、守卫键 `worldCulture:dropArt:v1`、
+    // 失败回滚）。须在 `createWorldviewSubtypesSchema` 建表之后、种子之前。
+    migrateWorldCultureDropArt(instance)
+    // 物品 B 批：五表（武器 / 丹药 / 天赋 / 装备 / 材料）补 `tier`（品阶）、装备补
+    // `buff`（增益属性），并删除装备 `defense` 与材料 `grade_label`（历史值按用户确认
+    // 丢弃；`grade` / `rank` 与 `ITEM_GRADE_RANK_TABLES` 不动；幂等、守卫键
+    // `worldItem:addTierBuff:v1`、失败回滚）。须在 `createWorldItemSubtypesSchema`
+    // 建表之后、种子之前。
+    migrateWorldItemAddTierBuff(instance)
+    // 势力 C 批：家族子表以 `generation`（字辈）取代 `patriarch`（家主），历史值
+    // 按用户确认丢弃（幂等、守卫键 `worldFamily:patriarchToGeneration:v1`、失败回滚）。
+    // 须在 `createWorldFactionSubtypesSchema` 建表之后、种子之前。
+    migrateWorldFamilyPatriarchToGeneration(instance)
+    // 势力 C 批：下线「魔教」——DROP `world_demonic` + 按书软删残留魔教预设分类行
+    //（历史专属值按用户确认丢弃；幂等、守卫键 `worldFaction:demonicDrop:v1`、失败回滚）。
+    // 须在 `createWorldFactionSubtypesSchema`（新库不再建表）与分类表建表之后、种子之前。
+    migrateWorldDemonicDrop(instance)
+    // 势力改名：预设子类「散修联盟」→「联盟」（`preset_key = 'alliance'` 不变），
+    // 存量预设行按书 UPDATE 改名（幂等、守卫键 `worldFaction:allianceRename:v1`、
+    // 失败回滚）。须在 `migrateWorldDemonicDrop`（势力分类行已收敛）之后、
+    // 角色子类拆分与种子之前（新库直接播新名）。
+    migrateWorldAllianceRename(instance)
     // 角色子类拆分：单条「角色」→ 主角 / 配角 / 龙套 / 反派，存量角色实体重映射到
     // 「主角」，旧预设分类下线（幂等、守卫键 `worldSubtypes:characterSplit:v1`、失败回滚）。
     // 须在 `migrateWorldEntitiesDropSubTypeText`（`subtype_id` 已回填）之后、种子之前。

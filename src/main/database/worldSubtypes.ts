@@ -82,7 +82,7 @@ export interface PresetWorldSubtype {
 }
 
 /**
- * 23 条预设子类（五类：世界观 6 / 物品 6 / 势力 6 / 角色 4 / 境界体系 1）。
+ * 22 条预设子类（五类：世界观 6 / 物品 6 / 势力 5 / 角色 4 / 境界体系 1）。
  *
  * 名称为数据常量（不译），`sortOrder` 在各模块内独立从 0 递增。
  * 角色自本批起拆分为 主角 / 配角 / 龙套 / 反派 四类，`preset_key` 统一用
@@ -106,8 +106,7 @@ export const PRESET_WORLD_SUBTYPES: readonly PresetWorldSubtype[] = [
   { entityType: 'faction', name: '家族', presetKey: 'family', sortOrder: 1 },
   { entityType: 'faction', name: '王朝', presetKey: 'dynasty', sortOrder: 2 },
   { entityType: 'faction', name: '商会', presetKey: 'guild', sortOrder: 3 },
-  { entityType: 'faction', name: '散修联盟', presetKey: 'alliance', sortOrder: 4 },
-  { entityType: 'faction', name: '魔教', presetKey: 'demonic', sortOrder: 5 },
+  { entityType: 'faction', name: '联盟', presetKey: 'alliance', sortOrder: 4 },
   { entityType: 'character', name: '主角', presetKey: 'character-lead', sortOrder: 0 },
   { entityType: 'character', name: '配角', presetKey: 'character-support', sortOrder: 1 },
   { entityType: 'character', name: '龙套', presetKey: 'character-extra', sortOrder: 2 },
@@ -392,7 +391,7 @@ export function deleteWorldSubtype(id: number): WorldSubtypeDeleteResult {
 }
 
 /**
- * 幂等写入某书的 23 条预设子类（`INSERT OR IGNORE` 按书 + 类型 + 名称去重）。
+ * 幂等写入某书的 22 条预设子类（`INSERT OR IGNORE` 按书 + 类型 + 名称去重）。
  * 返回是否新建了至少一行；书不存在返回 false（不外键报错）。
  */
 export function ensurePresetSubtypes(bookId: string): boolean {

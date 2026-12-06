@@ -20,7 +20,6 @@ export function createWorldviewSubtypesSchema(db: Database.Database): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS world_overview (
       entity_id INTEGER PRIMARY KEY REFERENCES world_entities(id) ON DELETE CASCADE,
-      era TEXT NOT NULL DEFAULT '',
       scale TEXT NOT NULL DEFAULT '',
       population TEXT NOT NULL DEFAULT '',
       epoch TEXT NOT NULL DEFAULT ''
@@ -29,7 +28,6 @@ export function createWorldviewSubtypesSchema(db: Database.Database): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS world_geography (
       entity_id INTEGER PRIMARY KEY REFERENCES world_entities(id) ON DELETE CASCADE,
-      coordinates TEXT NOT NULL DEFAULT '',
       climate TEXT NOT NULL DEFAULT '',
       area TEXT NOT NULL DEFAULT '',
       terrain TEXT NOT NULL DEFAULT ''
@@ -40,8 +38,7 @@ export function createWorldviewSubtypesSchema(db: Database.Database): void {
       entity_id INTEGER PRIMARY KEY REFERENCES world_entities(id) ON DELETE CASCADE,
       language TEXT NOT NULL DEFAULT '',
       customs TEXT NOT NULL DEFAULT '',
-      religion TEXT NOT NULL DEFAULT '',
-      art TEXT NOT NULL DEFAULT ''
+      religion TEXT NOT NULL DEFAULT ''
     )
   `)
   db.exec(`

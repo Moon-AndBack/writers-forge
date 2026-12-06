@@ -9,7 +9,8 @@ import type Database from 'better-sqlite3'
  *
  * 清单（22 张）：
  * - 境界体系 4 张：`world_power_paths` / `world_power_tiers` /
- *   `world_power_transitions` / `world_character_powers`（保留 `world_power_system`）；
+ *   `world_power_transitions` / `world_character_powers`（当时保留 `world_power_system`，
+ *   现已由 `worldPowerSystemDropDown.ts` 整表下线）；
  * - 专用关系 15 张（`schema/worldRelations.ts` 已整体删除）；
  * - 明细 3 张：`world_denominations` / `world_classes` / `world_rules`
  *   （当时保留的工具表 `world_forbidden_words` / `world_substitutions` 已改由
@@ -23,7 +24,7 @@ const WORLD_TABLES_DROP_KEY = 'world:tablesDropDown:v1'
 
 /** 待下线表（子表在前；`world_ruleset` 不在清单内，禁止误删）。 */
 const DROPPED_WORLD_TABLES: readonly string[] = [
-  // 境界体系（保留 world_power_system）
+  // 境界体系（当时保留 world_power_system，现由 worldPowerSystemDropDown 下线）
   'world_power_transitions',
   'world_character_powers',
   'world_power_tiers',

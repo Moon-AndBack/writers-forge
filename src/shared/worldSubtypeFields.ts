@@ -13,9 +13,9 @@
 
 /** 世界观子类（preset_key）→ 允许的专属字段名集合（供数据层 / IPC 校验共用）。 */
 export const WORLDVIEW_SUBTYPE_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  overview: ['era', 'scale', 'population', 'epoch'],
-  geography: ['coordinates', 'climate', 'area', 'terrain'],
-  culture: ['language', 'customs', 'religion', 'art'],
+  overview: ['scale', 'population', 'epoch'],
+  geography: ['climate', 'area', 'terrain'],
+  culture: ['language', 'customs', 'religion'],
   race: ['lifespan', 'body_size', 'reproduction', 'habits'],
   economy: ['currency', 'tax_rate', 'trade_routes', 'resources'],
   ruleset: ['physics', 'magic', 'taboo', 'boundary']
@@ -28,22 +28,21 @@ export const WORLDVIEW_SUBTYPE_FIELDS: Readonly<Record<string, readonly string[]
  * 的键值行（字段名由用户自定，见 {@link CUSTOM_FIELD_LIMITS}）。数据层与 IPC 共用本白名单。
  */
 export const ITEM_SUBTYPE_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  weapon: ['attack', 'durability', 'weight', 'material'],
+  weapon: ['tier', 'attack', 'durability', 'weight', 'material'],
   skill: ['tier', 'practice', 'cost', 'requirement'],
-  pill: ['effect', 'side_effect', 'difficulty', 'shelf_life'],
-  talent: ['talent_type', 'awaken_condition', 'growth', 'limitation'],
-  equipment: ['defense', 'slot', 'set_bonus', 'durability'],
-  material: ['usage', 'grade_label', 'origin', 'reserve']
+  pill: ['tier', 'effect', 'side_effect', 'difficulty', 'shelf_life'],
+  talent: ['tier', 'talent_type', 'awaken_condition', 'growth', 'limitation'],
+  equipment: ['tier', 'buff', 'slot', 'set_bonus', 'durability'],
+  material: ['tier', 'usage', 'origin', 'reserve']
 }
 
 /** 势力子类（preset_key）→ 允许的专属字段名集合（批 L1）。自定义子类同样走 `world_custom`。 */
 export const FACTION_SUBTYPE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   sect: ['gate', 'disciples', 'heritage', 'precepts'],
-  family: ['patriarch', 'family_rules', 'bloodline', 'ancestral_teaching'],
+  family: ['generation', 'family_rules', 'bloodline', 'ancestral_teaching'],
   dynasty: ['territory', 'law', 'army', 'capital'],
   guild: ['business', 'funds', 'branches', 'reputation'],
-  alliance: ['form', 'members', 'goal', 'freedom'],
-  demonic: ['doctrine', 'ritual', 'taboo', 'sphere']
+  alliance: ['form', 'members', 'goal', 'freedom']
 }
 
 /**

@@ -118,7 +118,7 @@ export const OUTLINE_DOSSIER_GROUPS: readonly SeedOutlineGroup[] = [
         doc: seedOutlineDoc([
           seedHeading('要点'),
           seedParagraph(
-            '子类决定右栏上卡显示哪一组字段：世界观、物品功法与势力的预设子类各四个字段，角色只有出生年，境界体系只有「体系类型」。'
+            '子类决定右栏上卡显示哪一组字段：世界观、物品功法与势力的预设子类各四个字段，角色只有出生年，境界体系无专属字段（上卡为空态）。'
           ),
           seedBulletList([
             '换子类会切到另一套专属字段存储，旧子类的字段值不保留——这是真实的数据丢失风险。',

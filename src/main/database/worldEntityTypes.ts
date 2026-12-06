@@ -177,14 +177,12 @@ export interface WorldCustomFieldInput {
  * 每类独立子表强类型列；字段均为字符串。自定义分类无专属字段。
  */
 export interface WorldviewOverviewFields {
-  era: string
   scale: string
   population: string
   epoch: string
 }
 
 export interface WorldviewGeographyFields {
-  coordinates: string
   climate: string
   area: string
   terrain: string
@@ -194,7 +192,6 @@ export interface WorldviewCultureFields {
   language: string
   customs: string
   religion: string
-  art: string
 }
 
 export interface WorldviewRaceFields {
@@ -260,16 +257,8 @@ export interface WorldEntityDetail extends WorldEntityRow {
    * 子类真源已统一为 `subtype_id`（→ `world_subtypes`）；`world_item.kind` /
    * `world_faction.kind` 两列随第 3 批删表一并消失，不再参与读写。
    * 保留本字段只为避免渲染层类型大范围破坏。
-   * 境界体系类型请取 {@link powerKind}。
    */
   kind: string
-  /**
-   * 境界体系类型（`world_power_system.kind`，自由文本）。
-   *
-   * 仅 `entityType = 'power_system'` 有值，其余实体为空串；随右栏上段
-   * 「体系类型」字段与通用更新补丁一起读写（见 `UpdateWorldEntityPatch.powerKind`）。
-   */
-  powerKind: string
   /** 世界观六种子类专属字段（仅 worldview 且 `presetKey` 命中六类时有值，其余为空对象）。 */
   worldviewFields: Record<string, string>
   /** 物品功法子类专属字段（仅 item 且 `presetKey` 命中预设时有值，其余为空对象）。 */
@@ -337,11 +326,6 @@ export interface UpdateWorldEntityPatch {
   characterBirths?: CharacterBirthAnchor[]
   /** @deprecated 批 L1 起废弃，数据层忽略、IPC 不再解析；子类真源为 `subtypeId`。 */
   kind?: string
-  /**
-   * 境界体系类型（`world_power_system.kind`，自由文本）；仅 `power_system` 实体生效，
-   * 其余类型静默忽略。子行不存在时由数据层补建。
-   */
-  powerKind?: string
   grade?: string
   rank?: number
   aliases?: string[]
@@ -430,15 +414,4 @@ export interface WorldSemanticCodeRow {
   toType: string | null
   /** 展示名兜底（未知 / 自定义码；内置码展示名走渲染层 i18n）。 */
   note: string
-}
-
-/** 境界体系行（`entity_type = 'power_system'` 的实体）。 */
-export interface WorldPowerSystemRow {
-  entityId: number
-  bookId: string
-  name: string
-  /** 子类展示名（JOIN `world_subtypes.name`，未分类为空串）。 */
-  subType: string
-  /** 体系类型（`world_power_system.kind`，自由文本）。 */
-  kind: string
 }

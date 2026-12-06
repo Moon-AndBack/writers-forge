@@ -9,13 +9,13 @@ import type { DiagnosticsIssue } from './types'
  * **统一设定库 / 剧情关联**一致性检查（B 类应用层不变量的扩展，批F / 批G）。
  *
  * 覆盖：
- * - **孤儿子表**：`world_character` / `world_power_system` 中存在、主表
+ * - **孤儿子表**：`world_character` 中存在、主表
  *   `world_entities` 无对应行（FK 已开时 `PRAGMA foreign_key_check` 也会报，
  *   本检查给出按表聚合的可读清单）；
  * - **类型 / 子表错位**：`world_entities.entity_type` 与模块子表行的存在性不一致
  *   （应有子行而无、或不该有却有）——触发器保证正常写入路径不会产生，外力 / 老库可能残留；
- *   第 3 批起模块子表只剩 `world_character` / `world_power_system`（世界观 / 物品功法 /
- *   势力三类无模块表，不参与本项判定）；
+ *   本批起模块子表只剩 `world_character`（世界观 / 物品功法 / 势力 / 境界体系四类无模块表，
+ *   不参与本项判定）；
  * - **关系自反**：`world_refs` 的 `from = to`（有 CHECK，老库或绕过写入仍可能残留）；
  * - **剧情场景关联悬空**：`plot_scene_world_entities` 引用了不存在的场景 / 实体。
  *
@@ -43,10 +43,9 @@ export function checkWorldConsistency(
   return issues
 }
 
-/** 模块子表 → 对应的 `entity_type`（第 3 批起只剩两张；其余三类无模块表）。 */
+/** 模块子表 → 对应的 `entity_type`（本批起只剩一张；其余四类无模块表）。 */
 const CHILD_TABLES: ReadonlyArray<{ table: string; type: string }> = [
-  { table: 'world_character', type: 'character' },
-  { table: 'world_power_system', type: 'power_system' }
+  { table: 'world_character', type: 'character' }
 ]
 
 /** 有向关系表：表名 + 两端列名（自反 = 两端相等）。第 6 批起仅剩通用引用表。 */

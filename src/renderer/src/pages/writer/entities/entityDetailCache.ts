@@ -32,8 +32,6 @@ export interface EntityDetail {
   grade: string
   /** 物品 / 天赋可比较档位（0 = 未定级）。 */
   rank: number
-  /** 境界体系类型（`world_power_system.kind`）；非境界体系为空串。 */
-  powerKind: string
   /** 世界观预设子类专属字段（键为共享白名单字段名）；其余类型为空对象。 */
   worldviewFields: WorldEntityDetail['worldviewFields']
   /** 物品预设子类专属字段；其余类型为空对象。 */

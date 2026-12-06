@@ -72,7 +72,7 @@
 
 /* ---------- 灰度档（存量用途） ----------
    这组色阶**不再用于分类配色**（分类配色已由 `chip-preset-colors.css` 的 `.chip-p-*`
-   按 23 个预设子类各给一色）；仅保留 `CategoryTreePicker` 在中性胶囊
+   按 22 个预设子类各给一色）；仅保留 `CategoryTreePicker` 在中性胶囊
    （`.chip-pill--neutral`）上仍取用的 `.chip-s2` / `.chip-s0` 两档
    （父 / 子分类的灰度层次）。 */
 .chip-s0 {

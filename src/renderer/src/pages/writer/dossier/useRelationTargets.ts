@@ -34,7 +34,7 @@ export interface RelationTargetRow {
   subtypeId: number | null
   /**
    * 子类预设路由键（`world_subtypes.preset_key`），空串 = 自定义分类或未分类；
-   * 供关系胶囊按 23 个预设子类取独立颜色（自定义分类回落模块色）。
+   * 供关系胶囊按 22 个预设子类取独立颜色（自定义分类回落模块色）。
    */
   presetKey: string
   /** 角色性别（`WorldEntityRow.gender`）：预设 code 或自定义原文；非角色为空串。 */

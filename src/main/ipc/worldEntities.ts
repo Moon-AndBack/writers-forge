@@ -8,7 +8,6 @@ import {
   deleteWorldEntity,
   getWorldEntity,
   getWorldText,
-  listPowerSystems,
   listWorldAliases,
   listWorldEntities,
   listWorldTags,
@@ -26,7 +25,6 @@ import type {
 } from '../database/worldEntities'
 import { resolveDefaultSubtypeId, resolveEntitySubtype } from '../database/worldSubtypes'
 import { getEntityAppearances } from '../match/entityAppearances'
-import { registerWorldPowersIpc } from './worldPowers'
 import { registerWorldRefsIpc } from './worldRefs'
 import {
   allFieldKeys,
@@ -224,11 +222,7 @@ function parseUpdatePatch(input: unknown): UpdateWorldEntityPatch | null {
   const characterBirths = readCharacterBirths(input.characterBirths)
   if (characterBirths === null) return null
   if (characterBirths !== undefined) patch.characterBirths = characterBirths
-  // `kind` 已废弃：IPC 不再解析，入参中即使出现也被忽略。
-  if (input.powerKind !== undefined) {
-    if (typeof input.powerKind !== 'string') return null
-    patch.powerKind = input.powerKind
-  }
+  // `kind` 已废弃：IPC 不再解析，入参中即使出现也被忽略（体系子表已下线）。
   if (input.grade !== undefined) {
     if (typeof input.grade !== 'string') return null
     patch.grade = input.grade
@@ -298,8 +292,6 @@ function parseUpdatePatch(input: unknown): UpdateWorldEntityPatch | null {
  * - worldEntity:addRef            (input)                   → WorldRefRow | null
  * - worldEntity:updateRef         (id, patch)               → WorldRefRow | null
  * - worldEntity:removeRef         (id)                      → boolean
- * 境界体系（只读列表 + 写通道见 `worldPowers.ts`）：
- * - worldEntity:listPowerSystems  (bookId)                 → WorldPowerSystemRow[]
  * 登场位置（实体卡关联展示，数据层见 `match/entityAppearances.ts`）：
  * - worldEntity:appearances       (bookId)                 → EntityAppearances（首次 + 最后）
  */
@@ -447,11 +439,6 @@ export function registerWorldEntitiesIpc(): void {
     return runWrite('worldEntity:setTags', { id }, () => setWorldTags(id, parsed))
   })
 
-  ipcMain.handle('worldEntity:listPowerSystems', (_event, bookId: unknown) => {
-    if (typeof bookId !== 'string') return []
-    return listPowerSystems(bookId)
-  })
-
   // 实体登场位置：按阅读序扫描章节正文（只读、按书缓存），一次返回首次 + 最后；
   // 失败不抛给渲染层，回空对象（渲染层归一化为空映射）。
   ipcMain.handle('worldEntity:appearances', async (_event, bookId: unknown) => {
@@ -466,6 +453,4 @@ export function registerWorldEntitiesIpc(): void {
 
   // 通用引用通道（出 / 入边、语义码字典、增 / 改 / 删）独立成文件，避免本文件超过 500 行。
   registerWorldRefsIpc()
-  // 境界体系写通道（体系信息）独立成文件，避免本文件超过 500 行。
-  registerWorldPowersIpc()
 }

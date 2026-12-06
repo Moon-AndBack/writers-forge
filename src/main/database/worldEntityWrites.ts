@@ -18,7 +18,6 @@ import {
   migrateSubtypeRows
 } from './worldEntitySubtypeFields'
 import { writeGradeRank } from './worldItemGradeRank'
-import { writePowerSystemKind } from './worldPowerWrites'
 import { replaceCharacterBirths } from './worldCharacterAge'
 import { NO_SUBTYPE, NOW, WV_SUBTYPE_TABLE } from './worldEntityShared'
 import { getWorldEntity } from './worldEntityQueries'
@@ -76,7 +75,7 @@ function applyWorldviewFields(
  * 第 3 批：`world_item` 已下线，物品 `grade` / `rank` 改由 `worldItemGradeRank.ts` 按
  * `preset_key` 写入 5 张预设子分类表（材料 / 自定义子类 / 未分类无品阶，静默忽略）。
  * 物品功法 / 势力子分类字段与 `world_custom` 交由 `worldEntitySubtypeFields.ts` 处理。
- * 境界体系 `powerKind` 经 `worldPowerWrites.writePowerSystemKind` 写入体系子表。
+ * 境界体系 `world_power_system` 已整表下线，无专属字段。
  */
 function applyChildFields(
   entityType: string,
@@ -93,8 +92,6 @@ function applyChildFields(
     itemFields?: Record<string, string>
     factionFields?: Record<string, string>
     customFields?: WorldCustomFieldInput[]
-    /** 境界体系类型（`world_power_system.kind`）；非 power_system 静默忽略。 */
-    powerKind?: string
   }
 ): void {
   const db = getDb()
@@ -111,9 +108,6 @@ function applyChildFields(
     // 出生年挂在角色子表语义下：先补角色行（触发器通常已建，老数据可能缺失），再全量替换。
     db.prepare('INSERT OR IGNORE INTO world_character (entity_id) VALUES (?)').run(entityId)
     replaceCharacterBirths(db, entityId, fields.characterBirths)
-  }
-  if (fields.powerKind !== undefined && entityType === 'power_system') {
-    writePowerSystemKind(entityId, fields.powerKind)
   }
   if (fields.grade !== undefined || fields.rank !== undefined) {
     writeGradeRank(entityType, entityId, subtype.presetKey, {
@@ -256,7 +250,7 @@ export function updateWorldEntity(
     sets.push(`updated_at = ${NOW}`, 'revision = revision + 1')
     db.prepare(`UPDATE world_entities SET ${sets.join(', ')} WHERE id = @id`).run(params)
 
-    // `patch.kind` 已废弃：不再向下传递（IPC 亦不再解析）。
+    // `patch.kind` 已废弃：不再向下传递（IPC 亦不再解析；体系子表已下线）。
     applyChildFields(existing.entityType, id, newSubtype, {
       gender: patch.gender,
       characterBirths: patch.characterBirths,
@@ -265,8 +259,7 @@ export function updateWorldEntity(
       worldviewFields: patch.worldviewFields,
       itemFields: patch.itemFields,
       factionFields: patch.factionFields,
-      customFields: patch.customFields,
-      powerKind: patch.powerKind
+      customFields: patch.customFields
     })
     if (patch.aliases !== undefined) replaceWorldAliases(id, patch.aliases)
     if (patch.tags !== undefined) replaceWorldTags(id, patch.tags)

@@ -1,16 +1,16 @@
 /* ============================================================
-   胶囊（chip / pill）预设子类独立配色：23 预设 + 5 自定义 = 28 色
+   胶囊（chip / pill）预设子类独立配色：22 预设 + 5 自定义 = 27 色
    ------------------------------------------------------------------
    口径：
-   - 23 个**预设子类**（真源：`src/main/database/worldSubtypes.ts` 的
+   - 22 个**预设子类**（真源：`src/main/database/worldSubtypes.ts` 的
      `PRESET_WORLD_SUBTYPES`）各占一种可明显分辨的独立颜色，由本文件以
      `.chip-p-<presetKey>` 绑定 `--chip-bg` / `--chip-fg` / `--chip-base`；
    - **用户自定义分类**没有 `preset_key`，不挂本文件的类，回落到
      `chip-pill-tokens.css` 的 `.chip-m-*` 五个模块色系，
-     即 5 种颜色。两类合计 28 色。
+     即 5 种颜色。两类合计 27 色。
 
-   **静态值是数据库日本传统色的首帧副本**：真源在 `chip_colors` 表（28 行
-   日本传统色，含 scope='preset' 的 23 行与 scope='module' 的 5 行兜底色）。
+   **静态值是数据库日本传统色的首帧副本**：真源在 `chip_colors` 表（27 行
+   日本传统色，含 scope='preset' 的 22 行与 scope='module' 的 5 行兜底色）。
    渲染层启动后读取该表并把 `.chip-p-*` / `.chip-m-*` 的
    `{ --chip-bg / --chip-fg }` 规则注入 head 末尾覆盖本文件。本文件存在的
    唯一目的是让**首帧**即为最终外观，避免「启动时旧色 → 注入后新色」的跳变，
@@ -109,7 +109,7 @@
   --chip-base: #cdb5d4;
 }
 
-/* ---------- 势力（6） ---------- */
+/* ---------- 势力（5） ---------- */
 
 .chip-p-sect {
   --chip-bg: #8a6410;
@@ -139,12 +139,6 @@
   --chip-bg: #f2c85a;
   --chip-fg: #1a1a1a;
   --chip-base: #f2c85a;
-}
-
-.chip-p-demonic {
-  --chip-bg: #5c4300;
-  --chip-fg: #ffffff;
-  --chip-base: #5c4300;
 }
 
 /* ---------- 角色（4） ---------- */

@@ -5,12 +5,11 @@
  * - `worldEntityTypes.ts`：公共类型 / 枚举常量；
  * - `worldEntityMeta.ts`：别名 / 长文本 / 标签；
  * - `worldRefs.ts`：通用引用（出 / 入边、语义码字典）；
- * - `worldPowerQueries.ts`：境界体系只读；
  * - `worldItemGradeRank.ts`：物品品阶（`grade` / `rank`）读写（第 3 批起落在物品子分类表）。
  * - `worldCharacterAge.ts`：角色出生年（`world_character_age`，按时间线独立）。
  * - `worldEntityQueries.ts`：主表只读路径（列表 / 详情）；
  * - `worldEntityWrites.ts`：主表写路径（增 / 改 / 软删 + 子表字段）。
- * 主表 + 模块子表（character / power_system）+ 子类字段的读写在上述两文件内，
+ * 主表 + 模块子表（character）+ 子类字段的读写在上述两文件内，
  * 本文件只做统一再导出，供上层单点引用。
  *
  * 依赖方向单向：本 barrel → `worldEntityQueries` / `worldEntityWrites`；
@@ -34,8 +33,6 @@
 export * from './worldEntityTypes'
 export * from './worldEntityMeta'
 export * from './worldRefs'
-export * from './worldPowerQueries'
-export * from './worldPowerWrites'
 export * from './worldCharacterAge'
 export * from './worldEntityQueries'
 export * from './worldEntityWrites'

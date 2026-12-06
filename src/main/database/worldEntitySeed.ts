@@ -14,14 +14,13 @@ import { ensureCustomSubtypeByName, ensurePresetSubtypes, listWorldSubtypes } fr
  * 实体数据在 `worldEntitySeedEntities.ts`（§3 拆分）；本文件负责播种流程。
  * 覆盖五大类（worldview / character / item / faction / power_system）：
  * - 世界观：砚境（世界）、文心城（地点）；两者之间以「上级」示范世界观参与关联关系；
- * - 境界体系：**3 个示例**（文心九境 / 百艺殊途 / 果位与闰位），每个只落「体系」表
- *   的 `kind`；第 6 批起渠道 / 层级 / 晋升边 / 角色境界已下线；
+ * - 境界体系：**3 个示例**（文心九境 / 百艺殊途 / 果位与闰位），无专属字段，体系形态写进正文；
  * - 角色：砚秋（主角）、笔灵（配角）、墨守拙（配角）、律无咎 / 简不孤 / 墨童（龙套）、
  *   焦尾生（反派）；墨童无任何关系，用于关系图「未连线角色」演示；
  * - 物品功法：锻笔剑（武器）、过目成诵（天赋）走预设子表；
  *   墨玉砚（自定义类型「法器」）走 `world_custom`；
  * - 势力：抄书阁 / 文心分阁 / 京畿分阁（宗门）、砚京（王朝）、墨阁（商会）、
- *   砚律家（家族）、断简盟（散修联盟）、墨蚀教 / 焦墨坛 / 残卷堂（魔教），
+ *   砚律家（家族）、断简盟（联盟），
  *   分别走对应势力子表。
  *
  * 另播种：关系类型字典（组织四码 + 人物关系十四码）、实体间引用（世界观 / 势力层级与
@@ -59,10 +58,9 @@ interface DemoRef {
  *   架构图归一后按方向去重，用来示范既有脏数据的收口；
  * - 砚京 → 砚律家、抄书阁 → 文心分阁 / 京畿分阁、文心城 → 断简盟「上级」：
  *   同一上级的多条下级分支（文心城是世界观，该边不进架构图，断简盟为根）；
- * - 墨蚀教 → 焦墨坛 → 残卷堂「上级」：三层魔教分支；
  * - 抄书阁 → 墨阁「平级」：同列势力，互不统属（墨阁因此是孤立节点）；
  * - 锻笔剑 → 砚秋「属于」：物品属于角色（角色 → 物品由界面自动反向写成此方向）；
- * - 砚秋 / 笔灵 / 墨守拙 / 律无咎 / 简不孤 / 焦尾生 → 各自势力「属于」：角色属于势力；
+ * - 砚秋 / 笔灵 / 墨守拙 / 律无咎 / 简不孤 → 各自势力「属于」：角色属于势力（焦尾生无所属势力，只参与人物关系）；
  * - 焦尾生 → 砚秋「父母」、简不孤 → 砚秋「师父」、砚秋 → 笔灵「朋友」、
  *   焦尾生 → 简不孤「敌人」、墨守拙 → 砚秋「上司」、律无咎 → 砚秋「兄弟姐妹」：
  *   人物关系十四码中的六种示范；同一对人物只有一条，人物关系不进架构图。
@@ -87,14 +85,6 @@ const DEMO_REFS: readonly DemoRef[] = [
     to: 'alliance-duanjian',
     code: 'superior',
     role: '文心城散修结盟',
-    sortOrder: 10
-  },
-  { from: 'demon-mo', to: 'demon-altar', code: 'superior', role: '墨蚀教西境分坛', sortOrder: 10 },
-  {
-    from: 'demon-altar',
-    to: 'demon-hall',
-    code: 'superior',
-    role: '焦墨坛地下书窟',
     sortOrder: 10
   },
   {
@@ -125,7 +115,6 @@ const DEMO_REFS: readonly DemoRef[] = [
     role: '断简盟的发起人',
     sortOrder: 10
   },
-  { from: 'jiao-weisheng', to: 'demon-mo', code: 'belongs_to', role: '墨蚀教教主', sortOrder: 10 },
   // 人物关系示范（note 记录背景；同一对人物只存一条，人物关系不进架构图）。
   {
     from: 'jiao-weisheng',
@@ -152,7 +141,7 @@ const DEMO_REFS: readonly DemoRef[] = [
     from: 'jiao-weisheng',
     to: 'jian-bugu',
     code: 'enemy_of',
-    note: '墨蚀教与断简盟多年对峙',
+    note: '早年结怨，多年对峙',
     sortOrder: 10
   },
   {
@@ -265,23 +254,6 @@ function seedEntities(bookId: string): Map<string, number> {
   return idByKey
 }
 
-/** 播种境界体系「体系」子表（仅 kind）。 */
-function seedPowerSystems(idByKey: ReadonlyMap<string, number>): void {
-  for (const demo of DEMO_ENTITIES) {
-    if (demo.entityType !== 'power_system') continue
-    const systemId = idByKey.get(demo.key)
-    if (systemId === undefined) continue
-    // 体系子行（一对一）：插入主行时触发器已补建空子行，故这里必须 upsert
-    //（`OR IGNORE` 会把 kind 静默丢掉）。
-    getDb()
-      .prepare(
-        `INSERT INTO world_power_system (entity_id, kind) VALUES (?, ?)
-         ON CONFLICT(entity_id) DO UPDATE SET kind = excluded.kind`
-      )
-      .run(systemId, demo.kind ?? '')
-  }
-}
-
 /** 播种实体间通用引用（按 key 解析，语义码须已入字典）。 */
 function seedRefs(bookId: string, idByKey: ReadonlyMap<string, number>): void {
   for (const ref of DEMO_REFS) {
@@ -313,7 +285,7 @@ export function seedDemoWorldEntities(bookId: string): void {
   if (getSetting(seedMarkerKey(bookId)) === '1') return
 
   // 分类表兜底：教学书由 `resetChapterDataOnce` 直插 books（不走 `createBook`），
-  // 故播种前幂等补齐 23 条预设子类，保证种子按名称解析到预设而非误建自定义分类。
+  // 故播种前幂等补齐 22 条预设子类，保证种子按名称解析到预设而非误建自定义分类。
   ensurePresetSubtypes(bookId)
 
   db.transaction(() => {
@@ -328,7 +300,6 @@ export function seedDemoWorldEntities(bookId: string): void {
     ).run(bookId)
     seedSemanticCodeDictionary()
     const idByKey = seedEntities(bookId)
-    seedPowerSystems(idByKey)
     seedRefs(bookId, idByKey)
     seedGuidePlotSceneEntities(bookId, idByKey)
     setSetting(seedMarkerKey(bookId), '1')

@@ -1,21 +1,16 @@
 import type { ExpectedTable } from './expected'
 
 /**
- * 设计结构真源 · **境界体系**分片（`schema/worldPowers.ts`）。
+ * 设计结构真源 · **境界体系**分片（原 `schema/worldPowers.ts` 已下线）。
  *
- * 第 6 批起境界体系只保留「体系」1 张表（无命名索引）：渠道 / 层级 / 晋升边 /
- * 角色境界 4 表已下线。简介列已下线（见 `../worldEntitiesDropSummary.ts`），
- * 本表仅含 `entity_id` / `kind`。
- * 改动 DDL 时两侧逐字同步。
+ * `world_power_system` 整表下线（`kind` 为唯一业务列，旧数据丢弃），
+ * 老库由 `database/worldPowerSystemDropDown.ts` 一次性 DROP 收敛。
+ * 本分片保留空清单，避免 `expected.ts` 聚合引用漂移；自检如再见该表即报 `structure.extraTable`。
+ * 改动 DDL 两侧逐字同步。
  */
 
-/** 境界体系 1 表（列顺序无关，仅做集合比对）。 */
-export const EXPECTED_POWER_TABLES: readonly ExpectedTable[] = [
-  {
-    name: 'world_power_system',
-    columns: ['entity_id', 'kind']
-  }
-]
+/** 境界体系 0 表（已下线，空清单）。 */
+export const EXPECTED_POWER_TABLES: readonly ExpectedTable[] = []
 
-/** 境界体系索引：0（单表无命名索引）。 */
+/** 境界体系索引：0（单表已下线）。 */
 export const EXPECTED_POWER_INDEXES: readonly string[] = []

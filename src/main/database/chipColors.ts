@@ -30,7 +30,7 @@ export interface ChipColorRow {
 export type ChipColorSeed = ChipColorRow
 
 /**
- * 内置配色种子（28 条 = 23 条预设子类 + 5 条模块兜底）。
+ * 内置配色种子（27 条 = 22 条预设子类 + 5 条模块兜底）。
  *
  * 顺序即 `sort_order`：预设按**模块内**顺序 0..n 递增（各模块独立起算），
  * 模块兜底按 0..4 递增。色值与既有 CSS 设计稿逐字一致，**不得**随手调整。
@@ -134,7 +134,7 @@ export const CHIP_COLOR_SEEDS: readonly ChipColorSeed[] = [
     fg: '#1a1a1a',
     sortOrder: 5
   },
-  // 势力（6）
+  // 势力（5）
   {
     scope: 'preset',
     module: 'faction',
@@ -174,14 +174,6 @@ export const CHIP_COLOR_SEEDS: readonly ChipColorSeed[] = [
     bg: '#f2c85a',
     fg: '#1a1a1a',
     sortOrder: 4
-  },
-  {
-    scope: 'preset',
-    module: 'faction',
-    presetKey: 'demonic',
-    bg: '#5c4300',
-    fg: '#ffffff',
-    sortOrder: 5
   },
   // 角色（4）
   {
@@ -281,7 +273,7 @@ function toChipColorRow(row: ChipColorDbRow): ChipColorRow {
 }
 
 /**
- * 幂等补齐 28 条内置配色（`INSERT OR IGNORE`，按 `(scope, module, preset_key)` 去重）。
+ * 幂等补齐 27 条内置配色（`INSERT OR IGNORE`，按 `(scope, module, preset_key)` 去重）。
  *
  * 每次启动调用：只补**缺失**行，已存在行（用户改过颜色）原样保留，因此可自愈老库，
  * 又不会覆盖用户配置。返回本次是否新增了至少一行。

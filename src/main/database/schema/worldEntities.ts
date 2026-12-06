@@ -7,22 +7,21 @@ import type Database from 'better-sqlite3'
  * - **统一主表** `world_entities`：五类共用的身份 / 元信息（类型、子类分类外键、
  *   名称、修订号、软删除），`book_id` 外键 ON DELETE CASCADE；
  *   子类真源为 `subtype_id` → `world_subtypes(id)`，展示名 / 预设路由键经 JOIN 取得；
- * - **模块子表只剩 2 张**（一对一，主键 = 主表 id，FK CASCADE 随主行物理删除）：
- *   `world_character`（仅 `gender`）/ `world_power_system`
- *   （`schema/worldPowers.ts` 的 `kind`）。世界观 / 物品功法 / 势力三类**不再有模块级
- *   子表**（第 3 批下线 `world_worldview` / `world_item` / `world_faction`），其子类字段全部落在 L3 子分类表
+ * - **模块子表只剩 1 张**（一对一，主键 = 主表 id，FK CASCADE 随主行物理删除）：
+ *   `world_character`（仅 `gender`）。世界观 / 物品功法 / 势力 / 境界体系四类**不再有模块级
+ *   子表**（第 3 批下线 `world_worldview` / `world_item` / `world_faction`，本批下线 `world_power_system`），其子类字段全部落在 L3 子分类表
  *   （`schema/worldWorldviewSubtypes.ts` / `schema/worldItemSubtypes.ts` /
  *   `schema/worldFactionSubtypes.ts`），未命中预设时落 `world_custom`；
  *   物品品阶 `grade`（显示标签）/ `rank`（可比较档位）随之下沉到物品 5 张预设子分类表
- *   （材料沿用自身的 `grade_label`，不重复建列）。**天赋是有等级的独立实体**，归入 `item`
+ *   （B 批起材料不再有自身的 `grade_label`，品阶改由 `tier` 表达）。**天赋是有等级的独立实体**，归入 `item`
  *   （子类 `preset_key = 'talent'`），等级取 `world_talent.grade` / `rank`；
  *   第 6 批起角色 ↔ 天赋专用关系表 `world_character_talents` 已下线（零消费）；
  * - **通用附属表**（FK → 主表 / books，CASCADE）：`world_texts`（正文）、`world_aliases`
  *   （别名，`kind` 自由文本）、`world_tags`（按书标签字典，`UNIQUE(book_id, name)`）、
  *   `world_entity_tags`（实体 ↔ 标签多对多）、`world_semantic_codes`（语义码字典）、
  *   `world_refs`（实体间语义关系，`CHECK(from_id <> to_id)`）；
- * - **触发器**：插入主行按 `entity_type` 自动补建 `character` / `power_system` 子表行；
- *   `entity_type` 变更时迁移子表行。
+ * - **触发器**：插入主行按 `entity_type` 自动补建 `character` 子表行；
+ *   `entity_type` 变更时迁移子表行（`power_system` 子表已下线，不再补建）。
  *
  * 已下线（第 2 批）：主表的 `status` / `source` / `visibility` / `parent_id` 四列全库零读零写，
  * 与本批一并从 DDL 删除（老库由 `database/worldEntitiesDropUnusedColumns.ts` 一次性重建收敛）；
@@ -104,8 +103,8 @@ export function createWorldEntitiesSchema(db: Database.Database): void {
   db.exec(worldEntitiesTableDdl('world_entities'))
 
   // 2. 模块子表（一对一；主键 = 主表 id；FK CASCADE 随主行物理删除）
-  //    第 3 批起只剩 character / power_system 两张：世界观 / 物品功法 / 势力三类不再有
-  //    模块级子表（空壳或字段已废弃 / 下沉），子类字段全部落在 L3 子分类表。
+  //    本批起只剩 character 一张：世界观 / 物品功法 / 势力三类不再有
+  //    模块级子表（空壳或字段已废弃 / 下沉），境界体系 `world_power_system` 本批下线，子类字段全部落在 L3 子分类表。
   // 角色专属字段：性别（预设 code `male` / `female`，允许自定义原文，空串 = 未设定）。
   // 应用层校验长度，不设枚举 CHECK。历史 `identity` 列由
   // `worldCharacterIdentityDrop.ts` 一次性删除（守卫键 `worldCharacter:dropIdentity:v1`）。
@@ -210,7 +209,7 @@ export function createWorldEntitiesSchema(db: Database.Database): void {
 
   // 5. 触发器：插入主行时按 entity_type 自动补建对应子表行（`OR IGNORE` 幂等）。
   //    触发器定义不随 `CREATE TRIGGER IF NOT EXISTS` 更新，故统一「DROP + CREATE」保证老库同步。
-  //    第 3 批起只保留 character / power_system 两个分支（其余模块子表已下线）；
+  //    本批起只保留 character 一个分支（`world_power_system` 已下线，其余模块子表已下线）；
   //    只按 `entity_id` 补行，`gender` 由表默认值置空，不引用业务列。
   //    触发器名保持不变，避免既有迁移判定 / 诊断按名匹配失效。
   db.exec('DROP TRIGGER IF EXISTS trg_world_entities_subtype_insert')
@@ -219,10 +218,9 @@ export function createWorldEntitiesSchema(db: Database.Database): void {
     AFTER INSERT ON world_entities
     BEGIN
       INSERT OR IGNORE INTO world_character (entity_id) SELECT NEW.id WHERE NEW.entity_type = 'character';
-      INSERT OR IGNORE INTO world_power_system (entity_id) SELECT NEW.id WHERE NEW.entity_type = 'power_system';
     END
   `)
-  // 触发器：entity_type 变更时迁移子表行（先清两张子表，再按新类型补建；旧专属字段随旧子行丢弃）。
+  // 触发器：entity_type 变更时迁移子表行（先清子表，再按新类型补建；旧专属字段随旧子行丢弃；`world_power_system` 已下线，不再维护）。
   db.exec('DROP TRIGGER IF EXISTS trg_world_entities_subtype_update')
   db.exec(`
     CREATE TRIGGER trg_world_entities_subtype_update
@@ -230,9 +228,7 @@ export function createWorldEntitiesSchema(db: Database.Database): void {
     WHEN OLD.entity_type <> NEW.entity_type
     BEGIN
       DELETE FROM world_character WHERE entity_id = NEW.id;
-      DELETE FROM world_power_system WHERE entity_id = NEW.id;
       INSERT OR IGNORE INTO world_character (entity_id) SELECT NEW.id WHERE NEW.entity_type = 'character';
-      INSERT OR IGNORE INTO world_power_system (entity_id) SELECT NEW.id WHERE NEW.entity_type = 'power_system';
     END
   `)
 }
