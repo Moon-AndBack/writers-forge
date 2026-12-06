@@ -14,7 +14,7 @@ import { isCustomSubtype } from '../database/worldEntitySubtypeFields'
 /**
  * 统一设定库 IPC · **子类专属字段入参解析与校验**（批 L1 / 第 4 批 / 第 5 批）。
  *
- * 从 `worldEntities.ts` 拆出（§3 单文件 ≤500 行）：世界观六类 / 物品功法六类 / 势力六类 /
+ * 从 `worldEntities.ts` 拆出（§3 单文件 ≤500 行）：世界观五类 / 物品功法六类 / 势力六类 /
  * 用户自定义（`world_custom` 键值行）的字段校验集中于此，主通道文件只负责组装补丁。
  *
  * 第 4 批：白名单键为 `world_subtypes.preset_key`（不再是中文子类名）。子类入参只有

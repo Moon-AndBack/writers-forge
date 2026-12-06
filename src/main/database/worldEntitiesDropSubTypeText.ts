@@ -12,7 +12,7 @@ import { PRESET_WORLD_SUBTYPES } from './worldSubtypes'
  *
  * 步骤：
  * 1. **兜底补列**：极端老库（早于第 2 批）若还没有 `subtype_id`，先 `ADD COLUMN`。
- * 2. **幂等补齐预设分类**（`INSERT OR IGNORE` 23 条 / 书）：老库若尚未跑过预设回填，
+ * 2. **幂等补齐预设分类**（`INSERT OR IGNORE` 21 条 / 书）：老库若尚未跑过预设回填，
  *    名称匹配会全部落空并误建重复的自定义分类，故本迁移自带一次兜底
  *    （与 `worldSubtypes.ts` 的 `ensurePresetSubtypes` 同口径，此处内联避免重入 `getDb()`）。
  * 3. **回填 `subtype_id`**：对 `subtype_id IS NULL AND sub_type <> '' AND deleted_at IS NULL`
@@ -64,7 +64,7 @@ function markMigrationDone(instance: Database.Database): void {
     .run(DROP_SUBTYPE_TEXT_KEY)
 }
 
-/** 为指定书幂等补齐 23 条预设分类（书不存在时跳过，避免外键报错）。 */
+/** 为指定书幂等补齐 21 条预设分类（书不存在时跳过，避免外键报错）。 */
 function ensurePresets(instance: Database.Database, bookId: string): void {
   const book = instance.prepare('SELECT 1 FROM books WHERE id = ?').get(bookId)
   if (!book) return

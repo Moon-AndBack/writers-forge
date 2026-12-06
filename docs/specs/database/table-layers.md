@@ -1,12 +1,12 @@
 # 数据库表分层规范
 
-Writer's Forge 的本地数据全部落在单个 SQLite 文件（`userData/writers-forge.db`），由 better-sqlite3 在 `getDb()` 首次打开时幂等建齐，并在同一次装配中执行一次性结构迁移。本文说明 **53 张表**的分层归属、关键列、子类预设与读写口径。
+Writer's Forge 的本地数据全部落在单个 SQLite 文件（`userData/writers-forge.db`），由 better-sqlite3 在 `getDb()` 首次打开时幂等建齐，并在同一次装配中执行一次性结构迁移。本文说明 **51 张表**的分层归属、关键列、子类预设与读写口径。
 
 真源声明：表名 / 列名的唯一真源是 DDL（`src/main/database/index.ts` + `src/main/database/schema/*.ts`，19 个文件），设计侧镜像为 `src/main/database/diagnostics/expected.ts`及其 4 个分片。本文与二者逐字对齐，**任何 DDL 改动须同时改三处**。
 
 ## 1. 表来源分布
 
-schema 目录下 19 个文件承载 49 张表；`settings` / `books` / `book_covers` / `book_cover_thumbs` 四张表由 `database/index.ts` 内联建表（`books` 为驼峰列名，与其余域的 snake_case 不同）。
+schema 目录下 19 个文件承载 47 张表；`settings` / `books` / `book_covers` / `book_cover_thumbs` 四张表由 `database/index.ts` 内联建表（`books` 为驼峰列名，与其余域的 snake_case 不同）。
 
 | schema 文件                      | 表                                                                                                                                                                  |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -25,13 +25,13 @@ schema 目录下 19 个文件承载 49 张表；`settings` / `books` / `book_cov
 | `cleanWords.ts`                  | `clean_word_list`                                                                                                                                                   |
 | `worldSubtypes.ts`               | `world_subtypes`                                                                                                                                                    |
 | `worldEntities.ts`               | `world_entities`、`world_character`、`world_character_age`、`world_texts`、`world_aliases`、`world_tags`、`world_entity_tags`、`world_semantic_codes`、`world_refs` |
-| `worldWorldviewSubtypes.ts`      | `world_overview`、`world_geography`、`world_culture`、`world_race`、`world_economy`、`world_ruleset`                                                                |
+| `worldWorldviewSubtypes.ts`      | `world_overview`、`world_geography`、`world_culture`、`world_race`、`world_economy`                                                                                 |
 | `worldItemSubtypes.ts`           | `world_weapon`、`world_skill`、`world_pill`、`world_talent`、`world_equipment`、`world_material`                                                                    |
-| `worldFactionSubtypes.ts`        | `world_sect`、`world_family`、`world_dynasty`、`world_guild`、`world_alliance`、`world_demonic`                                                                     |
+| `worldFactionSubtypes.ts`        | `world_sect`、`world_family`、`world_dynasty`、`world_guild`、`world_alliance`                                                                                      |
 | `worldCustom.ts`                 | `world_custom`                                                                                                                                                      |
 | `database/index.ts`（非 schema） | `settings`、`books`、`book_covers`、`book_cover_thumbs`                                                                                                             |
 
-合计：49 + 4 = **53**。注意 `world_entities` 由模板函数 `worldEntitiesTableDdl('world_entities')`（`schema/worldEntities.ts`）生成、`foreshadows` 由 `foreshadowsTableDdl('foreshadows')` 生成，**按 `CREATE TABLE` 字面量做正则会漏表**，统计表数一律以 `EXPECTED_TABLES` 为准。`world_power_system` 已整表下线，不在上表。
+合计：47 + 4 = **51**。注意 `world_entities` 由模板函数 `worldEntitiesTableDdl('world_entities')`（`schema/worldEntities.ts`）生成、`foreshadows` 由 `foreshadowsTableDdl('foreshadows')` 生成，**按 `CREATE TABLE` 字面量做正则会漏表**，统计表数一律以 `EXPECTED_TABLES` 为准。`world_power_system` / `world_demonic` / `world_ruleset` 已整表下线，不在上表。
 
 ## 2. 分层总览
 
@@ -41,14 +41,14 @@ schema 目录下 19 个文件承载 49 张表；`settings` / `books` / `book_cov
 | L1 主表与附属   | 7    | `world_entities`、`world_subtypes`、`world_texts` | 五类实体共用的身份、分类与通用附属                                 |
 | L1.5 自定义字段 | 1    | `world_custom`                                    | 用户自建子类的键值行                                               |
 | L2 模块子表     | 2    | `world_character`、`world_character_age`          | 模块级扩展表；`world_character_age` 按时间线一对多                 |
-| L3 子分类表     | 18   | `world_overview` … `world_demonic`                | 按 `preset_key` 路由的一对一强类型子表                             |
+| L3 子分类表     | 16   | `world_overview` … `world_alliance`               | 按 `preset_key` 路由的一对一强类型子表                             |
 | L3.5 关系边     | 1    | `world_refs`                                      | 实体间的有向语义边                                                 |
 | L4 境界专表     | 0    | （已下线）                                        | 渠道 / 层级 / 晋升边 / 角色境界 4 表 + `world_power_system` 已删除 |
 | 剧情域          | 3    | `plot_lines`、`plot_scenes`                       | 独立两级结构，不复用卷章                                           |
 | AI 域           | 2    | `ai_chat_sessions`、`ai_chat_messages`            | 按书归属的对话过程数据                                             |
 | 旧实体域        | 3    | `entities`、`entity_aliases`、`entity_relations`  | 早期实体 CRUD，仅保留旧链路                                        |
 
-分层求和：16 + 7 + 1 + 2 + 18 + 1 + 0 + 3 + 2 + 3 = **53**。
+分层求和：16 + 7 + 1 + 2 + 16 + 1 + 0 + 3 + 2 + 3 = **51**。
 
 ## 3. 各层详细说明
 
@@ -104,17 +104,17 @@ schema 目录下 19 个文件承载 49 张表；`settings` / `books` / `book_cov
 
 `world_character` 的行由触发器保证（见 §8）：只要有 `entity_type='character'` 的主行，就必有对应子行；`world_character_age` 由写入路径按时间线维护。`world_power_system` 已整表下线，`power_system` 实体零字段。
 
-### 3.5 L3 子分类表（18 张）
+### 3.5 L3 子分类表（16 张）
 
 一对一强类型子表，按 `world_subtypes.preset_key` 路由；字段除 `entity_id` 与物品的 `rank` 外均为 `TEXT NOT NULL DEFAULT ''`。未命中预设时**不写**这些表。
 
-| 组          | 表（关键列）                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 世界观（6） | `world_overview`（`era`/`scale`/`population`/`epoch`）、`world_geography`（`coordinates`/`climate`/`area`/`terrain`）、`world_culture`（`language`/`customs`/`religion`/`art`）、`world_race`（`lifespan`/`body_size`/`reproduction`/`habits`）、`world_economy`（`currency`/`tax_rate`/`trade_routes`/`resources`）、`world_ruleset`（`physics`/`magic`/`taboo`/`boundary`）                                                                                        |
-| 物品（6）   | `world_weapon`（`attack`/`durability`/`weight`/`material` + `grade`/`rank`）、`world_skill`（`tier`/`practice`/`cost`/`requirement` + 品阶）、`world_pill`（`effect`/`side_effect`/`difficulty`/`shelf_life` + 品阶）、`world_talent`（`talent_type`/`awaken_condition`/`growth`/`limitation` + 品阶）、`world_equipment`（`defense`/`slot`/`set_bonus`/`durability` + 品阶）、`world_material`（`usage`/`grade_label`/`origin`/`reserve`，**不带** `grade`/`rank`） |
-| 势力（6）   | `world_sect`（`gate`/`disciples`/`heritage`/`precepts`）、`world_family`（`patriarch`/`family_rules`/`bloodline`/`ancestral_teaching`）、`world_dynasty`（`territory`/`law`/`army`/`capital`）、`world_guild`（`business`/`funds`/`branches`/`reputation`）、`world_alliance`（`form`/`members`/`goal`/`freedom`）、`world_demonic`（`doctrine`/`ritual`/`taboo`/`sphere`）                                                                                          |
+| 组          | 表（关键列）                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 世界观（5） | `world_overview`（`epoch`/`scale`/`population`）、`world_geography`（`climate`/`area`/`terrain`）、`world_culture`（`language`/`customs`/`religion`）、`world_race`（`lifespan`/`body_size`/`reproduction`/`habits`）、`world_economy`（`currency`/`tax_rate`/`trade_routes`/`resources`）                                                                                                                                                          |
+| 物品（6）   | `world_weapon`（`attack`/`durability`/`weight`/`material` + `grade`/`rank`）、`world_skill`（`tier`/`practice`/`cost`/`requirement` + 品阶）、`world_pill`（`effect`/`side_effect`/`difficulty`/`shelf_life` + 品阶）、`world_talent`（`talent_type`/`awaken_condition`/`growth`/`limitation` + 品阶）、`world_equipment`（`slot`/`set_bonus`/`buff`/`durability` + 品阶）、`world_material`（`usage`/`origin`/`reserve`，**不带** `grade`/`rank`） |
+| 势力（5）   | `world_sect`（`gate`/`disciples`/`heritage`/`precepts`）、`world_family`（`generation`/`family_rules`/`bloodline`/`ancestral_teaching`）、`world_dynasty`（`territory`/`law`/`army`/`capital`）、`world_guild`（`business`/`funds`/`branches`/`reputation`）、`world_alliance`（`form`/`members`/`goal`/`freedom`）                                                                                                                                 |
 
-物品品阶：`grade TEXT`（显示标签，如「上品」「S」）+ `rank INTEGER`（0 起可比较档位，0 = 未定级）。第 3 批从已删除的 `world_item` 下沉到前 5 张表；`world_material` 用自身 `grade_label`，语义重叠故不重复建列。
+物品品阶：`grade TEXT`（显示标签，如「上品」「S」）+ `rank INTEGER`（0 起可比较档位，0 = 未定级）。第 3 批从已删除的 `world_item` 下沉到前 5 张表；`world_material` **不带** `grade`/`rank`，等阶只用自身 `tier` 字段表达；`world_equipment` 的 `defense` 已由 `buff` 取代。
 
 ### 3.6 L3.5 关系边（1 张）
 
@@ -136,37 +136,35 @@ schema 目录下 19 个文件承载 49 张表；`settings` / `books` / `book_cov
 
 `entities`（`book_id`、`name`、`type`、`description`）、`entity_aliases`、`entity_relations`（`entity_id`、`target_id`、`relation` 为自由文本）。这是统一设定库之前的实体 CRUD 三表，目前仅保留给旧链路；正文实体匹配已改走 `world_entities` + `world_aliases`（见 `database/entities.ts:270-273`），新功能不得再扩这两套并行结构。
 
-## 4. 子类预设清单（23 条）
+## 4. 子类预设清单（21 条）
 
-真源 `database/worldSubtypes.ts:92-115` 的 `PRESET_WORLD_SUBTYPES`，由 `ensurePresetSubtypes(bookId)` 按书 `INSERT OR IGNORE` 幂等补齐（每本新书 23 行）。名称为数据常量（不译），`sortOrder` 在各模块内独立从 0 递增。
+真源 `database/worldSubtypes.ts` 的 `PRESET_WORLD_SUBTYPES`，由 `ensurePresetSubtypes(bookId)` 按书 `INSERT OR IGNORE` 幂等补齐（每本新书 21 行）。名称为数据常量（不译），`sortOrder` 在各模块内独立从 0 递增。
 
-| 类型         | 名称     | `preset_key`        | 落表                            |
-| ------------ | -------- | ------------------- | ------------------------------- |
-| worldview    | 世界概况 | `overview`          | `world_overview`                |
-| worldview    | 地理环境 | `geography`         | `world_geography`               |
-| worldview    | 文化背景 | `culture`           | `world_culture`                 |
-| worldview    | 种族生物 | `race`              | `world_race`                    |
-| worldview    | 经济体系 | `economy`           | `world_economy`                 |
-| worldview    | 世界规则 | `ruleset`           | `world_ruleset`                 |
-| item         | 武器     | `weapon`            | `world_weapon`                  |
-| item         | 功法     | `skill`             | `world_skill`                   |
-| item         | 丹药     | `pill`              | `world_pill`                    |
-| item         | 天赋     | `talent`            | `world_talent`                  |
-| item         | 装备     | `equipment`         | `world_equipment`               |
-| item         | 材料     | `material`          | `world_material`                |
-| faction      | 宗门     | `sect`              | `world_sect`                    |
-| faction      | 家族     | `family`            | `world_family`                  |
-| faction      | 王朝     | `dynasty`           | `world_dynasty`                 |
-| faction      | 商会     | `guild`             | `world_guild`                   |
-| faction      | 联盟     | `alliance`          | `world_alliance`                |
-| faction      | 魔教     | `demonic`           | `world_demonic`                 |
-| character    | 主角     | `character-lead`    | 无专属子表（`world_character`） |
-| character    | 配角     | `character-support` | 无专属子表（`world_character`） |
-| character    | 龙套     | `character-extra`   | 无专属子表（`world_character`） |
-| character    | 反派     | `character-villain` | 无专属子表（`world_character`） |
-| power_system | 境界体系 | `power_system`      | 无专属子表（已下线）            |
+| 类型         | 名称     | `preset_key`           | 落表                            |
+| ------------ | -------- | ---------------------- | ------------------------------- |
+| worldview    | 世界概况 | `overview`             | `world_overview`                |
+| worldview    | 地理环境 | `geography`            | `world_geography`               |
+| worldview    | 文化背景 | `culture`              | `world_culture`                 |
+| worldview    | 种族生物 | `race`                 | `world_race`                    |
+| worldview    | 经济体系 | `economy`              | `world_economy`                 |
+| item         | 武器     | `weapon`               | `world_weapon`                  |
+| item         | 功法     | `skill`                | `world_skill`                   |
+| item         | 丹药     | `pill`                 | `world_pill`                    |
+| item         | 天赋     | `talent`               | `world_talent`                  |
+| item         | 装备     | `equipment`            | `world_equipment`               |
+| item         | 材料     | `material`             | `world_material`                |
+| faction      | 宗门     | `sect`                 | `world_sect`                    |
+| faction      | 家族     | `family`               | `world_family`                  |
+| faction      | 王朝     | `dynasty`              | `world_dynasty`                 |
+| faction      | 商会     | `guild`                | `world_guild`                   |
+| faction      | 联盟     | `alliance`             | `world_alliance`                |
+| character    | 核心人物 | `character-core`       | 无专属子表（`world_character`） |
+| character    | 主要人物 | `character-primary`    | 无专属子表（`world_character`） |
+| character    | 次要人物 | `character-secondary`  | 无专属子表（`world_character`） |
+| character    | 背景人物 | `character-background` | 无专属子表（`world_character`） |
+| power_system | 境界体系 | `power_system`         | 无专属子表（已下线）            |
 
-6 + 6 + 6 + 4 + 1 = **23**。境界体系不显示分类选择器，写入时由 `resolveDefaultSubtypeId` 自动补该默认分类；该分类无专属子表。
+5 + 6 + 5 + 4 + 1 = **21**。境界体系不显示分类选择器，写入时由 `resolveDefaultSubtypeId` 自动补该默认分类；该分类无专属子表。
 
 ## 5. 关键设计规则
 
@@ -214,15 +212,15 @@ schema 目录下 19 个文件承载 49 张表；`settings` / `books` / `book_cov
 | `trg_world_entities_subtype_insert` | `AFTER INSERT ON world_entities`              | 按 `entity_type` 向 `world_character` `INSERT OR IGNORE`    |
 | `trg_world_entities_subtype_update` | `AFTER UPDATE OF entity_type`，且类型确实变化 | 先清 L2 子表，再按新类型补建（`world_power_system` 已下线） |
 
-边界必须写清：触发器**只维护 `world_character` 这张模块子表**；18 张 L3 子分类表、`world_custom`、`world_character_age`、`world_texts` / 别名 / 标签 / `world_refs` 全部由应用层事务保证一致性（`worldEntityWrites.ts` 的 `applyChildFields` 等）。除上述 2 个触发器外，全库再无 `CREATE TRIGGER`（`schema/*.ts` 已逐文件核实），其余表的引用完整性靠外键 `ON DELETE CASCADE` + 应用层事务，不靠触发器。
+边界必须写清：触发器**只维护 `world_character` 这张模块子表**；16 张 L3 子分类表、`world_custom`、`world_character_age`、`world_texts` / 别名 / 标签 / `world_refs` 全部由应用层事务保证一致性（`worldEntityWrites.ts` 的 `applyChildFields` 等）。除上述 2 个触发器外，全库再无 `CREATE TRIGGER`（`schema/*.ts` 已逐文件核实），其余表的引用完整性靠外键 `ON DELETE CASCADE` + 应用层事务，不靠触发器。
 
 ## 9. 诊断层
 
-`diagnostics/expected.ts` 是**设计一侧的唯一真源**，导出 `EXPECTED_TABLES`（53 项，含逐表列清单）与 `EXPECTED_INDEXES`（46 个命名索引），并聚合 4 个分片：
+`diagnostics/expected.ts` 是**设计一侧的唯一真源**，导出 `EXPECTED_TABLES`（51 项，含逐表列清单）与 `EXPECTED_INDEXES`（46 个命名索引），并聚合 4 个分片：
 
 - `expectedWorldSubtypes.ts`：1 表 + 1 索引；
-- `expectedWorldviewSubtypes.ts`：6 表；
-- `expectedItemFactionSubtypes.ts`：12 表 + `world_custom` 1 表 + 1 索引；
+- `expectedWorldviewSubtypes.ts`：5 表；
+- `expectedItemFactionSubtypes.ts`：11 表 + `world_custom` 1 表 + 1 索引；
 - `expectedWorldPowers.ts`：0 表 + 0 索引（已下线空分片）。
 
 比对是**严格相等**（`diagnostics/structure.ts`）：表 / 列 / 索引缺失与多出**都**报问题（`structure.missingTable` / `extraTable` / `missingColumn` / `extraColumn` / `missingIndex` / `extraIndex`）。只比索引**名**集合，不比定义；`sqlite_%` 自动对象被过滤（`sqlite_sequence`、`sqlite_autoindex_*` 不算问题）。
@@ -263,9 +261,9 @@ DDL 变更同步清单（缺一即被自检误报）：
 | L1.5    | `world_custom`                                                       | `worldCustom.ts`            | `worldCustomKeyValue.ts`、`worldEntitySubtypeFields.ts`                                       |
 | L2      | `world_character`                                                    | `worldEntities.ts`          | `worldEntityWrites.ts`（`gender`）                                                            |
 | L2      | `world_character_age`                                                | `worldEntities.ts`          | `worldCharacterAge.ts`                                                                        |
-| L3      | 世界观 6 表                                                          | `worldWorldviewSubtypes.ts` | `worldEntityWrites.ts` / `worldEntityQueries.ts`（`WV_SUBTYPE_TABLE`）                        |
+| L3      | 世界观 5 表                                                          | `worldWorldviewSubtypes.ts` | `worldEntityWrites.ts` / `worldEntityQueries.ts`（`WV_SUBTYPE_TABLE`）                        |
 | L3      | 物品 6 表                                                            | `worldItemSubtypes.ts`      | `worldEntitySubtypeFields.ts`、`worldItemGradeRank.ts`                                        |
-| L3      | 势力 6 表                                                            | `worldFactionSubtypes.ts`   | `worldEntitySubtypeFields.ts`                                                                 |
+| L3      | 势力 5 表                                                            | `worldFactionSubtypes.ts`   | `worldEntitySubtypeFields.ts`                                                                 |
 | L3.5    | `world_refs`                                                         | `worldEntities.ts`          | `worldRefs.ts`、`worldRefsHierarchyMigration.ts`、`worldRefsPruneDeletedEndpoints.ts`         |
 | 剧情    | `plot_lines` / `plot_scenes`                                         | `plot.ts`                   | `plot.ts`、`plotLines.ts`、`plotScenes.ts`、`plotShared.ts`                                   |
 | 剧情    | `plot_scene_world_entities`                                          | `plot.ts`                   | `plotSceneEntities.ts`                                                                        |
@@ -275,11 +273,11 @@ DDL 变更同步清单（缺一即被自检误报）：
 ## 11. 注意事项（易抄错，均以代码为准）
 
 1. **`summary` 两列都已删除。** `world_entities.summary` 属于「五域统一删简介列」，`world_power_system.summary` 同时删除（`worldEntitiesDropSummary.ts`，守卫键 `worldEntities:dropSummary:v1`）；随后 `world_power_system` 整表下线（`worldPowerSystemDropDown.ts`，守卫键 `worldPowerSystem:dropTable:v1`）。`world_entities` 现为 **10 列**。任何写作「主表含 summary」或「`world_power_system` 仍存在」的旧描述都是错的。
-2. **子类预设是 23 条，不是 20 条。** 6 世界观 + 6 物品 + 6 势力 + **4 角色** + 1 境界。角色在 `worldSubtypeCharacterSplit.ts` 迁移中由单条「角色」拆为主角 / 配角 / 龙套 / 反派，旧键 `character` 已下线。
+2. **子类预设是 21 条。** 5 世界观 + 6 物品 + 5 势力 + **4 角色** + 1 境界。角色在 `worldSubtypeCharacterSplit.ts` 迁移中由单条「角色」拆为主角 / 配角 / 龙套 / 反派，旧键 `character` 已下线；本批四类再由 `worldCharacterSubtypeRename.ts` 改名为核心人物 / 主要人物 / 次要人物 / 背景人物（`preset_key` 同步换成 `character-core` / `character-primary` / `character-secondary` / `character-background`）；魔教与世界规则分别由 `worldDemonicDrop.ts` / `worldRulesetDrop.ts` 下线。
 3. **关系语义码是 18 个：组织四码 + 人物十四码。** `superior` / `subordinate` / `peer` / `belongs_to` 保持 `from_type` / `to_type = NULL`；人物十四码两端固定 `character`，同一对人物只允许一条关系。`worldRefs:hierarchy:v1` 迁移已清空当时的全部旧关系；不要据此把本批人物码当成旧枚举复用（同名但约束不同，旧关系行不会恢复）。
 4. **`world_character` 只有 `gender` 一列，但角色确有 4 个预设子类。** 准确表述是「角色**无专属子表**」，不是「角色不拆子类」。这 4 条预设只体现在 `world_subtypes` 行与 `chip_colors` 配色上。
 5. **`subtype_id` 允许 NULL 是读侧兼容，不是写侧合法。** 读：未分类照常回显空子类名；写：IPC 拒绝 `null`（境界体系自动补默认分类），且未分类不接受任何子类字段。把「可空」直接读成「可以不选分类」是最常见的误解。
 6. **`books` 是 14 列且列为驼峰。** 无 `author` / `targetWords`（已由 `booksDropColumns.ts` 一次性 DROP）。粘贴列清单时不要归一化大小写。
 7. **统计表数别用正则。** `world_entities` 由 `worldEntitiesTableDdl()`、`foreshadows` 由 `foreshadowsTableDdl()` 模板生成，按 `CREATE TABLE` 字面量扫会漏表；统计一律以 `EXPECTED_TABLES` 为准。
 
-最后核对：2026-11-20
+最后核对：2026-12-06

@@ -13,12 +13,11 @@
 
 /** 世界观子类（preset_key）→ 允许的专属字段名集合（供数据层 / IPC 校验共用）。 */
 export const WORLDVIEW_SUBTYPE_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  overview: ['scale', 'population', 'epoch'],
+  overview: ['epoch', 'scale', 'population'],
   geography: ['climate', 'area', 'terrain'],
   culture: ['language', 'customs', 'religion'],
   race: ['lifespan', 'body_size', 'reproduction', 'habits'],
-  economy: ['currency', 'tax_rate', 'trade_routes', 'resources'],
-  ruleset: ['physics', 'magic', 'taboo', 'boundary']
+  economy: ['currency', 'tax_rate', 'trade_routes', 'resources']
 }
 
 /**

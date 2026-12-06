@@ -19,7 +19,7 @@ export interface EntityMatch {
   subtypeId: number | null
   /**
    * 子类预设路由键（`world_subtypes.preset_key`）；空串 = 自定义分类或未分类。
-   * 供渲染层胶囊按 23 个预设子类取独立颜色。
+   * 供渲染层胶囊按 21 个预设子类取独立颜色。
    */
   presetKey: string
   start: number
@@ -244,7 +244,7 @@ function matchWithMatcher(matcher: CompiledMatcher, text: string): EntityMatch[]
       type: match.type,
       // 分类外键继续向 IPC 结果透传（保留字段，配色改由 `presetKey` 决定；未分类为 null）。
       subtypeId: match.subtypeId,
-      // 预设路由键一并透传（渲染层按 23 个预设子类取独立颜色）。
+      // 预设路由键一并透传（渲染层按 21 个预设子类取独立颜色）。
       presetKey: match.presetKey,
       start: folded.offsets[match.start],
       end: folded.offsets[match.end]

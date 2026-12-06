@@ -341,7 +341,7 @@ export const EXPECTED_TABLES: readonly ExpectedTable[] = [
   },
   // 子类分类表（批 1）：见 `./expectedWorldSubtypes`
   ...EXPECTED_WORLD_SUBTYPE_TABLES,
-  // 世界观六种子类专属子表（批 K1）：见 `./expectedWorldviewSubtypes`
+  // 世界观五种子类专属子表（批 K1）：见 `./expectedWorldviewSubtypes`
   ...EXPECTED_WORLDVIEW_SUBTYPE_TABLES,
   // 角色专属字段：性别（预设 code / 自定义原文）；历史 `identity` 已删除。
   {

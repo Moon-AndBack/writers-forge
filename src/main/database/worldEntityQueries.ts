@@ -172,7 +172,7 @@ export function listWorldEntities(
   )
 }
 
-/** 读取世界观六种预设子类的专属字段（未分类 / 非六类 / 非 worldview 返回空对象）。 */
+/** 读取世界观五种预设子类的专属字段（未分类 / 非五类 / 非 worldview 返回空对象）。 */
 function loadWorldviewFields(
   entityType: string,
   presetKey: string,

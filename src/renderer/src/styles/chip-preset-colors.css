@@ -1,16 +1,16 @@
 /* ============================================================
-   胶囊（chip / pill）预设子类独立配色：22 预设 + 5 自定义 = 27 色
+   胶囊（chip / pill）预设子类独立配色：21 预设 + 5 模块兜底 = 26 色
    ------------------------------------------------------------------
    口径：
-   - 22 个**预设子类**（真源：`src/main/database/worldSubtypes.ts` 的
+   - 21 个**预设子类**（真源：`src/main/database/worldSubtypes.ts` 的
      `PRESET_WORLD_SUBTYPES`）各占一种可明显分辨的独立颜色，由本文件以
      `.chip-p-<presetKey>` 绑定 `--chip-bg` / `--chip-fg` / `--chip-base`；
    - **用户自定义分类**没有 `preset_key`，不挂本文件的类，回落到
      `chip-pill-tokens.css` 的 `.chip-m-*` 五个模块色系，
-     即 5 种颜色。两类合计 27 色。
+     即 5 种颜色。两类合计 26 色。
 
-   **静态值是数据库日本传统色的首帧副本**：真源在 `chip_colors` 表（27 行
-   日本传统色，含 scope='preset' 的 22 行与 scope='module' 的 5 行兜底色）。
+   **静态值是数据库日本传统色的首帧副本**：真源在 `chip_colors` 表（26 行
+   日本传统色，含 scope='preset' 的 21 行与 scope='module' 的 5 行兜底色）。
    渲染层启动后读取该表并把 `.chip-p-*` / `.chip-m-*` 的
    `{ --chip-bg / --chip-fg }` 规则注入 head 末尾覆盖本文件。本文件存在的
    唯一目的是让**首帧**即为最终外观，避免「启动时旧色 → 注入后新色」的跳变，
@@ -33,7 +33,7 @@
    本文件只定义预设色令牌类，不含布局或外观声明。
    ============================================================ */
 
-/* ---------- 世界观（6） ---------- */
+/* ---------- 世界观（5） ---------- */
 
 .chip-p-overview {
   --chip-bg: #326467;
@@ -63,12 +63,6 @@
   --chip-bg: #8dc8c3;
   --chip-fg: #1a1a1a;
   --chip-base: #8dc8c3;
-}
-
-.chip-p-ruleset {
-  --chip-bg: #b0d8d3;
-  --chip-fg: #1a1a1a;
-  --chip-base: #b0d8d3;
 }
 
 /* ---------- 物品（6） ---------- */
@@ -143,25 +137,25 @@
 
 /* ---------- 角色（4） ---------- */
 
-.chip-p-character-lead {
+.chip-p-character-core {
   --chip-bg: #b7282e;
   --chip-fg: #ffffff;
   --chip-base: #b7282e;
 }
 
-.chip-p-character-support {
+.chip-p-character-primary {
   --chip-bg: #bf4a54;
   --chip-fg: #ffffff;
   --chip-base: #bf4a54;
 }
 
-.chip-p-character-extra {
+.chip-p-character-secondary {
   --chip-bg: #d19fa7;
   --chip-fg: #1a1a1a;
   --chip-base: #d19fa7;
 }
 
-.chip-p-character-villain {
+.chip-p-character-background {
   --chip-bg: #772237;
   --chip-fg: #ffffff;
   --chip-base: #772237;

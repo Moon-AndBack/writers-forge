@@ -51,7 +51,7 @@ function isIntegerText(text: string): boolean {
 /**
  * 角色出生年编辑块（仅角色右栏）。
  *
- * 区块标题「出生年」单独一行；时间线下拉与出生年输入框在同一行（整数，可为负 / 0）。
+ * 区块不单列标题；时间线下拉与出生年输入框在同一行（整数，可为负 / 0）。
  * 每条时间线独立一个出生年：输入为整数才写入草稿并实时格式化展示；
  * 未填 / 非法输入只保留在上方输入态里，不删除该时间线已有出生年，需显式点
  * 「清除此时间线出生年」才从草稿移除。切换时间线时各线输入态与出生年都保留。
@@ -163,8 +163,6 @@ export default function CharacterAgeFields({
 
   return (
     <div className="dossier-detail__section dossier-age-fields">
-      <p className="dossier-detail__label">{t('detail.characterAge.title')}</p>
-
       <div className="dossier-age-fields__grid">
         <FormField label={t('detail.characterAge.timeline')} htmlFor={timelineId}>
           <Select

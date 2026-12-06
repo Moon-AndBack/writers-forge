@@ -22,7 +22,7 @@ import type Database from 'better-sqlite3'
  */
 const WORLD_TABLES_DROP_KEY = 'world:tablesDropDown:v1'
 
-/** 待下线表（子表在前；`world_ruleset` 不在清单内，禁止误删）。 */
+/** 待下线表（子表在前；`world_ruleset` 已由 `worldRulesetDrop.ts` 迁移下线）。 */
 const DROPPED_WORLD_TABLES: readonly string[] = [
   // 境界体系（当时保留 world_power_system，现由 worldPowerSystemDropDown 下线）
   'world_power_transitions',

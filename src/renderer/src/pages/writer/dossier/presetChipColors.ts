@@ -1,9 +1,9 @@
 /**
  * 预设子类独立配色的类名映射与查询（纯常量 + 纯函数，不依赖 React）。
  *
- * 配色口径（22 预设 + 5 自定义 = 27 色）：
+ * 配色口径（21 预设 + 5 模块兜底 = 26 色）：
  * - **预设子类**（真源：`src/main/database/worldSubtypes.ts` 的
- *   `PRESET_WORLD_SUBTYPES`，共 22 条）各占一种可明显分辨的独立颜色，色值定义在
+ *   `PRESET_WORLD_SUBTYPES`，共 21 条）各占一种可明显分辨的独立颜色，色值定义在
  *   `styles/chip-preset-colors.css` 的 `.chip-p-<presetKey>`，只绑定 `--chip-base`；
  * - **用户自定义分类**没有 `preset_key`，本模块不返回类名，由调用方回落到
  *   `chip-pill-tokens.css` 的模块类 `.chip-m-*`（五模块色系，5 色）。
@@ -12,14 +12,13 @@
  * 描边派生仍由 `chip-pill.css` 消费 `--chip-base` 完成，无需另写样式。
  */
 
-/** 22 个预设子类的配色类名映射（presetKey → CSS 类名）。 */
+/** 21 个预设子类的配色类名映射（presetKey → CSS 类名）。 */
 export const PRESET_CHIP_CLASS: Readonly<Record<string, string>> = {
   overview: 'chip-p-overview',
   geography: 'chip-p-geography',
   culture: 'chip-p-culture',
   race: 'chip-p-race',
   economy: 'chip-p-economy',
-  ruleset: 'chip-p-ruleset',
   weapon: 'chip-p-weapon',
   skill: 'chip-p-skill',
   pill: 'chip-p-pill',
@@ -31,16 +30,16 @@ export const PRESET_CHIP_CLASS: Readonly<Record<string, string>> = {
   dynasty: 'chip-p-dynasty',
   guild: 'chip-p-guild',
   alliance: 'chip-p-alliance',
-  'character-lead': 'chip-p-character-lead',
-  'character-support': 'chip-p-character-support',
-  'character-extra': 'chip-p-character-extra',
-  'character-villain': 'chip-p-character-villain',
+  'character-core': 'chip-p-character-core',
+  'character-primary': 'chip-p-character-primary',
+  'character-secondary': 'chip-p-character-secondary',
+  'character-background': 'chip-p-character-background',
   power_system: 'chip-p-power_system'
 }
 
 /**
  * 解析一个子类应挂的配色类名（不含模块类）。
- * - 命中预设 `presetKey` → 返回 `chip-p-<key>`（22 种独立色之一）
+ * - 命中预设 `presetKey` → 返回 `chip-p-<key>`（21 种独立色之一）
  * - 未命中（自定义分类 / 未分类 / 旧数据）→ 返回空串，由调用方回落到模块类 `chip-m-*`
  *
  * 用 `hasOwnProperty` 判定而非直接索引，避免 `toString` / `constructor` 等

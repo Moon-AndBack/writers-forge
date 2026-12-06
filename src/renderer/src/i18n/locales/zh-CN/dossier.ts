@@ -180,7 +180,7 @@ const dossier = {
     emptyTitle: '未选中{{module}}',
     emptyDesc: '在左侧点选一张卡片，即可查看详情',
     emptyValue: '暂无',
-    /** 右栏上段无子类字段时的空态（角色 / 未分类条目）。 */
+    /** 右栏上段无子类字段时的空态（未分类条目与无专属字段的境界体系）。 */
     noSubtypeFields: '暂无可填写的子类专属字段',
     nameLabel: '名称',
     namePlaceholder: '输入名称',
@@ -192,7 +192,6 @@ const dossier = {
     rankPlaceholder: '如：3',
     /** 角色出生年（仅角色右栏；按时间线独立，数值为带符号整数）。 */
     characterAge: {
-      title: '出生年',
       timeline: '时间线',
       birthYearLabel: '出生年',
       birthYearPlaceholder: '如：111 或 -20',
@@ -338,9 +337,9 @@ const dossier = {
     deleteTitle: '删除{{module}}',
     deleteMessage: '确定删除「{{name}}」？其别名、标签与关系将一并移除，此操作不可恢复。',
     worldviewFields: {
+      epoch: '纪元名',
       scale: '规模',
       population: '人口',
-      epoch: '纪元名',
       climate: '气候',
       area: '面积',
       terrain: '地形',
@@ -354,11 +353,7 @@ const dossier = {
       currency: '货币',
       tax_rate: '税率',
       trade_routes: '贸易路线',
-      resources: '资源',
-      physics: '物理法则',
-      magic: '魔法法则',
-      taboo: '禁忌',
-      boundary: '边界'
+      resources: '资源'
     },
     itemFields: {
       attack: '攻击力',

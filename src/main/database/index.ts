@@ -61,9 +61,11 @@ import { migrateWorldGeographyDropCoordinates } from './worldGeographyDropCoordi
 import { migrateWorldCultureDropArt } from './worldCultureDropArt'
 import { migrateWorldItemAddTierBuff } from './worldItemAddTierBuff'
 import { migrateWorldDemonicDrop } from './worldDemonicDrop'
+import { migrateWorldRulesetDrop } from './worldRulesetDrop'
 import { migrateWorldAllianceRename } from './worldAllianceRename'
 import { migrateWorldFamilyPatriarchToGeneration } from './worldFamilyPatriarchToGeneration'
 import { migrateWorldSubtypeCharacterSplit } from './worldSubtypeCharacterSplit'
+import { migrateWorldCharacterSubtypeRename } from './worldCharacterSubtypeRename'
 import { migrateWorldCustomToKeyValue } from './worldCustomKeyValue'
 import { migrateWorldTablesDropDown } from './worldTablesDropDown'
 import { migrateWorldEntityPowerSystemType } from './worldPowerSystemMigration'
@@ -230,7 +232,7 @@ export function getDb(): Database.Database {
     // 四列、新增可空 `subtype_id`（并回填）；须在 power_system 迁移（靠旧列判定是否已迁移）
     // 之后、第 4 批删 `sub_type` 之前（幂等、守卫键、失败回滚）。
     migrateWorldEntitiesDropUnusedColumns(instance)
-    // 世界观六种子类专属子表（批 K1）：须在主表重建之后、种子之前。
+    // 世界观五种子类专属子表（批 K1）：须在主表重建之后、种子之前。
     createWorldviewSubtypesSchema(instance)
     // 物品功法 / 势力子类专属子表（各 6 张）+ 用户自定义类型通用表（批 L1）：
     // 主键 / 外键均指向 world_entities，须在主表重建之后、迁移与种子之前。
@@ -302,15 +304,26 @@ export function getDb(): Database.Database {
     //（历史专属值按用户确认丢弃；幂等、守卫键 `worldFaction:demonicDrop:v1`、失败回滚）。
     // 须在 `createWorldFactionSubtypesSchema`（新库不再建表）与分类表建表之后、种子之前。
     migrateWorldDemonicDrop(instance)
+    // 世界观「世界规则」下线：DROP `world_ruleset` + 按书软删残留 ruleset 预设分类行
+    //（历史专属值按用户确认丢弃；幂等、守卫键 `worldview:rulesetDrop:v1`、失败回滚）。
+    // 须在 `createWorldviewSubtypesSchema`（新库不再建表）与分类表建表之后、种子之前。
+    migrateWorldRulesetDrop(instance)
     // 势力改名：预设子类「散修联盟」→「联盟」（`preset_key = 'alliance'` 不变），
     // 存量预设行按书 UPDATE 改名（幂等、守卫键 `worldFaction:allianceRename:v1`、
     // 失败回滚）。须在 `migrateWorldDemonicDrop`（势力分类行已收敛）之后、
     // 角色子类拆分与种子之前（新库直接播新名）。
     migrateWorldAllianceRename(instance)
-    // 角色子类拆分：单条「角色」→ 主角 / 配角 / 龙套 / 反派，存量角色实体重映射到
-    // 「主角」，旧预设分类下线（幂等、守卫键 `worldSubtypes:characterSplit:v1`、失败回滚）。
+    // 角色子类拆分：单条「角色」→ 核心人物 / 主要人物 / 次要人物 / 背景人物，存量角色
+    // 实体重映射到「核心人物」，旧预设分类下线（幂等、守卫键
+    // `worldSubtypes:characterSplit:v1`、失败回滚）。
     // 须在 `migrateWorldEntitiesDropSubTypeText`（`subtype_id` 已回填）之后、种子之前。
     migrateWorldSubtypeCharacterSplit(instance)
+    // 角色四条预设改名并改键：主角 / 配角 / 龙套 / 反派 →
+    // 核心人物 / 主要人物 / 次要人物 / 背景人物（`character-lead` 等旧键同步换成
+    // `character-core` 等新键；幂等、守卫键 `worldCharacter:subtypeRename:v1`、失败回滚）。
+    // 须在 `migrateWorldSubtypeCharacterSplit`（四条预设已存在、旧「角色」已下线）之后、
+    // `resetChapterDataOnce`（教学书与新名子类一起重灌）与种子之前。
+    migrateWorldCharacterSubtypeRename(instance)
     // 第 5 批：`world_custom` 由固定 4 列（notes / tags / custom_type / extra）重建为
     // 键值行式（entity_id + field_key + field_value + sort_order）。旧数据按用户授权丢弃
     //（幂等、守卫键、失败回滚）；须在 world_entities 建表之后、种子之前。
@@ -358,7 +371,7 @@ export function getDb(): Database.Database {
     // 「重灌键已置位但伏笔 / 灵感标记缺失」的老库（重灌路径已在同一事务内播种，此处为空操作，
     // 故不需要升 `CHAPTER_SEED_VERSION`）。
     seedGuideThreads(GUIDE_BOOK.id)
-    // 子类分类表预设回填（幂等、守卫键、失败回滚）：为既有书籍补齐 23 条预设子类。
+    // 子类分类表预设回填（幂等、守卫键、失败回滚）：为既有书籍补齐 21 条预设子类。
     // 新建书籍由 `createBook` 即时写入，不依赖本步骤。
     seedWorldSubtypePresetsOnce(instance)
     // 多时间线数据层 migration：老键 `timeline:origin:<bookId>` → 新列表/选中键（幂等）。

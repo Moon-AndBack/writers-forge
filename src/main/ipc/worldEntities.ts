@@ -350,7 +350,7 @@ export function registerWorldEntitiesIpc(): void {
       return null
     }
     // 子类字段需按「实体类型 + 生效子类（补丁新子类优先）」复核白名单：
-    // 世界观六类 / 物品功法六类 / 势力六类 / 自定义（world_custom 动态键值）。
+    // 世界观五类 / 物品功法六类 / 势力六类 / 自定义（world_custom 动态键值）。
     const hasSubtypeFields =
       parsed.worldviewFields !== undefined ||
       parsed.itemFields !== undefined ||

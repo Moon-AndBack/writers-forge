@@ -49,27 +49,27 @@ instance.pragma('foreign_keys = ON')
 
 `getDb()` 内按固定顺序完成全部装配：`settings` / `books` / `book_covers` / `book_cover_thumbs` 的首次 DDL 在 `try` 之前执行，其余建表、迁移与种子在 `try` 内执行。顺序不是随意的：子表依赖父表、迁移依赖新列/新表、种子依赖表与分类，错序会触发外键失败或让迁移读到旧结构。
 
-| #   | 调用                                 | 作用与依赖                                                                                                                                                                                         |
-| --- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | 内联 DDL + `migrateBooksDropColumns` | 建 `settings` / `books` / `book_covers` / `book_cover_thumbs`；随后老库删除 `books.author` / `books.targetWords`                                                                                   |
-| 2   | `seedBooksIfEmpty`                   | 空实现（样例书已下线），首启书籍由教学书重灌负责                                                                                                                                                   |
-| 3   | `createChapterSchema`                | `volumes` / `chapters`，引用 `books`，必须在其后                                                                                                                                                   |
-| 4   | `createAiChatSchema`                 | `ai_chat_sessions` → `ai_chat_messages`，引用 `books` / `chapters`                                                                                                                                 |
-| 5   | `createParagraphSchema`              | `paragraphs`，引用 `chapters`                                                                                                                                                                      |
-| 6   | `createOutlineItemsSchema`           | `outline_items`，复用 `volumes` 卷池（复合外键）                                                                                                                                                   |
-| 7   | `createEntitySchema`                 | 旧实体域 `entities` / `entity_aliases` / `entity_relations`                                                                                                                                        |
-| 8   | `createWorldSubtypesSchema`          | `world_subtypes`；主表 `subtype_id` 外键指向它，必须先建                                                                                                                                           |
-| 9   | `createWorldEntitiesSchema`          | `world_entities` + 通用附属表 + 索引 + 2 个触发器（仅 `world_character` 分支）                                                                                                                     |
-| 10  | `migrateDropLegacyDossierTables`     | 下线旧四域表（`worldviews` / `characters` / `factions` / `items` 等）                                                                                                                              |
-| 11  | `migrateWorldPowerSystemDropDown`    | 下线 `world_power_system` 整表并重建触发器（须在类型迁移后、种子前）                                                                                                                               |
-| 12  | `applyCleanWordsSetup`               | 建 `clean_word_list` → 删旧违禁词表 → 首播内置词库（顺序不可换）                                                                                                                                   |
-| 13  | `migrateWorldTablesDropDown`         | 下线 22 张境界专表 / 专用关系表 / 明细表，须在建表后、种子前                                                                                                                                       |
-| 14  | `createPlotSchema` + 4 个剧情迁移    | 建 `plot_lines` / `plot_scenes` / `plot_scene_world_entities`；删 `characters`、富文本化、时间线归属收敛、场景年份带符号化（删 `time_era`）；随后建 `foreshadows` / `inspirations` 及 3 个回填迁移 |
-| 15  | 设定库结构收敛                       | `powerSystemType` → `powerSystemDropDown` → `dropUnusedColumns` → 建子类表（世界观 / 物品 / 势力 / 自定义 4 组）→ 关系属性下线 → 关系四码收敛 → 清脏端点                                           |
-| 16  | 设定库字段收敛                       | `gradeRankDown` → `dropSubTypeText` → `dropSummary` → `characterSplit` → `customKeyValue`                                                                                                          |
-| 17  | 其余域建表                           | `daily_stats` / `categories` / `images` / `chip_colors`，随后 `ensureChipColors()`                                                                                                                 |
-| 18  | 种子与回填                           | `seedCategoriesOnce` → `resetChapterDataOnce` → `seedSemanticCodeDictionary` → 正文 JSON 回填与派生文本重算 → `seedDemoWorldEntities` → `seedWorldSubtypePresetsOnce`                              |
-| 19  | 时间线与 i18n 收尾                   | `migrateAllTimelines` → `migrateI18nChineseDefaults`，清理必须覆盖前面种子写入的行                                                                                                                 |
+| #   | 调用                                 | 作用与依赖                                                                                                                                                                                             |
+| --- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | 内联 DDL + `migrateBooksDropColumns` | 建 `settings` / `books` / `book_covers` / `book_cover_thumbs`；随后老库删除 `books.author` / `books.targetWords`                                                                                       |
+| 2   | `seedBooksIfEmpty`                   | 空实现（样例书已下线），首启书籍由教学书重灌负责                                                                                                                                                       |
+| 3   | `createChapterSchema`                | `volumes` / `chapters`，引用 `books`，必须在其后                                                                                                                                                       |
+| 4   | `createAiChatSchema`                 | `ai_chat_sessions` → `ai_chat_messages`，引用 `books` / `chapters`                                                                                                                                     |
+| 5   | `createParagraphSchema`              | `paragraphs`，引用 `chapters`                                                                                                                                                                          |
+| 6   | `createOutlineItemsSchema`           | `outline_items`，复用 `volumes` 卷池（复合外键）                                                                                                                                                       |
+| 7   | `createEntitySchema`                 | 旧实体域 `entities` / `entity_aliases` / `entity_relations`                                                                                                                                            |
+| 8   | `createWorldSubtypesSchema`          | `world_subtypes`；主表 `subtype_id` 外键指向它，必须先建                                                                                                                                               |
+| 9   | `createWorldEntitiesSchema`          | `world_entities` + 通用附属表 + 索引 + 2 个触发器（仅 `world_character` 分支）                                                                                                                         |
+| 10  | `migrateDropLegacyDossierTables`     | 下线旧四域表（`worldviews` / `characters` / `factions` / `items` 等）                                                                                                                                  |
+| 11  | `migrateWorldPowerSystemDropDown`    | 下线 `world_power_system` 整表并重建触发器（须在类型迁移后、种子前）                                                                                                                                   |
+| 12  | `applyCleanWordsSetup`               | 建 `clean_word_list` → 删旧违禁词表 → 首播内置词库（顺序不可换）                                                                                                                                       |
+| 13  | `migrateWorldTablesDropDown`         | 下线 22 张境界专表 / 专用关系表 / 明细表，须在建表后、种子前                                                                                                                                           |
+| 14  | `createPlotSchema` + 4 个剧情迁移    | 建 `plot_lines` / `plot_scenes` / `plot_scene_world_entities`；删 `characters`、富文本化、时间线归属收敛、场景年份带符号化（删 `time_era`）；随后建 `foreshadows` / `inspirations` 及 3 个回填迁移     |
+| 15  | 设定库结构收敛                       | `powerSystemType` → `powerSystemDropDown` → `dropUnusedColumns` → 建子类表（世界观 / 物品 / 势力 / 自定义 4 组）→ 关系属性下线 → 关系四码收敛 → 清脏端点                                               |
+| 16  | 设定库字段收敛                       | `gradeRankDown` → `dropSubTypeText` → `dropSummary` → `birthYear` → `patriarchToGeneration` → `demonicDrop` → `rulesetDrop` → `allianceRename` → `characterSplit` → `subtypeRename` → `customKeyValue` |
+| 17  | 其余域建表                           | `daily_stats` / `categories` / `images` / `chip_colors`，随后 `ensureChipColors()`                                                                                                                     |
+| 18  | 种子与回填                           | `seedCategoriesOnce` → `resetChapterDataOnce` → `seedSemanticCodeDictionary` → 正文 JSON 回填与派生文本重算 → `seedDemoWorldEntities` → `seedWorldSubtypePresetsOnce`                                  |
+| 19  | 时间线与 i18n 收尾                   | `migrateAllTimelines` → `migrateI18nChineseDefaults`，清理必须覆盖前面种子写入的行                                                                                                                     |
 
 依赖要点：
 
@@ -82,7 +82,7 @@ instance.pragma('foreign_keys = ON')
 
 ## 3. schema 文件与表来源
 
-设计表共 **53 张**：`index.ts` 内联 4 张，`schema/*.ts` 49 张（`world_power_system` 已下线）。
+设计表共 **51 张**：`index.ts` 内联 4 张，`schema/*.ts` 47 张（`world_power_system` / `world_demonic` / `world_ruleset` 已下线）。
 
 | 文件                               | 表数 | 表名                                                                                                                                                                |
 | ---------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -102,9 +102,9 @@ instance.pragma('foreign_keys = ON')
 | `schema/cleanWords.ts`             | 1    | `clean_word_list`                                                                                                                                                   |
 | `schema/worldSubtypes.ts`          | 1    | `world_subtypes`                                                                                                                                                    |
 | `schema/worldEntities.ts`          | 9    | `world_entities`、`world_character`、`world_character_age`、`world_texts`、`world_aliases`、`world_tags`、`world_entity_tags`、`world_semantic_codes`、`world_refs` |
-| `schema/worldWorldviewSubtypes.ts` | 6    | `world_overview`、`world_geography`、`world_culture`、`world_race`、`world_economy`、`world_ruleset`                                                                |
+| `schema/worldWorldviewSubtypes.ts` | 5    | `world_overview`、`world_geography`、`world_culture`、`world_race`、`world_economy`                                                                                 |
 | `schema/worldItemSubtypes.ts`      | 6    | `world_weapon`、`world_skill`、`world_pill`、`world_talent`、`world_equipment`、`world_material`                                                                    |
-| `schema/worldFactionSubtypes.ts`   | 6    | `world_sect`、`world_family`、`world_dynasty`、`world_guild`、`world_alliance`、`world_demonic`                                                                     |
+| `schema/worldFactionSubtypes.ts`   | 5    | `world_sect`、`world_family`、`world_dynasty`、`world_guild`、`world_alliance`                                                                                      |
 | `schema/worldCustom.ts`            | 1    | `world_custom`                                                                                                                                                      |
 
 **`world_entities` 的陷阱**：它不在 `worldEntities.ts` 里以字面量 `CREATE TABLE` 出现，而是由 `worldEntitiesTableDdl(tableName, options?)` 模板函数生成——新库建表与两处老库重建迁移共用同一份 DDL。用 `grep "CREATE TABLE.*world_entities"` 会漏掉它，必须查函数调用。
@@ -125,38 +125,41 @@ instance.pragma('foreign_keys = ON')
 
 守卫键值通常为 `'1'`；内置违禁词播种存导入结果 JSON，便于排查。**更换键名即可强制老库重跑**（教学书重灌即用此机制）。
 
-| 域                                    | 守卫键                               | 实现文件                            | 作用                                                                                   |
-| ------------------------------------- | ------------------------------------ | ----------------------------------- | -------------------------------------------------------------------------------------- |
-| 书籍                                  | `books:dropAuthorTargetWords:v1`     | `booksDropColumns.ts`               | 删除 `books.author` / `books.targetWords` 两列                                         |
-| 章节                                  | `chapters:wordCount:v1`              | `chapterWordCountMigration.ts`      | 回填 `chapters.word_count`（全章含软删，按 `countEffectiveChars` 口径）                |
-| 教学书（跨章节 / 大纲 / 剧情 / 实体） | `chapterData:v209:migrated`          | `chapterSeed.ts`                    | 教学书全量重灌（详见 §6）                                                              |
-| 剧情                                  | `plot:dropCharacters:v1`             | `plotMigrations.ts`                 | 删除 `plot_scenes.characters`                                                          |
-| 剧情                                  | `plot:descriptionRich:v1`            | `plotMigrations.ts`                 | 纯文本 `description` 包成富文本写入 `description_json`                                 |
-| 剧情                                  | `plot:lineTimeline:v1`               | `plotMigrations.ts`                 | `timeline_id` / `default_origin` 空值收敛                                              |
-| 剧情                                  | `plot:signedYear:v1`                 | `plotMigrations.ts`                 | 场景时间并入 `time_year` 符号（负 = 纪前 / 0 = 元年 / 正 = 纪后），删 `time_era`       |
-| 剧情                                  | `plot:descriptionBlocks:v1`          | `derivedTextBlocksBackfill.ts`      | 按块级分隔口径重算派生 `description`                                                   |
-| 设定库                                | `dossier:dropLegacyTables:v1`        | `legacyDossierDrop.ts`              | 下线旧四域表及别名 / 关系 / 类型表                                                     |
-| 设定库                                | `world:tablesDropDown:v1`            | `worldTablesDropDown.ts`            | 下线境界 4 表 + 专用关系 15 表 + 明细 3 表                                             |
-| 设定库                                | `worldEntities:powerSystemType:v1`   | `worldPowerSystemMigration.ts`      | 重建主表，四类扩为五类（`power_system`）                                               |
-| 设定库                                | `worldPowerSystem:dropTable:v1`      | `worldPowerSystemDropDown.ts`       | 下线 `world_power_system` 整表并重建触发器                                             |
-| 设定库                                | `worldEntities:dropUnusedColumns:v1` | `worldEntitiesDropUnusedColumns.ts` | 重建主表，删 `status` / `source` / `visibility` / `parent_id`                          |
-| 设定库                                | `worldRefs:dropAttrs:v1`             | `worldRefAttrsDrop.ts`              | 下线 `world_ref_attrs`                                                                 |
-| 设定库                                | `worldRefs:hierarchy:v1`             | `worldRefsHierarchyMigration.ts`    | 清空存量关系，字典收敛为四码                                                           |
-| 设定库                                | `worldRefs:pruneDeletedEndpoints:v1` | `worldRefsPruneDeletedEndpoints.ts` | 清理端点为软删实体的关系 / 场景关联                                                    |
-| 设定库                                | `worldItem:gradeRankDown:v1`         | `worldItemGradeRankDown.ts`         | 品阶下沉到物品子表，删 3 张模块子表                                                    |
-| 设定库                                | `worldEntities:dropSubTypeText:v1`   | `worldEntitiesDropSubTypeText.ts`   | 文本 `sub_type` 回填为 `subtype_id` 后删列                                             |
-| 设定库                                | `worldEntities:dropSummary:v1`       | `worldEntitiesDropSummary.ts`       | 删除主表与境界表的 `summary` 列                                                        |
-| 设定库                                | `worldCharacter:dropIdentity:v1`     | `worldCharacterIdentityDrop.ts`     | 删除 `world_character.identity`（身份 / 职业），角色基本信息只保留 `gender`            |
-| 设定库                                | `worldCharacter:birthYear:v1`        | `worldCharacterBirthYear.ts`        | 角色年龄锚点换算为带符号出生年（`birth_year = anchor_year - age`），删 `age` 列        |
-| 设定库                                | `worldSubtypes:characterSplit:v1`    | `worldSubtypeCharacterSplit.ts`     | 「角色」拆为主角 / 配角 / 龙套 / 反派                                                  |
-| 设定库                                | `worldCustom:keyValue:v1`            | `worldCustomKeyValue.ts`            | `world_custom` 由固定 4 列改为键值行式                                                 |
-| 设定库                                | `world_texts:bodyJson:v1`            | `worldTextsBodyJsonBackfill.ts`     | `world_texts.body` 纯文本回填 `body_json`                                              |
-| 设定库                                | `world_texts:bodyBlocks:v1`          | `derivedTextBlocksBackfill.ts`      | 按 `body_json` 重算派生 `body`                                                         |
-| 分类                                  | `categories:seed:v1`                 | `categories.ts`                     | 官方分类首播（一级 33 / 二级 145）                                                     |
-| 违禁词                                | `cleanWords:dropWorldDetails:v1`     | `schema/cleanWords.ts`              | 下线 `world_forbidden_words` / `world_substitutions`                                   |
-| 违禁词                                | `cleanWords:seed:v2`                 | `schema/cleanWords.ts`              | 内置词库同步（1274 条；删过期 builtin，不删用户词）                                    |
-| 时间线                                | `timeline:migrated:v1`               | `timeline.ts`                       | 老 `timeline:origin:<bookId>` 迁入列表 / 选中键；另按书写 `timeline:migrated:<bookId>` |
-| i18n                                  | `i18n:defaultsCleanup:v1`            | `i18nDefaultsCleanup.ts`            | 清空存量中文默认值（时间线 / 剧情线 / 场景时间）                                       |
+| 域                                    | 守卫键                               | 实现文件                            | 作用                                                                                            |
+| ------------------------------------- | ------------------------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------- |
+| 书籍                                  | `books:dropAuthorTargetWords:v1`     | `booksDropColumns.ts`               | 删除 `books.author` / `books.targetWords` 两列                                                  |
+| 章节                                  | `chapters:wordCount:v1`              | `chapterWordCountMigration.ts`      | 回填 `chapters.word_count`（全章含软删，按 `countEffectiveChars` 口径）                         |
+| 教学书（跨章节 / 大纲 / 剧情 / 实体） | `chapterData:v211:migrated`          | `chapterSeed.ts`                    | 教学书全量重灌（详见 §6）                                                                       |
+| 剧情                                  | `plot:dropCharacters:v1`             | `plotMigrations.ts`                 | 删除 `plot_scenes.characters`                                                                   |
+| 剧情                                  | `plot:descriptionRich:v1`            | `plotMigrations.ts`                 | 纯文本 `description` 包成富文本写入 `description_json`                                          |
+| 剧情                                  | `plot:lineTimeline:v1`               | `plotMigrations.ts`                 | `timeline_id` / `default_origin` 空值收敛                                                       |
+| 剧情                                  | `plot:signedYear:v1`                 | `plotMigrations.ts`                 | 场景时间并入 `time_year` 符号（负 = 纪前 / 0 = 元年 / 正 = 纪后），删 `time_era`                |
+| 剧情                                  | `plot:descriptionBlocks:v1`          | `derivedTextBlocksBackfill.ts`      | 按块级分隔口径重算派生 `description`                                                            |
+| 设定库                                | `dossier:dropLegacyTables:v1`        | `legacyDossierDrop.ts`              | 下线旧四域表及别名 / 关系 / 类型表                                                              |
+| 设定库                                | `world:tablesDropDown:v1`            | `worldTablesDropDown.ts`            | 下线境界 4 表 + 专用关系 15 表 + 明细 3 表                                                      |
+| 设定库                                | `worldEntities:powerSystemType:v1`   | `worldPowerSystemMigration.ts`      | 重建主表，四类扩为五类（`power_system`）                                                        |
+| 设定库                                | `worldPowerSystem:dropTable:v1`      | `worldPowerSystemDropDown.ts`       | 下线 `world_power_system` 整表并重建触发器                                                      |
+| 设定库                                | `worldEntities:dropUnusedColumns:v1` | `worldEntitiesDropUnusedColumns.ts` | 重建主表，删 `status` / `source` / `visibility` / `parent_id`                                   |
+| 设定库                                | `worldRefs:dropAttrs:v1`             | `worldRefAttrsDrop.ts`              | 下线 `world_ref_attrs`                                                                          |
+| 设定库                                | `worldRefs:hierarchy:v1`             | `worldRefsHierarchyMigration.ts`    | 清空存量关系，字典收敛为四码                                                                    |
+| 设定库                                | `worldRefs:pruneDeletedEndpoints:v1` | `worldRefsPruneDeletedEndpoints.ts` | 清理端点为软删实体的关系 / 场景关联                                                             |
+| 设定库                                | `worldItem:gradeRankDown:v1`         | `worldItemGradeRankDown.ts`         | 品阶下沉到物品子表，删 3 张模块子表                                                             |
+| 设定库                                | `worldEntities:dropSubTypeText:v1`   | `worldEntitiesDropSubTypeText.ts`   | 文本 `sub_type` 回填为 `subtype_id` 后删列                                                      |
+| 设定库                                | `worldEntities:dropSummary:v1`       | `worldEntitiesDropSummary.ts`       | 删除主表与境界表的 `summary` 列                                                                 |
+| 设定库                                | `worldCharacter:dropIdentity:v1`     | `worldCharacterIdentityDrop.ts`     | 删除 `world_character.identity`（身份 / 职业），角色基本信息只保留 `gender`                     |
+| 设定库                                | `worldCharacter:birthYear:v1`        | `worldCharacterBirthYear.ts`        | 角色年龄锚点换算为带符号出生年（`birth_year = anchor_year - age`），删 `age` 列                 |
+| 设定库                                | `worldFaction:demonicDrop:v1`        | `worldDemonicDrop.ts`               | 下线 `world_demonic` 整表并软删残留魔教预设分类行                                               |
+| 设定库                                | `worldview:rulesetDrop:v1`           | `worldRulesetDrop.ts`               | 下线 `world_ruleset` 整表并软删残留世界规则预设分类行                                           |
+| 设定库                                | `worldSubtypes:characterSplit:v1`    | `worldSubtypeCharacterSplit.ts`     | 「角色」拆为主角 / 配角 / 龙套 / 反派                                                           |
+| 设定库                                | `worldCharacter:subtypeRename:v1`    | `worldCharacterSubtypeRename.ts`    | 角色四条预设改名并改键（主角 / 配角 / 龙套 / 反派 → 核心人物 / 主要人物 / 次要人物 / 背景人物） |
+| 设定库                                | `worldCustom:keyValue:v1`            | `worldCustomKeyValue.ts`            | `world_custom` 由固定 4 列改为键值行式                                                          |
+| 设定库                                | `world_texts:bodyJson:v1`            | `worldTextsBodyJsonBackfill.ts`     | `world_texts.body` 纯文本回填 `body_json`                                                       |
+| 设定库                                | `world_texts:bodyBlocks:v1`          | `derivedTextBlocksBackfill.ts`      | 按 `body_json` 重算派生 `body`                                                                  |
+| 分类                                  | `categories:seed:v1`                 | `categories.ts`                     | 官方分类首播（一级 33 / 二级 145）                                                              |
+| 违禁词                                | `cleanWords:dropWorldDetails:v1`     | `schema/cleanWords.ts`              | 下线 `world_forbidden_words` / `world_substitutions`                                            |
+| 违禁词                                | `cleanWords:seed:v2`                 | `schema/cleanWords.ts`              | 内置词库同步（1274 条；删过期 builtin，不删用户词）                                             |
+| 时间线                                | `timeline:migrated:v1`               | `timeline.ts`                       | 老 `timeline:origin:<bookId>` 迁入列表 / 选中键；另按书写 `timeline:migrated:<bookId>`          |
+| i18n                                  | `i18n:defaultsCleanup:v1`            | `i18nDefaultsCleanup.ts`            | 清空存量中文默认值（时间线 / 剧情线 / 场景时间）                                                |
 
 > 例外：`timeline:migrated:v1` 是**完成标记**而非短路守卫。`migrateAllTimelines()` 每次启动都会遍历书籍调用 `ensureTimelineList()`，后者按书判断 `timeline:list:<bookId>` 是否已存在，已存在时只校正选中 id，因此重复执行安全；全局键仅用于标记该批迁移已跑过。
 
@@ -173,9 +176,9 @@ instance.pragma('foreign_keys = ON')
 | 种子              | 规模               | 守卫                            | 行为                                                                     |
 | ----------------- | ------------------ | ------------------------------- | ------------------------------------------------------------------------ |
 | 官方分类          | 一级 33 / 二级 145 | `categories:seed:v1`            | 单事务插入两级树，`is_custom = 0`                                        |
-| 胶囊配色          | 28 行色对          | 无 settings 键                  | 每次启动 `INSERT OR IGNORE`，不覆盖用户改色                              |
-| 教学书            | 1 本 / 10 卷       | `chapterData:v209:migrated`     | 全量重灌卷章、正文、大纲、剧情、实体（§6）                               |
-| 子类预设          | 23 条 / 书         | `worldSubtypes:presets:v1`      | 为既有书籍补齐；新建书由 `createBook` 即时写入                           |
+| 胶囊配色          | 26 行色对          | 无 settings 键                  | 每次启动 `INSERT OR IGNORE`，不覆盖用户改色                              |
+| 教学书            | 1 本 / 10 卷       | `chapterData:v211:migrated`     | 全量重灌卷章、正文、大纲、剧情、实体（§6）                               |
+| 子类预设          | 21 条 / 书         | `worldSubtypes:presets:v1`      | 为既有书籍补齐；新建书由 `createBook` 即时写入                           |
 | 关系语义码        | 18 个              | 无键                            | 每次启动 `ON CONFLICT(code)` 回填 `from_type` / `to_type`，不覆盖 `note` |
 | 内置违禁词        | 1274 行            | `cleanWords:seed:v2`            | 首次 v2 同步；保留用户启停意图与自建词                                   |
 | 教学书演示实体    | 5 类若干           | `worldEntities:seeded:<bookId>` | 按书播种；重灌时先删标记再重播                                           |
@@ -186,7 +189,7 @@ instance.pragma('foreign_keys = ON')
 
 - **分类名称来自 `categories.name`**：官方名称为数据常量（`database/categories.ts` 的种子表），不进入 i18n 资源；`origin_id` 保留官方 ID 便于对齐。
 - **自定义分类管理入口已移除**（v156）：设置弹窗不再提供分类管理页，`categories:create` / `rename` / `delete` 已删除，仅保留 `categories:list`；旧版自定义分类行冻结保留、只读展示。
-- **23 条预设子类**：世界观 6 / 物品 6 / 势力 6 / 角色 4 / 境界体系 1，定义在 `worldSubtypes.ts` 的 `PRESET_WORLD_SUBTYPES`；`preset_key` 为 ASCII 路由键，与胶囊配色、专属子表映射共用。
+- **21 条预设子类**：世界观 5 / 物品 6 / 势力 5 / 角色 4 / 境界体系 1，定义在 `worldSubtypes.ts` 的 `PRESET_WORLD_SUBTYPES`；`preset_key` 为 ASCII 路由键，与胶囊配色、专属子表映射共用。
 - **18 个语义码**：组织 / 通用四码 `superior` / `subordinate` / `belongs_to` / `peer`（`from_type` / `to_type` 为 `NULL`），以及人物关系十四码（`from_type = to_type = 'character'`，6 有向 + 8 对称）；码表真源 `worldSemanticCodes.ts` 的 `HIERARCHY_SEMANTIC_CODES`，人物码顺序 / 分组 / 反向映射真源 `src/shared/worldRelationCodes.ts`。**展示名真源为渲染层 i18n**（`dossier` ns 的 `detail.relation.typeName.*` 类型名、`detail.relation.peerLabel.*` 对端身份标签、`detail.relation.kin.*` 亲缘称谓），`src/shared/worldRelationCodes.ts` 的中文名只写进 `world_semantic_codes.note`，供未知 / 自定义码兜底。
 - **关系摘要的亲缘字段**：`WorldEntityRow.characterBirths` 与 `WorldEntityRelationSummary.peerGender` / `peerBirths` 由读路径填充——列表对角色 / 对端角色各做一次 `IN` 批量读取（`loadCharacterBirthsMap`），详情读单实体；非角色分别为 `[]` / 空串 / `[]`。字段只服务称谓展示，不新增表、迁移或 IPC。
 - **无键种子必须真幂等**：胶囊配色与语义码每次启动都会执行，只允许 `INSERT OR IGNORE` / `ON CONFLICT DO NOTHING`；语义码例外地回填 `from_type` / `to_type`（类型约束真源），但不覆盖 `note`，不得改写用户数据。
@@ -196,7 +199,7 @@ instance.pragma('foreign_keys = ON')
 教学书是首启唯一书籍，固定 `id = 'guide'`，标题「Writer's Forge · 使用指南」。重灌入口 `src/main/database/chapterSeed.ts` 的 `resetChapterDataOnce()`，守卫键：
 
 ```ts
-const MIGRATION_KEY = 'chapterData:v209:migrated'
+const MIGRATION_KEY = 'chapterData:v211:migrated'
 ```
 
 ### 6.1 重灌范围
@@ -215,7 +218,7 @@ const MIGRATION_KEY = 'chapterData:v209:migrated'
 
 ### 6.2 幂等边界
 
-- 守卫键存在即直接返回；只有「换键」才会让老库重灌。当前键内含 `v209`，历史批次靠递增版本强制刷新教学文案。
+- 守卫键存在即直接返回；只有「换键」才会让老库重灌。当前键内含 `v211`，历史批次靠递增版本强制刷新教学文案。
 - 事务失败整体回滚且不置键，下次启动重试；不会留下「清空一半」的教学书。
 - 用户删除教学书后不会自动重灌——守卫键仍在，这是有意行为，避免删书后反复复活。
 - 重灌会覆盖教学书的时间线 settings（`timeline:list:<bookId>` / `timeline:active:<bookId>`）。
@@ -239,9 +242,9 @@ ON CONFLICT(id) DO NOTHING
 
 `src/main/database/diagnostics/expected.ts` 是「设计」一侧的唯一真源：
 
-- `EXPECTED_TABLES`：53 张表 + 逐表列集合（顺序无关，大小写敏感，`books` 的驼峰列名不可归一化）；
+- `EXPECTED_TABLES`：51 张表 + 逐表列集合（顺序无关，大小写敏感，`books` 的驼峰列名不可归一化）；
 - `EXPECTED_INDEXES`：46 个命名索引，只比对**索引名集合**，不比对索引列 / WHERE 文本（避免 SQL 文本规范化造成假阳性）；
-- 分片：`expectedWorldSubtypes.ts`（1 表 1 索引）、`expectedWorldviewSubtypes.ts`（6 表）、`expectedItemFactionSubtypes.ts`（12 表 + `world_custom` 1 表 1 索引）、`expectedWorldPowers.ts`（0 表 0 索引，已下线空分片）。
+- 分片：`expectedWorldSubtypes.ts`（1 表 1 索引）、`expectedWorldviewSubtypes.ts`（5 表）、`expectedItemFactionSubtypes.ts`（11 表 + `world_custom` 1 表 1 索引）、`expectedWorldPowers.ts`（0 表 0 索引，已下线空分片）。
 
 新库和老库的实测结构都必须与清单**严格相等**：多一张表、少一列、多一个索引都会报问题。
 

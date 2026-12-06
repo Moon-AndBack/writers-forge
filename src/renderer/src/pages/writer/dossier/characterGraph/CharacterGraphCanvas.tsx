@@ -32,7 +32,7 @@ export interface CharacterGraphCanvasProps {
   layout: CharacterGraphLayout
   edges: readonly CharacterGraphEdgeModel[]
   activeId: number | null
-  /** 角色 id → 子类展示名（主角 / 配角等）；缺省或空串不显示胶囊。 */
+  /** 角色 id → 子类展示名（核心人物 / 主要人物等）；缺省或空串不显示胶囊。 */
   subtypeById: ReadonlyMap<number, string>
   onSelect: (id: number) => void
 }

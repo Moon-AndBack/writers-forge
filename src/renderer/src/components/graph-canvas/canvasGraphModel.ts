@@ -35,7 +35,7 @@ export interface CanvasGraphNode {
   /** 类型色变量名（`--x` 或 `var(--x)`）；`color` 优先。 */
   colorVar?: string
   /**
-   * chip 配色类，可同时含模块类与预设类（如 `chip-m-character chip-p-character-lead`）；
+   * chip 配色类，可同时含模块类与预设类（如 `chip-m-character chip-p-character-core`）；
    * 解析时取元素上的 `--chip-base`，预设类覆盖模块类。`color` / `colorVar` 优先。
    */
   chipClass?: string

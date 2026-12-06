@@ -166,7 +166,6 @@ const dossier = {
     rankLabel: 'Rank',
     rankPlaceholder: 'e.g. 3',
     characterAge: {
-      title: 'Birth year',
       timeline: 'Timeline',
       birthYearLabel: 'Birth year',
       birthYearPlaceholder: 'e.g. 111 or -20',
@@ -285,9 +284,9 @@ const dossier = {
     deleteMessage:
       'Delete “{{name}}”? Its aliases, tags and relations will be removed as well. This cannot be undone.',
     worldviewFields: {
+      epoch: 'Epoch Name',
       scale: 'Scale',
       population: 'Population',
-      epoch: 'Epoch Name',
       climate: 'Climate',
       area: 'Area',
       terrain: 'Terrain',
@@ -301,11 +300,7 @@ const dossier = {
       currency: 'Currency',
       tax_rate: 'Tax Rate',
       trade_routes: 'Trade Routes',
-      resources: 'Resources',
-      physics: 'Physics Laws',
-      magic: 'Magic Laws',
-      taboo: 'Taboo',
-      boundary: 'Boundary'
+      resources: 'Resources'
     },
     itemFields: {
       attack: 'Attack',

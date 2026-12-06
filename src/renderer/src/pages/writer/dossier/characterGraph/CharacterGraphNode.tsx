@@ -5,7 +5,7 @@ import type { CharacterGraphLayoutNode } from '../characterGraphLayout'
 
 export interface CharacterGraphNodeProps {
   node: CharacterGraphLayoutNode
-  /** 角色子类展示名（主角 / 配角等）；空串不渲染胶囊。 */
+  /** 角色子类展示名（核心人物 / 主要人物等）；空串不渲染胶囊。 */
   subtype?: string
   /** 共享 LOD 类：`is-lod-compact` / `is-lod-block`，由画布按缩放挂到卡根。 */
   lodClass?: string

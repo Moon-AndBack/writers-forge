@@ -3,11 +3,11 @@ import { ensurePresetSubtypes } from './worldSubtypes'
 
 // 自 `database/index.ts` 拆出（仅搬运，守卫键 / SQL / 逻辑未改动），供 `getDb()` 装配调用。
 
-/** 一次性种子守卫键：既有书籍的预设子类分类回填（23 条 / 书）。 */
+/** 一次性种子守卫键：既有书籍的预设子类分类回填（21 条 / 书）。 */
 const WORLD_SUBTYPES_PRESET_KEY = 'worldSubtypes:presets:v1'
 
 /**
- * 一次性回填：为**已存在的所有书籍**补齐 23 条预设子类分类（`world_subtypes`）。
+ * 一次性回填：为**已存在的所有书籍**补齐 21 条预设子类分类（`world_subtypes`）。
  *
  * 背景：新建书籍由 `createBook` 直接调用 `ensurePresetSubtypes`；老库既有书籍在升级到
  * 本批时也需要同一份预设，故在启动装配时统一补一次。`ensurePresetSubtypes` 为

@@ -21,7 +21,7 @@ export interface DossierCreateDialogProps {
 /**
  * 设定档案「新建」弹窗（五域共用，按 module 参数化）。
  * 世界观 / 角色 / 势力 / 物品功法显示子类选择器（选项来自分类表，可新增自定义子类）；
- * 角色预设为 主角 / 配角 / 龙套 / 反派，并额外提供性别字段；境界体系仅填名称。
+ * 角色预设为 核心人物 / 主要人物 / 次要人物 / 背景人物，并额外提供性别字段；境界体系仅填名称。
  */
 export default function DossierCreateDialog({
   module,

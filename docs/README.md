@@ -34,7 +34,7 @@
 | [`specs/clean-words.md`](./specs/clean-words.md)                       | 9 类违禁词、1274 条内置词来源、过滤口径与批量启停                              |
 | [`specs/ai-proofread.md`](./specs/ai-proofread.md)                     | AI 章节校对：分段限额、JSON 协议、定位应用、失效 / 重叠与错误码                |
 | [`specs/database/table-layers.md`](./specs/database/table-layers.md)   | 54 张表的分层规范                                                              |
-| [`specs/world-library.md`](./specs/world-library.md)                   | 五类实体统一设定库、23 条子类预设、4 个关系语义码                              |
+| [`specs/world-library.md`](./specs/world-library.md)                   | 五类实体统一设定库、21 条子类预设、4 个关系语义码                              |
 | [`integrations/ai-and-onedrive.md`](./integrations/ai-and-onedrive.md) | AI 服务商接入与 OneDrive 备份                                                  |
 | [`seed-changelog/README.md`](./seed-changelog/README.md)               | 教学书种子变更日志：v3 → v170 七个区间文件、维护规则与升版流程                 |
 

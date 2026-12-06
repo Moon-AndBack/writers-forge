@@ -71,7 +71,7 @@ function checkOrphanChildren(
       .all() as Array<{ rowid: number }>
     for (const row of rows) items.push(`${table}#${String(row.rowid)}`)
   }
-  // 子类专属子表孤儿行检查：世界观六类（批 K1）+ 物品功法 / 势力各六类 +
+  // 子类专属子表孤儿行检查：世界观五类（批 K1）+ 物品功法 / 势力各六类 +
   // 通用自定义表（批 L1，第 5 批起一实体多行键值，按 entity_id 同样适用）。
   const subtypeTables = [
     'world_overview',
@@ -79,7 +79,6 @@ function checkOrphanChildren(
     'world_culture',
     'world_race',
     'world_economy',
-    'world_ruleset',
     ...Object.values(ITEM_SUBTYPE_TABLES),
     ...Object.values(FACTION_SUBTYPE_TABLES),
     CUSTOM_TABLE

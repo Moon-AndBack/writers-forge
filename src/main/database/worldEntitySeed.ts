@@ -15,8 +15,8 @@ import { ensureCustomSubtypeByName, ensurePresetSubtypes, listWorldSubtypes } fr
  * 覆盖五大类（worldview / character / item / faction / power_system）：
  * - 世界观：砚境（世界）、文心城（地点）；两者之间以「上级」示范世界观参与关联关系；
  * - 境界体系：**3 个示例**（文心九境 / 百艺殊途 / 果位与闰位），无专属字段，体系形态写进正文；
- * - 角色：砚秋（主角）、笔灵（配角）、墨守拙（配角）、律无咎 / 简不孤 / 墨童（龙套）、
- *   焦尾生（反派）；墨童无任何关系，用于关系图「未连线角色」演示；
+ * - 角色：砚秋（核心人物）、笔灵（主要人物）、墨守拙（主要人物）、律无咎 / 简不孤 / 墨童（次要人物）、
+ *   焦尾生（背景人物）；墨童无任何关系，用于关系图「未连线角色」演示；
  * - 物品功法：锻笔剑（武器）、过目成诵（天赋）走预设子表；
  *   墨玉砚（自定义类型「法器」）走 `world_custom`；
  * - 势力：抄书阁 / 文心分阁 / 京畿分阁（宗门）、砚京（王朝）、墨阁（商会）、
@@ -28,7 +28,7 @@ import { ensureCustomSubtypeByName, ensurePresetSubtypes, listWorldSubtypes } fr
  * （`plot_scene_world_entities`，按 `seedGuideBook/plot.ts` 的 `entityKeys` 回填）。
  *
  * 子类（第 4 批）：种子只声明子类**名称**；`seedEntities` 经 `world_subtypes` 解析 id，
- * 预设名直接复用（角色四类 主角 / 配角 / 龙套 / 反派 均为预设），未命中（如 `法器`）
+ * 预设名直接复用（角色四类 核心人物 / 主要人物 / 次要人物 / 背景人物 均为预设），未命中（如 `法器`）
  * 则新建自定义分类。
  *
  * 幂等：`settings` 键 `worldEntities:seeded:<bookId>` 守卫；同一书只播一次。
@@ -285,13 +285,13 @@ export function seedDemoWorldEntities(bookId: string): void {
   if (getSetting(seedMarkerKey(bookId)) === '1') return
 
   // 分类表兜底：教学书由 `resetChapterDataOnce` 直插 books（不走 `createBook`），
-  // 故播种前幂等补齐 22 条预设子类，保证种子按名称解析到预设而非误建自定义分类。
+  // 故播种前幂等补齐 21 条预设子类，保证种子按名称解析到预设而非误建自定义分类。
   ensurePresetSubtypes(bookId)
 
   db.transaction(() => {
     // 标记缺失但已有实体（老库重灌 / 标记被清）：物理清空该书，子表与附属表随外键级联。
     db.prepare('DELETE FROM world_entities WHERE book_id = ?').run(bookId)
-    // 角色子类拆分批：旧演示分类「器灵」已改由预设「配角」承载，清掉遗留的空自定义行
+    // 角色子类拆分批：旧演示分类「器灵」已改由预设「主要人物」承载，清掉遗留的空自定义行
     //（实体刚被清空，旧分类必然无引用；只针对演示专用名，不动其它自定义分类）。
     db.prepare(
       `DELETE FROM world_subtypes

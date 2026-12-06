@@ -7,14 +7,13 @@ import type { WorldEntitySubtypeRef } from './worldEntityTypes'
  * `worldEntities.ts` 再导出（原为单文件内的模块私有符号，不扩大公共 API）。
  */
 
-/** 世界观六种预设子类（`preset_key`）→ 专属子表名（批 K1；第 4 批改按路由键）。 */
+/** 世界观五种预设子类（`preset_key`）→ 专属子表名（批 K1；第 4 批改按路由键）。 */
 export const WV_SUBTYPE_TABLE: Readonly<Record<string, string>> = {
   overview: 'world_overview',
   geography: 'world_geography',
   culture: 'world_culture',
   race: 'world_race',
-  economy: 'world_economy',
-  ruleset: 'world_ruleset'
+  economy: 'world_economy'
 }
 
 /** 未分类引用（数据层兜底：分类非法 / 缺省时不做任何子表读写）。 */

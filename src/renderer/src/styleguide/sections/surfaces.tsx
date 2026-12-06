@@ -110,7 +110,7 @@ export function SurfacesSection() {
             head={
               <>
                 <span className="sg-entity-name">林默</span>
-                <Badge tone="brand">主角</Badge>
+                <Badge tone="brand">核心人物</Badge>
               </>
             }
             actions={

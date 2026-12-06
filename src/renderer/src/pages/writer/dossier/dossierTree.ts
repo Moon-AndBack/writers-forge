@@ -141,25 +141,24 @@ export function isReverseRelation(
 }
 
 /**
- * 世界观六种预设子类的**展示顺序**（数据常量，不译；名称与 `world_subtypes` 预设一致）。
+ * 世界观五种预设子类的**展示顺序**（数据常量，不译；名称与 `world_subtypes` 预设一致）。
  *
  * 第 4 批起子类真源为分类表（`worldSubtype:list`），本常量只用于卡片分组的稳定排序：
- * 先按本顺序输出六类，再按出现顺序输出自定义类，未分类最后。
+ * 先按本顺序输出五类，再按出现顺序输出自定义类，未分类最后。
  */
 export const WORLDVIEW_SUBTYPES: readonly string[] = [
   '世界概况',
   '地理环境',
   '文化背景',
   '种族生物',
-  '经济体系',
-  '世界规则'
+  '经济体系'
 ]
 
 /**
  * 模块 → 是否显示子类选择器。
  *
  * 世界观 / 角色 / 势力 / 物品功法可选子类（选项来自分类表，可新增自定义子类）；
- * 角色为 主角 / 配角 / 龙套 / 反派 四条预设；仅境界体系沿用既有交互，不显示选择器。
+ * 角色为 核心人物 / 主要人物 / 次要人物 / 背景人物 四条预设；仅境界体系沿用既有交互，不显示选择器。
  */
 export const MODULE_HAS_SUBTYPE: Record<DossierModule, boolean> = {
   worldview: true,

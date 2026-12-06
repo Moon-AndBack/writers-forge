@@ -30,13 +30,13 @@ export interface ChipColorRow {
 export type ChipColorSeed = ChipColorRow
 
 /**
- * 内置配色种子（27 条 = 22 条预设子类 + 5 条模块兜底）。
+ * 内置配色种子（26 条 = 21 条预设子类 + 5 条模块兜底）。
  *
  * 顺序即 `sort_order`：预设按**模块内**顺序 0..n 递增（各模块独立起算），
  * 模块兜底按 0..4 递增。色值与既有 CSS 设计稿逐字一致，**不得**随手调整。
  */
 export const CHIP_COLOR_SEEDS: readonly ChipColorSeed[] = [
-  // 世界观（6）
+  // 世界观（5）
   {
     scope: 'preset',
     module: 'worldview',
@@ -76,14 +76,6 @@ export const CHIP_COLOR_SEEDS: readonly ChipColorSeed[] = [
     bg: '#8dc8c3',
     fg: '#1a1a1a',
     sortOrder: 4
-  },
-  {
-    scope: 'preset',
-    module: 'worldview',
-    presetKey: 'ruleset',
-    bg: '#b0d8d3',
-    fg: '#1a1a1a',
-    sortOrder: 5
   },
   // 物品功法 / 天赋（6）
   {
@@ -179,7 +171,7 @@ export const CHIP_COLOR_SEEDS: readonly ChipColorSeed[] = [
   {
     scope: 'preset',
     module: 'character',
-    presetKey: 'character-lead',
+    presetKey: 'character-core',
     bg: '#b7282e',
     fg: '#ffffff',
     sortOrder: 0
@@ -187,7 +179,7 @@ export const CHIP_COLOR_SEEDS: readonly ChipColorSeed[] = [
   {
     scope: 'preset',
     module: 'character',
-    presetKey: 'character-support',
+    presetKey: 'character-primary',
     bg: '#bf4a54',
     fg: '#ffffff',
     sortOrder: 1
@@ -195,7 +187,7 @@ export const CHIP_COLOR_SEEDS: readonly ChipColorSeed[] = [
   {
     scope: 'preset',
     module: 'character',
-    presetKey: 'character-extra',
+    presetKey: 'character-secondary',
     bg: '#d19fa7',
     fg: '#1a1a1a',
     sortOrder: 2
@@ -203,7 +195,7 @@ export const CHIP_COLOR_SEEDS: readonly ChipColorSeed[] = [
   {
     scope: 'preset',
     module: 'character',
-    presetKey: 'character-villain',
+    presetKey: 'character-background',
     bg: '#772237',
     fg: '#ffffff',
     sortOrder: 3
@@ -273,7 +265,7 @@ function toChipColorRow(row: ChipColorDbRow): ChipColorRow {
 }
 
 /**
- * 幂等补齐 27 条内置配色（`INSERT OR IGNORE`，按 `(scope, module, preset_key)` 去重）。
+ * 幂等补齐 26 条内置配色（`INSERT OR IGNORE`，按 `(scope, module, preset_key)` 去重）。
  *
  * 每次启动调用：只补**缺失**行，已存在行（用户改过颜色）原样保留，因此可自愈老库，
  * 又不会覆盖用户配置。返回本次是否新增了至少一行。

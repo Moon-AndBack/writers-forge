@@ -78,7 +78,7 @@ export interface MatchEntry {
   subtypeId: number | null
   /**
    * 子类预设路由键（`world_subtypes.preset_key`）；空串 = 自定义分类或未分类。
-   * 供胶囊按 23 个预设子类各取独立颜色（自定义分类回落模块色）。
+   * 供胶囊按 21 个预设子类各取独立颜色（自定义分类回落模块色）。
    */
   presetKey: string
 }

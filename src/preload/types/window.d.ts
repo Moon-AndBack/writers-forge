@@ -277,10 +277,10 @@ export interface Api {
     update: (id: number, patch: UpdateWorldSubtypePatch) => Promise<WorldSubtypeRow | null>
     /** 删除子类（软删）；非空拒绝 → `inUse`，预设分类 → `notCustom`，异常 → `failed` */
     delete: (id: number) => Promise<WorldSubtypeDeleteOutcome>
-    /** 幂等补齐 23 条预设，返回是否新建了至少一行 */
+    /** 幂等补齐 21 条预设，返回是否新建了至少一行 */
     ensurePresets: (bookId: string) => Promise<boolean>
   }
-  /** 胶囊配色表（28 行：23 预设子类 + 5 模块兜底），全局只读 */
+  /** 胶囊配色表（26 行：21 预设子类 + 5 模块兜底），全局只读 */
   chipColors: {
     list: () => Promise<ChipColorRow[]>
   }

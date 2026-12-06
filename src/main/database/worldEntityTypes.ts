@@ -172,14 +172,14 @@ export interface WorldCustomFieldInput {
 }
 
 /**
- * 世界观六种子类专属字段接口（批 K1）。
+ * 世界观五种子类专属字段接口（批 K1）。
  *
  * 每类独立子表强类型列；字段均为字符串。自定义分类无专属字段。
  */
 export interface WorldviewOverviewFields {
+  epoch: string
   scale: string
   population: string
-  epoch: string
 }
 
 export interface WorldviewGeographyFields {
@@ -208,21 +208,13 @@ export interface WorldviewEconomyFields {
   resources: string
 }
 
-export interface WorldviewRulesetFields {
-  physics: string
-  magic: string
-  taboo: string
-  boundary: string
-}
-
-/** 世界观六种子类专属字段联合入口。 */
+/** 世界观五种子类专属字段联合入口。 */
 export type WorldviewSubtypeFields =
   | WorldviewOverviewFields
   | WorldviewGeographyFields
   | WorldviewCultureFields
   | WorldviewRaceFields
   | WorldviewEconomyFields
-  | WorldviewRulesetFields
 
 /**
  * 子类专属字段白名单：真源为 `src/shared/worldSubtypeFields.ts`（主进程与渲染层共用）。
@@ -259,7 +251,7 @@ export interface WorldEntityDetail extends WorldEntityRow {
    * 保留本字段只为避免渲染层类型大范围破坏。
    */
   kind: string
-  /** 世界观六种子类专属字段（仅 worldview 且 `presetKey` 命中六类时有值，其余为空对象）。 */
+  /** 世界观五种子类专属字段（仅 worldview 且 `presetKey` 命中五类时有值，其余为空对象）。 */
   worldviewFields: Record<string, string>
   /** 物品功法子类专属字段（仅 item 且 `presetKey` 命中预设时有值，其余为空对象）。 */
   itemFields: Record<string, string>

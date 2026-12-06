@@ -16,14 +16,14 @@ Writer's Forge 的「世界观 / 角色 / 物品功法 / 势力 / 境界体系�
                             │ 1:1 附属      │ N:1 分类
               ┌─────────────┴──────┐   ┌────┴─────────────────────────┐
               │ world_texts        │   │ world_subtypes               │
-              │  body / body_json  │   │  23 预设 + 用户自定义（软删）│
+              │  body / body_json  │   │  21 预设 + 用户自定义（软删）│
               ├────────────────────┤   └────┬─────────────────────────┘
               │ world_aliases      │        │ preset_key 路由
               │ world_tags         │   ┌────┴─────────────────────────┐
-              │ world_entity_tags  │   │ L3 子分类表（18 张，一对一） │
-              └────────────────────┘   │ world_overview … ruleset     │
+              │ world_entity_tags  │   │ L3 子分类表（16 张，一对一） │
+              └────────────────────┘   │ world_overview … economy     │
                                        │ world_weapon … material      │
-              ┌────────────────────┐   │ world_sect … demonic         │
+              ┌────────────────────┐   │ world_sect … alliance        │
               │ world_refs（有向） │   └────┬─────────────────────────┘
               │  from_id · to_id   │        │ 未命中预设
               │  semantic_code     │   ┌────┴─────────────────────────┐
@@ -72,33 +72,31 @@ DDL 由 `worldEntitiesTableDdl('world_entities')` 生成，新库建表与两处
 
 子类**唯一真源**是 `world_subtypes` 表（`world_entities.subtype_id` → 本表），`name` 是展示名、`preset_key` 是稳定路由键。表约束 `UNIQUE (book_id, entity_type, name)`，删除为软删（仅置 `deleted_at`），读接口一律过滤 `deleted_at IS NULL`。
 
-**23 条预设子类**（`PRESET_WORLD_SUBTYPES`，`is_custom = 0`，`sort_order` 各模块内独立从 0 递增）：
+**21 条预设子类**（`PRESET_WORLD_SUBTYPES`，`is_custom = 0`，`sort_order` 各模块内独立从 0 递增）：
 
-| 模块     | 名称     | `preset_key`        | 序  |
-| -------- | -------- | ------------------- | --- |
-| 世界观   | 世界概况 | `overview`          | 0   |
-| 世界观   | 地理环境 | `geography`         | 1   |
-| 世界观   | 文化背景 | `culture`           | 2   |
-| 世界观   | 种族生物 | `race`              | 3   |
-| 世界观   | 经济体系 | `economy`           | 4   |
-| 世界观   | 世界规则 | `ruleset`           | 5   |
-| 物品     | 武器     | `weapon`            | 0   |
-| 物品     | 功法     | `skill`             | 1   |
-| 物品     | 丹药     | `pill`              | 2   |
-| 物品     | 天赋     | `talent`            | 3   |
-| 物品     | 装备     | `equipment`         | 4   |
-| 物品     | 材料     | `material`          | 5   |
-| 势力     | 宗门     | `sect`              | 0   |
-| 势力     | 家族     | `family`            | 1   |
-| 势力     | 王朝     | `dynasty`           | 2   |
-| 势力     | 商会     | `guild`             | 3   |
-| 势力     | 联盟     | `alliance`          | 4   |
-| 势力     | 魔教     | `demonic`           | 5   |
-| 角色     | 主角     | `character-lead`    | 0   |
-| 角色     | 配角     | `character-support` | 1   |
-| 角色     | 龙套     | `character-extra`   | 2   |
-| 角色     | 反派     | `character-villain` | 3   |
-| 境界体系 | 境界体系 | `power_system`      | 0   |
+| 模块     | 名称     | `preset_key`           | 序  |
+| -------- | -------- | ---------------------- | --- |
+| 世界观   | 世界概况 | `overview`             | 0   |
+| 世界观   | 地理环境 | `geography`            | 1   |
+| 世界观   | 文化背景 | `culture`              | 2   |
+| 世界观   | 种族生物 | `race`                 | 3   |
+| 世界观   | 经济体系 | `economy`              | 4   |
+| 物品     | 武器     | `weapon`               | 0   |
+| 物品     | 功法     | `skill`                | 1   |
+| 物品     | 丹药     | `pill`                 | 2   |
+| 物品     | 天赋     | `talent`               | 3   |
+| 物品     | 装备     | `equipment`            | 4   |
+| 物品     | 材料     | `material`             | 5   |
+| 势力     | 宗门     | `sect`                 | 0   |
+| 势力     | 家族     | `family`               | 1   |
+| 势力     | 王朝     | `dynasty`              | 2   |
+| 势力     | 商会     | `guild`                | 3   |
+| 势力     | 联盟     | `alliance`             | 4   |
+| 角色     | 核心人物 | `character-core`       | 0   |
+| 角色     | 主要人物 | `character-primary`    | 1   |
+| 角色     | 次要人物 | `character-secondary`  | 2   |
+| 角色     | 背景人物 | `character-background` | 3   |
+| 境界体系 | 境界体系 | `power_system`         | 0   |
 
 - **`preset_key` 稳定键**：名称为数据常量（中文原文、不译），但**路由与配色一律按 `preset_key`**，用户改名不影响字段落表与配色；字段白名单、L3 子表选择、`.chip-p-*` 类名全部以它为准。
 - **自定义子类**：`is_custom = 1`、`preset_key = ''`，由用户在界面新增（`worldSubtype:create`）。名称为空或同书同类型重名时被拒（唯一约束，IPC 收敛为 `null`）；同名分类若已软删则直接复活该行。
@@ -111,36 +109,34 @@ DDL 由 `worldEntitiesTableDdl('world_entities')` 生成，新库建表与两处
 
 字段白名单真源为 `src/shared/worldSubtypeFields.ts`（纯数据常量，主进程与渲染层共用，经 `worldEntityTypes.ts` 再导出）。路由规则：`subtype_id = null` → 不读写任何子表；`preset_key` 非空且命中预设 → 只读写对应 L3 子表；`preset_key = ''` → 只读写 `world_custom`，两者互斥。
 
-| 模块   | `preset_key` | 允许的字段（4 个）                                                |
-| ------ | ------------ | ----------------------------------------------------------------- |
-| 世界观 | `overview`   | `era` · `scale` · `population` · `epoch`                          |
-| 世界观 | `geography`  | `coordinates` · `climate` · `area` · `terrain`                    |
-| 世界观 | `culture`    | `language` · `customs` · `religion` · `art`                       |
-| 世界观 | `race`       | `lifespan` · `body_size` · `reproduction` · `habits`              |
-| 世界观 | `economy`    | `currency` · `tax_rate` · `trade_routes` · `resources`            |
-| 世界观 | `ruleset`    | `physics` · `magic` · `taboo` · `boundary`                        |
-| 物品   | `weapon`     | `attack` · `durability` · `weight` · `material`                   |
-| 物品   | `skill`      | `tier` · `practice` · `cost` · `requirement`                      |
-| 物品   | `pill`       | `effect` · `side_effect` · `difficulty` · `shelf_life`            |
-| 物品   | `talent`     | `talent_type` · `awaken_condition` · `growth` · `limitation`      |
-| 物品   | `equipment`  | `defense` · `slot` · `set_bonus` · `durability`                   |
-| 物品   | `material`   | `usage` · `grade_label` · `origin` · `reserve`                    |
-| 势力   | `sect`       | `gate` · `disciples` · `heritage` · `precepts`                    |
-| 势力   | `family`     | `patriarch` · `family_rules` · `bloodline` · `ancestral_teaching` |
-| 势力   | `dynasty`    | `territory` · `law` · `army` · `capital`                          |
-| 势力   | `guild`      | `business` · `funds` · `branches` · `reputation`                  |
-| 势力   | `alliance`   | `form` · `members` · `goal` · `freedom`                           |
-| 势力   | `demonic`    | `doctrine` · `ritual` · `taboo` · `sphere`                        |
+| 模块   | `preset_key` | 允许的字段（3–5 个）                                                  |
+| ------ | ------------ | --------------------------------------------------------------------- |
+| 世界观 | `overview`   | `epoch` · `scale` · `population`                                      |
+| 世界观 | `geography`  | `climate` · `area` · `terrain`                                        |
+| 世界观 | `culture`    | `language` · `customs` · `religion`                                   |
+| 世界观 | `race`       | `lifespan` · `body_size` · `reproduction` · `habits`                  |
+| 世界观 | `economy`    | `currency` · `tax_rate` · `trade_routes` · `resources`                |
+| 物品   | `weapon`     | `tier` · `attack` · `durability` · `weight` · `material`              |
+| 物品   | `skill`      | `tier` · `practice` · `cost` · `requirement`                          |
+| 物品   | `pill`       | `tier` · `effect` · `side_effect` · `difficulty` · `shelf_life`       |
+| 物品   | `talent`     | `tier` · `talent_type` · `awaken_condition` · `growth` · `limitation` |
+| 物品   | `equipment`  | `tier` · `buff` · `slot` · `set_bonus` · `durability`                 |
+| 物品   | `material`   | `tier` · `usage` · `origin` · `reserve`                               |
+| 势力   | `sect`       | `gate` · `disciples` · `heritage` · `precepts`                        |
+| 势力   | `family`     | `generation` · `family_rules` · `bloodline` · `ancestral_teaching`    |
+| 势力   | `dynasty`    | `territory` · `law` · `army` · `capital`                              |
+| 势力   | `guild`      | `business` · `funds` · `branches` · `reputation`                      |
+| 势力   | `alliance`   | `form` · `members` · `goal` · `freedom`                               |
 
 五类的其余专属字段：
 
-| 模块                  | 落表                              | 字段                                                                                     |
-| --------------------- | --------------------------------- | ---------------------------------------------------------------------------------------- |
-| 角色                  | `world_character`（模块子表）     | `gender`（预设 `male` / `female` 或自定义原文）                                          |
-| 境界体系              | 无（`world_power_system` 已下线） | 无专属字段，体系形态写进正文，走空态                                                     |
-| 物品预设 5 类         | 对应 L3 子表                      | `grade`（显示标签）+ `rank`（可比较档位，0 = 未定级）；材料沿用 `grade_label`，无 `rank` |
-| 物品 / 势力自定义子类 | `world_custom`（键值行）          | 字段名与值均由用户填写                                                                   |
-| 世界观自定义子类      | 无                                | 无专属字段存储，只可写正文 / 别名 / 标签 / 关系                                          |
+| 模块                  | 落表                              | 字段                                                                                              |
+| --------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 角色                  | `world_character`（模块子表）     | `gender`（预设 `male` / `female` 或自定义原文）                                                   |
+| 境界体系              | 无（`world_power_system` 已下线） | 无专属字段，体系形态写进正文，走空态                                                              |
+| 物品预设 5 类         | 对应 L3 子表                      | `grade`（显示标签）+ `rank`（可比较档位，0 = 未定级）；材料无 `grade` / `rank`，等阶用自身 `tier` |
+| 物品 / 势力自定义子类 | `world_custom`（键值行）          | 字段名与值均由用户填写                                                                            |
+| 世界观自定义子类      | 无                                | 无专属字段存储，只可写正文 / 别名 / 标签 / 关系                                                   |
 
 **自定义字段边界**（`CUSTOM_FIELD_LIMITS`）：单实体最多 **64** 行；字段名去首尾空白后 1–64 字符（`keyMaxLength = 64`）；字段值 ≤2000 字符（`valueMaxLength = 2000`）。写入语义为**整体替换**（先删后插），空数组即清空；空白键 / 重复键跳过，按 `sort_order, field_key` 读取。
 
@@ -217,16 +213,16 @@ DDL 由 `worldEntitiesTableDdl('world_entities')` 生成，新库建表与两处
 
 ## 7. 胶囊配色
 
-配色真源是 `chip_colors` 表，共 **28 行** = `scope = 'preset'` 的 **23 行**（对齐 23 条预设子类）+ `scope = 'module'` 的 **5 行**（五模块自定义分类兜底色）。每行即一个「`bg` 实色底 + `fg` 配对文字色」色对，`CHECK` 限定 `scope` / `module`，`UNIQUE (scope, module, preset_key)`；种子 `CHIP_COLOR_SEEDS` 用 `INSERT OR IGNORE` 幂等补齐，**不覆盖**用户改过的颜色，故无需 settings 守卫键。
+配色真源是 `chip_colors` 表，共 **26 行** = `scope = 'preset'` 的 **21 行**（对齐 21 条预设子类）+ `scope = 'module'` 的 **5 行**（五模块自定义分类兜底色）。每行即一个「`bg` 实色底 + `fg` 配对文字色」色对，`CHECK` 限定 `scope` / `module`，`UNIQUE (scope, module, preset_key)`；种子 `CHIP_COLOR_SEEDS` 用 `INSERT OR IGNORE` 幂等补齐，**不覆盖**用户改过的颜色，故无需 settings 守卫键。
 
 | scope    | 行数 | 键                          | 用途                                                |
 | -------- | ---- | --------------------------- | --------------------------------------------------- |
-| `preset` | 23   | `preset_key`（如 `weapon`） | 预设子类独立色（`.chip-p-<presetKey>`）             |
+| `preset` | 21   | `preset_key`（如 `weapon`） | 预设子类独立色（`.chip-p-<presetKey>`）             |
 | `module` | 5    | `preset_key = ''`           | 自定义分类 / 未分类兜底色（`.chip-m-<entityType>`） |
 
 **类名查表优先级**（`presetChipColors.ts` / `relationChip.ts`）：
 
-1. `presetKey` 命中 23 预设 → 挂 `.chip-m-<type> .chip-p-<presetKey>`，**预设色生效**；
+1. `presetKey` 命中 21 预设 → 挂 `.chip-m-<type> .chip-p-<presetKey>`，**预设色生效**；
 2. 未命中（自定义子类 / 未分类 / 空串）→ 只挂 `.chip-m-<type>`，回落模块兜底色；
 3. 都未命中 → `chip-pill-tokens.css` 的 `:root` 默认 `--chip-mix` 兜底，保证始终有色可辨。
 
@@ -234,7 +230,7 @@ DDL 由 `worldEntitiesTableDdl('world_entities')` 生成，新库建表与两处
 
 **注入链路**：`ChipColorProvider`（挂在应用根部）启动时经 `window.api.chipColors.list()` 读一次全表 → `applyChipColors(rows)`（`theme/chipColorInject.ts`）→ 生成 `.chip-p-*` / `.chip-m-*` 类规则写入 `<style id="chip-color-overrides">` 追加到 `document.head` 末尾。之所以必须注入**类规则**而非改 `:root` 变量：`--chip-*` 在各胶囊类规则内被重新赋值，根节点值会被就地覆盖。注入时**模块规则在前、预设规则在后**，同特异性（0,1,0）下预设色胜出；选择器经 `^[a-z_-]+$` 白名单、色值经 `#rrggbb` 校验，非法行跳过并回落静态 CSS。
 
-`styles/chip-preset-colors.css` 是**首帧副本**（23 条 `.chip-p-*` + 5 条模块色的静态值），仅用于避免「启动旧色 → 注入新色」跳变；改数据库配色时必须同步该文件与 `chip-pill-tokens.css`。
+`styles/chip-preset-colors.css` 是**首帧副本**（21 条 `.chip-p-*` + 5 条模块色的静态值），仅用于避免「启动旧色 → 注入新色」跳变；改数据库配色时必须同步该文件与 `chip-pill-tokens.css`。
 
 ## 8. 读写路径与 IPC 摘要
 
@@ -285,7 +281,7 @@ IPC 共 **21 个** `worldEntity:*` 通道，按用途分五组：
 
 架构视图不受标题栏筛选影响：`OrgChartView` 不接 `query`、不做任何节点裁剪，始终渲染全量 `buildOrgChart` 结果；势力切到架构视图时标题栏整行筛选（分类 + 搜索）已由筛选槽视觉收起并挂 `inert`，但筛选状态仍按模块保存在 Context 中，切回卡片视图后筛选行展开、原条件恢复。点击画布空白不会清除当前选中；`conflicts` 与空态均按全量结果判定。
 
-**角色关系图视图**（2026-11）：角色模块标题栏「新建」之后提供「卡片 / 关系图」切换（非编辑态在筛选行之前，编辑态在工具栏之后；仅角色模块显示）。关系图**不新增 IPC**：数据只读 `worldEntity:list(character)` 返回的 `WorldEntityRow.relations` 摘要（`loadRelationSummaryMap` 已填充出边 / 入边、对端类型与 `peerGender` / `peerBirths`），纯函数 `buildCharacterGraph` 只取 `direction === 'out'` 且 `peerEntityType === 'character'` 的摘要，避免同一逻辑关系在两端重复；再按无序对 `min(id):max(id)` 去重，同一对角色只保留源行 id 最小、摘要顺序最前的一条（历史重复数据计入 `duplicatePairs` 且不重复画线）。人物十四码经 `characterRelationGroup` 归入亲缘 / 师承 / 上下级 / 友好 / 敌对，历史角色 ↔ 角色 `belongs_to` 与未知码归 `other`；有向码保留 `from → to` 供 UI 画箭头，对称码标 `symmetric` 由 UI 画实线。节点携带自身 `gender` / `characterBirths`，供有向亲缘边标签写起点身份、对称边比较长幼。所有角色（含 `unlinked`）都是共享 `CanvasGraph` 的 `character` 圆形节点，不设 `parentId`、不参与折叠；已连线角色进力导向主图，未连线角色由 `hideUnlinked = false` 收入画布底部「未连线角色」托盘，按类型分组（角色图单类型也显示「角色」组标题），可选中 / 悬停 / 键盘访问、不可拖拽；关系组关闭后无可见边的角色移入托盘。画布为力导向布局：种子父优先径向簇（角色图无父节点，按邻接顺序铺环形种子），布局稳定前做节点避边，再经斥力 / 弹簧 / 向心 / 阻尼 / 防重叠收敛，同一输入初始位置稳定；拖拽节点、空白平移、滚轮 / 按钮缩放（0.1–2.5）、适应画布与「重新布局」由引擎负责；拖动位置保留到本次应用会话（切视图 / 重开大图不丢，重启复位），筛选 / 折叠不把拖动节点拉回，「重新布局」恢复自动布局并清会话缓存。连线按路由后的曲线做小偏移（±24 / ±40 世界坐标）绕开无关节点，同源近共线边扇出；悬停边高亮该边与两端角色、其余淡化且不改变选中；标签在悬停边、选中节点或缩放 ≥55% 时显示，密集图避让节点、已放置标签与其他边，非焦点标签放不下即省略（节点 > 400 / 边 > 800 时跳过绕行，边 > 500 时跳过扇出）。悬停 / 选中节点时关联边与两端节点高亮、其余弱化，点击节点打开右栏；边标签中，有向亲缘码写起点身份（「父亲」/「儿子」），可判长幼的兄弟姐妹也按起点写单向称谓（如「哥哥」并画 `from → to` 箭头；存储仍对称），无法判断时按起点性别写「兄弟 / 姐妹」且不画箭头，其余码显示关系类型。节点配色取角色预设子类（`character-lead` / `character-support` / `character-extra` / `character-villain`），自定义 / 未分类回退 `character` 模块色；填充为 18% 子类色不透明淡底，描边 / 发光同源，低对比时向 `--text` 收敛。图例列出亲缘 / 师承 / 上下级 / 友好 / 敌对五组与「其他」的去重边数，历史重复对以 `duplicatePairs` 提示；图例按关系分组，不逐个展开角色子类色。关系图只读：图内不能新建 / 修改 / 删除关系，编辑仍回卡片视图的「关联关系」弹窗；没有角色时显示模块空态，已有角色但没有人物关系时全部角色进入底部托盘。
+**角色关系图视图**（2026-11）：角色模块标题栏「新建」之后提供「卡片 / 关系图」切换（非编辑态在筛选行之前，编辑态在工具栏之后；仅角色模块显示）。关系图**不新增 IPC**：数据只读 `worldEntity:list(character)` 返回的 `WorldEntityRow.relations` 摘要（`loadRelationSummaryMap` 已填充出边 / 入边、对端类型与 `peerGender` / `peerBirths`），纯函数 `buildCharacterGraph` 只取 `direction === 'out'` 且 `peerEntityType === 'character'` 的摘要，避免同一逻辑关系在两端重复；再按无序对 `min(id):max(id)` 去重，同一对角色只保留源行 id 最小、摘要顺序最前的一条（历史重复数据计入 `duplicatePairs` 且不重复画线）。人物十四码经 `characterRelationGroup` 归入亲缘 / 师承 / 上下级 / 友好 / 敌对，历史角色 ↔ 角色 `belongs_to` 与未知码归 `other`；有向码保留 `from → to` 供 UI 画箭头，对称码标 `symmetric` 由 UI 画实线。节点携带自身 `gender` / `characterBirths`，供有向亲缘边标签写起点身份、对称边比较长幼。所有角色（含 `unlinked`）都是共享 `CanvasGraph` 的 `character` 圆形节点，不设 `parentId`、不参与折叠；已连线角色进力导向主图，未连线角色由 `hideUnlinked = false` 收入画布底部「未连线角色」托盘，按类型分组（角色图单类型也显示「角色」组标题），可选中 / 悬停 / 键盘访问、不可拖拽；关系组关闭后无可见边的角色移入托盘。画布为力导向布局：种子父优先径向簇（角色图无父节点，按邻接顺序铺环形种子），布局稳定前做节点避边，再经斥力 / 弹簧 / 向心 / 阻尼 / 防重叠收敛，同一输入初始位置稳定；拖拽节点、空白平移、滚轮 / 按钮缩放（0.1–2.5）、适应画布与「重新布局」由引擎负责；拖动位置保留到本次应用会话（切视图 / 重开大图不丢，重启复位），筛选 / 折叠不把拖动节点拉回，「重新布局」恢复自动布局并清会话缓存。连线按路由后的曲线做小偏移（±24 / ±40 世界坐标）绕开无关节点，同源近共线边扇出；悬停边高亮该边与两端角色、其余淡化且不改变选中；标签在悬停边、选中节点或缩放 ≥55% 时显示，密集图避让节点、已放置标签与其他边，非焦点标签放不下即省略（节点 > 400 / 边 > 800 时跳过绕行，边 > 500 时跳过扇出）。悬停 / 选中节点时关联边与两端节点高亮、其余弱化，点击节点打开右栏；边标签中，有向亲缘码写起点身份（「父亲」/「儿子」），可判长幼的兄弟姐妹也按起点写单向称谓（如「哥哥」并画 `from → to` 箭头；存储仍对称），无法判断时按起点性别写「兄弟 / 姐妹」且不画箭头，其余码显示关系类型。节点配色取角色预设子类（`character-core` / `character-primary` / `character-secondary` / `character-background`），自定义 / 未分类回退 `character` 模块色；填充为 18% 子类色不透明淡底，描边 / 发光同源，低对比时向 `--text` 收敛。图例列出亲缘 / 师承 / 上下级 / 友好 / 敌对五组与「其他」的去重边数，历史重复对以 `duplicatePairs` 提示；图例按关系分组，不逐个展开角色子类色。关系图只读：图内不能新建 / 修改 / 删除关系，编辑仍回卡片视图的「关联关系」弹窗；没有角色时显示模块空态，已有角色但没有人物关系时全部角色进入底部托盘。
 
 画布为共享 `CanvasGraph`：材质态画布底透明、点阵与节点实色，图例与缩放控件保持不透明；键盘支持方向键、Enter / 空格、Home / End 与 + / - / 0（或 F）。本书种子示范：焦尾生 → 砚秋「父亲」、律无咎 ↔ 砚秋「哥哥 ↔ 弟弟」，无任何关系的墨童进入画布底部「未连线角色」托盘。
 
@@ -325,4 +321,4 @@ IPC 共 **21 个** `worldEntity:*` 通道，按用途分五组：
 
 - **旧关系图 DOM 组件与布局保留未引用**：`CharacterGraphCanvas` / `CharacterGraphNode` / `CharacterGraphEdge`、`OrgChart` / `OrgChartNode` / `OrgChartMemberCard` / `useOrgChartLines`、`WorldMapNode` / `WorldMapEdge`、`GraphNodeCard` / `GraphUnlinkedSection` / `GraphUnlinkedNode` 及 `worldGraphLayout.ts` / `worldGraphClusters.ts` / `worldGraphHierarchy.ts` 的布局函数已不在三图渲染路径上；文件暂留待单独清理批次，新代码一律使用 `components/graph-canvas/`。
 
-最后核对：2026-11-27
+最后核对：2026-12-06

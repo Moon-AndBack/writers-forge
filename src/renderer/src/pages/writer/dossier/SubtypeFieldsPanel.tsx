@@ -32,7 +32,7 @@ export interface SubtypeFieldsPanelProps {
  *
  * - 境界体系无专属字段，走现有空态（`noSubtypeFields`）；
  * - 品阶 / 档位：仅物品预设子类 weapon / skill / pill / talent / equipment；
- * - 预设子类字段：世界观 / 物品功法 / 势力各六类，按 `presetKey` 路由；
+ * - 预设子类字段：世界观五类，物品功法 / 势力各六类，按 `presetKey` 路由；
  * - 自定义子类（物品 / 势力，`presetKey = ''`）：动态键值行；
  *   世界观自定义子类无专属字段存储，保持不出字段组。
  *

@@ -82,12 +82,13 @@ export interface PresetWorldSubtype {
 }
 
 /**
- * 22 条预设子类（五类：世界观 6 / 物品 6 / 势力 5 / 角色 4 / 境界体系 1）。
+ * 21 条预设子类（五类：世界观 5 / 物品 6 / 势力 5 / 角色 4 / 境界体系 1）。
  *
  * 名称为数据常量（不译），`sortOrder` 在各模块内独立从 0 递增。
- * 角色自本批起拆分为 主角 / 配角 / 龙套 / 反派 四类，`preset_key` 统一用
- * `character-` 前缀；原有单条「角色」（`preset_key = 'character'`）由一次性迁移
- * `worldSubtypeCharacterSplit.ts` 下线并重映射实体。
+ * 角色预设为 核心人物 / 主要人物 / 次要人物 / 背景人物 四类（由拆分批的
+ * 主角 / 配角 / 龙套 / 反派 改名并改键而来，见 `worldCharacterSubtypeRename.ts`），
+ * `preset_key` 统一用 `character-` 前缀；原有单条「角色」（`preset_key = 'character'`）
+ * 由一次性迁移 `worldSubtypeCharacterSplit.ts` 下线并重映射实体。
  */
 export const PRESET_WORLD_SUBTYPES: readonly PresetWorldSubtype[] = [
   { entityType: 'worldview', name: '世界概况', presetKey: 'overview', sortOrder: 0 },
@@ -95,7 +96,6 @@ export const PRESET_WORLD_SUBTYPES: readonly PresetWorldSubtype[] = [
   { entityType: 'worldview', name: '文化背景', presetKey: 'culture', sortOrder: 2 },
   { entityType: 'worldview', name: '种族生物', presetKey: 'race', sortOrder: 3 },
   { entityType: 'worldview', name: '经济体系', presetKey: 'economy', sortOrder: 4 },
-  { entityType: 'worldview', name: '世界规则', presetKey: 'ruleset', sortOrder: 5 },
   { entityType: 'item', name: '武器', presetKey: 'weapon', sortOrder: 0 },
   { entityType: 'item', name: '功法', presetKey: 'skill', sortOrder: 1 },
   { entityType: 'item', name: '丹药', presetKey: 'pill', sortOrder: 2 },
@@ -107,10 +107,10 @@ export const PRESET_WORLD_SUBTYPES: readonly PresetWorldSubtype[] = [
   { entityType: 'faction', name: '王朝', presetKey: 'dynasty', sortOrder: 2 },
   { entityType: 'faction', name: '商会', presetKey: 'guild', sortOrder: 3 },
   { entityType: 'faction', name: '联盟', presetKey: 'alliance', sortOrder: 4 },
-  { entityType: 'character', name: '主角', presetKey: 'character-lead', sortOrder: 0 },
-  { entityType: 'character', name: '配角', presetKey: 'character-support', sortOrder: 1 },
-  { entityType: 'character', name: '龙套', presetKey: 'character-extra', sortOrder: 2 },
-  { entityType: 'character', name: '反派', presetKey: 'character-villain', sortOrder: 3 },
+  { entityType: 'character', name: '核心人物', presetKey: 'character-core', sortOrder: 0 },
+  { entityType: 'character', name: '主要人物', presetKey: 'character-primary', sortOrder: 1 },
+  { entityType: 'character', name: '次要人物', presetKey: 'character-secondary', sortOrder: 2 },
+  { entityType: 'character', name: '背景人物', presetKey: 'character-background', sortOrder: 3 },
   { entityType: 'power_system', name: '境界体系', presetKey: 'power_system', sortOrder: 0 }
 ]
 
@@ -391,7 +391,7 @@ export function deleteWorldSubtype(id: number): WorldSubtypeDeleteResult {
 }
 
 /**
- * 幂等写入某书的 22 条预设子类（`INSERT OR IGNORE` 按书 + 类型 + 名称去重）。
+ * 幂等写入某书的 21 条预设子类（`INSERT OR IGNORE` 按书 + 类型 + 名称去重）。
  * 返回是否新建了至少一行；书不存在返回 false（不外键报错）。
  */
 export function ensurePresetSubtypes(bookId: string): boolean {

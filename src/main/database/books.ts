@@ -223,7 +223,7 @@ export function getBook(id: string): BookRow | null {
 /**
  * 创建书籍：生成 id、补默认值、写默认时间线列表（名 / 起点空串）、写入后回读。
  *
- * 三处写入（books 行 / 23 条预设子类 / 默认时间线 settings）在**同一事务**内完成：
+ * 三处写入（books 行 / 21 条预设子类 / 默认时间线 settings）在**同一事务**内完成：
  * settings 与 books 同库同连接（均走 `getDb()`），故可统一事务；任一步失败整体回滚，
  * 不会留下「有书但没有预设子类 / 没有时间线」的残书。`ensurePresetSubtypes` 内部自带
  * 事务，better-sqlite3 会嵌套为 SAVEPOINT，与外层事务兼容。
@@ -259,7 +259,7 @@ export function createBook(input: CreateBookInput): BookRow {
         input.coverColor && input.coverColor.length > 0 ? input.coverColor : DEFAULT_COVER_COLOR
     })
 
-    // 新书即时写入 23 条预设子类分类（幂等；分类表真源见 schema/worldSubtypes.ts）。
+    // 新书即时写入 21 条预设子类分类（幂等；分类表真源见 schema/worldSubtypes.ts）。
     ensurePresetSubtypes(id)
 
     // 新书即有默认时间线：列表 + 选中 id（settings JSON），不再写老键 `timeline:origin:<id>`。
