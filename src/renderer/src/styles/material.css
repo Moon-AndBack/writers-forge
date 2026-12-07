@@ -115,7 +115,7 @@
 /* ---------- 全书关系大图（例外 #44） ----------
    插槽 / 画布只清 background-color，保留 24px / 4.5% 点阵；中栏强制走半透明面板，
    覆盖 sage / honey 的章节 / 大纲纸面（地图可在任意模块打开）。
-   画布透明不代表浮层透明：大图节点卡由 material-canvas.css 改半透明 `--surface-pane-card`，随中栏一起透出壁纸；缩放控件等浮层仍保持不透明。 */
+   画布透明不代表浮层透明：大图节点由 CanvasGraph 引擎绘制并保持实色，缩放控件等浮层仍保持不透明。 */
 :root:is([data-material='acrylic'], [data-material='mica'])
   :is(.wf-map-slot, .workspace.is-map .wf-map-slot--canvas .wf-canvas) {
   background-color: transparent;
@@ -132,12 +132,6 @@
 :root:is([data-material='acrylic'], [data-material='mica']) .workspace.is-map .editor-pane {
   background: var(--surface-pane);
   box-shadow: var(--surface-panel-shadow);
-}
-
-:root:is([data-material='acrylic'], [data-material='mica'])
-  .workspace.is-map
-  .wf-world-map__edge-label {
-  stroke: var(--surface-pane);
 }
 
 /* 悬浮态活动栏与胶囊：材质态用 --surface-pane；胶囊仅非 hover，固定态 #11 与 hover 渐变不变。 */

@@ -6,8 +6,8 @@
    DOM / 编辑器 / 草稿 / 滚动位置不卸载。`WorldMapPage` 经 `createPortal`
    把筛选 / 画布 / 详情分发到左 / 中 / 右插槽。
    左栏插槽复用 `.pane-body`、右栏复用 `.rp-body` 的内衬与滚动；中栏插槽
-   贴满栏并保留点阵底。本文件前半段定义插槽与分隔，后半段承载中栏四类图
-   画布、簇背景、节点、边、未连线托盘与右侧基础详情占位。
+   贴满栏并保留点阵底。本文件前半段定义插槽与分隔，后半段承载簇 zone、
+   右侧只读详情；画布 / 节点 / 边 / 未连线托盘由 CanvasGraph 引擎绘制。
    ============================================================ */
 
 /* 打开地图期间保留三栏 DOM：原位内容只隐藏可见性，不卸载编辑器 / Tiptap / 草稿。
@@ -104,22 +104,6 @@
   font-size: var(--fs-body);
 }
 
-/* ---------- 坐标画布 ---------- */
-/* 布局坐标已含 48px 内容留白，坐标层不再加 padding，否则 fit / 拖拽会二次偏移。 */
-.wf-world-map__canvas {
-  position: absolute;
-  top: 0;
-  left: 0;
-  transform-origin: 0 0;
-}
-
-.wf-world-map__edges {
-  position: absolute;
-  inset: 0;
-  overflow: visible;
-  pointer-events: none;
-}
-
 /* ---------- 簇 zone（底层装饰，不参与点击；`data-canvas-zone` 供 fit 测量） ---------- */
 /* 统一 zone 语言（与未连线区同口径）：`--text` 2.5% 薄雾 + 7% 1px 环，透明派生，
    材质态可直接透出桌面；卡片保持实体卡底，不再与深色软底叠在一起。
@@ -161,84 +145,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- 节点 ---------- */
-/* 260×96 卡面、类型胶囊、拖拽光标与进场动画由共享 `graph-node-card.css` 提供；
-   LOD 也由共享 `.is-lod-compact` / `.is-lod-block` 承担：画布把类挂在每张卡根，
-   本域不再写后代选择器。选中卡在色块档降为 compact，让共享 `.is-active` 的
-   品牌底 + 品牌标题继续可见（选中信号优先于类型色块）。 */
-
-/* ---------- 边 ---------- */
-.wf-world-map__edge-group {
-  transition: opacity var(--dur-fast) var(--ease);
-}
-
-/* 例外：弱化透明度沿用人物关系图 `is-dim` 的 0.24，不新增第二套弱化值。 */
-.wf-world-map__edge-group.is-dim {
-  opacity: 0.24;
-}
-
-.wf-world-map__edge {
-  fill: none;
-  stroke: var(--text-mute);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  transition: stroke var(--dur-fast) var(--ease);
-}
-
-/* 层级：1.75 实线，箭头由几何层按 directed 绘制（peer 无箭头）。 */
-.wf-world-map__edge-group.is-hierarchy .wf-world-map__edge {
-  stroke-width: 1.75;
-}
-
-/* 归属：5 3 虚线；语义方向仅供布局 / 详情，按图例口径不画箭头
-   （`WorldMapEdge` 对该组强制 undirected，几何层不改）。 */
-.wf-world-map__edge-group.is-belonging .wf-world-map__edge {
-  stroke-dasharray: 5 3;
-}
-
-/* 人物：1.5 实线；有向码由几何层绘箭头，对称码无箭头。 */
-.wf-world-map__edge-group.is-character .wf-world-map__edge {
-  stroke-width: 1.5;
-}
-
-/* 其他：1.5 3.5 点线，颜色在基础灰上再淡 10%。 */
-.wf-world-map__edge-group.is-other .wf-world-map__edge {
-  stroke: color-mix(in srgb, var(--text-mute) 90%, transparent);
-  stroke-dasharray: 1.5 3.5;
-}
-
-/* 焦点边：品牌色（其余边存在焦点时由 .is-dim 弱化）。 */
-.wf-world-map__edge-group.is-focus .wf-world-map__edge {
-  stroke: var(--brand);
-  stroke-width: 2;
-}
-
-.wf-world-map__arrow {
-  fill: var(--text-mute);
-  transition: fill var(--dur-fast) var(--ease);
-}
-
-.wf-world-map__edge-group.is-focus .wf-world-map__arrow {
-  fill: var(--brand);
-}
-
-/* 标签 10px `--text-dim`，4px 面板底描边，压在线段 / zone 上仍可读。 */
-.wf-world-map__edge-label {
-  fill: var(--text-dim);
-  font-size: var(--fs-micro);
-  font-weight: 500;
-  paint-order: stroke;
-  stroke: var(--surface-pane);
-  stroke-width: 4px;
-  stroke-linejoin: round;
-  pointer-events: none;
-}
-
-.wf-world-map__edge-group.is-focus .wf-world-map__edge-label {
-  fill: var(--text);
-}
-
-/* ---------- 未连线托盘：标题带 / 分组标题 / 卡片样式由共享 `graph-unlinked.css` 提供 ---------- */
+/* ---------- 节点 / 边 / 未连线托盘 ---------- */
+/* 画布、节点、边标签与未连线托盘均由 CanvasGraph 引擎绘制（见 `components/graph-canvas/`），
+   本文件不再保留 DOM 节点卡、SVG 边或托盘样式。 */
 
 /* ---------- 右栏只读详情（程序分区卡） ---------- */
 /* 插槽固定高度内的纵向 flex 列：前面分区卡 flex:none，正文卡吃满剩余高度。 */

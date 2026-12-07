@@ -74,7 +74,7 @@ function EdgeSample({
  *
  * 搜索始终基于全量节点（名称 + 别名 + 子类）；筛选开关只改变画布可见性，
  * 不改布局坐标。计数取 `countsByType` / `countsByGroup` 的全量口径，便于
- * 在关闭某类后仍知道原有规模。图例的线型与 `WorldMapEdge` 的 CSS 保持一致。
+ * 在关闭某类后仍知道原有规模。图例的线型与 CanvasGraph 画布边样式保持一致。
  */
 const WorldMapFilters = forwardRef<WorldMapFiltersHandle, WorldMapFiltersProps>(
   function WorldMapFilters(

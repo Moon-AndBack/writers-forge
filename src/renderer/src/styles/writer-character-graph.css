@@ -1,11 +1,11 @@
 /* ============================================================
    角色人物关系图（characterGraph）
    ------------------------------------------------------------------
-   贴边全屏：画布外壳复用 `.wf-canvas`（点阵底 / 平移光标 / 缩放控件），
-   本文件只保留关系图内容层（坐标画布 / 边 / 节点 / 图例 / 画布内未连线区）。
-   节点尺寸与 characterGraphLayout.ts 的 260×96 假设一致；连线用 --text-mute
-   的 78% 派生，焦点关联边抬到 --brand，其余弱化透明度；边标签 --text-dim。
-   画布层不设 will-change：常驻合成层会在缩放时按 1x 纹理拉伸发虚。
+   画布 / 边 / 节点 / 未连线托盘由共享 CanvasGraph 引擎绘制
+   （见 `components/graph-canvas/`）；本文件只保留视图根、三态容器与
+   左上角图例浮层。
+   节点尺寸与 LOD 由引擎的 `--graph-*` 令牌控制；画布层不设 will-change：
+   常驻合成层会在缩放时按 1x 纹理拉伸发虚。
    ============================================================ */
 
 .wf-character-graph-view {
@@ -34,71 +34,9 @@
   padding: 20px 0;
 }
 
-/* ---------- 坐标画布 ---------- */
-/* 布局坐标已含 48px 内容留白，画布不再加 padding，否则 fit / 拖拽会二次偏移。 */
-.wf-character-graph__canvas {
-  position: absolute;
-  top: 0;
-  left: 0;
-  transform-origin: 0 0;
-}
-
-.wf-character-graph__edges {
-  position: absolute;
-  inset: 0;
-  overflow: visible;
-  pointer-events: none;
-}
-
-/* ---------- 边 ---------- */
-.wf-character-graph__edge-group {
-  transition: opacity var(--dur-fast) var(--ease);
-}
-
-.wf-character-graph__edge-group.is-dim {
-  opacity: 0.24;
-}
-
-.wf-character-graph__edge {
-  fill: none;
-  stroke: color-mix(in srgb, var(--text-mute) 78%, transparent);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  transition: stroke var(--dur-fast) var(--ease);
-}
-
-.wf-character-graph__edge-group.is-focus .wf-character-graph__edge {
-  stroke: var(--brand);
-  stroke-width: 2;
-}
-
-.wf-character-graph__arrow {
-  fill: color-mix(in srgb, var(--text-mute) 78%, transparent);
-  transition: fill var(--dur-fast) var(--ease);
-}
-
-.wf-character-graph__edge-group.is-focus .wf-character-graph__arrow {
-  fill: var(--brand);
-}
-
-/* 标签描边取面板底色，压在线段上仍可读。 */
-.wf-character-graph__edge-label {
-  fill: var(--text-dim);
-  font-size: var(--fs-micro);
-  font-weight: 500;
-  paint-order: stroke;
-  stroke: var(--surface-pane);
-  stroke-width: 4px;
-  stroke-linejoin: round;
-  pointer-events: none;
-}
-
-.wf-character-graph__edge-group.is-focus .wf-character-graph__edge-label {
-  fill: var(--text);
-}
-
 /* ---------- 节点 ---------- */
-/* 260×96 卡面、拖拽光标与进场动画由共享 `graph-node-card.css` 提供。 */
+/* 画布 / 边 / 节点 / 未连线托盘均由 CanvasGraph 引擎绘制（见 `components/graph-canvas/`），
+   本文件只保留视图根、三态容器与图例浮层。 */
 
 /* ---------- 图例 / 信息层（左上角浮层，不参与画布缩放） ---------- */
 .wf-character-graph__legend {
@@ -203,4 +141,4 @@
   pointer-events: auto;
 }
 
-/* ---------- 画布内未连线区：标题带与卡片由共享 `graph-unlinked.css` 提供 ---------- */
+/* ---------- 画布内未连线区：由 CanvasGraph 底部托盘绘制（见 `components/graph-canvas/`） ---------- */

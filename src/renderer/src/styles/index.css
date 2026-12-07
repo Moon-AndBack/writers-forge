@@ -32,10 +32,6 @@
 @import './components/row-actions.css';
 /* 通用画布外壳（组织架构图 / 人物关系图共用）：点阵底 + 缩放浮层。 */
 @import './components/canvas.css';
-/* 图画布节点卡（人物关系图 / 全书关系大图 / 架构图孤儿区共用）。 */
-@import './components/graph-node-card.css';
-/* 未连线区共享组件（人物关系图 / 全书关系大图 / 势力架构图共用）。 */
-@import './components/graph-unlinked.css';
 @import './global.css';
 @import './chip-pill.css';
 @import './chip-preset-colors.css';

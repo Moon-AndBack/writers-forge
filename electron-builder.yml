@@ -30,6 +30,19 @@ files:
   - '!{.npmrc,pnpm-lock.yaml,package-lock.json,yarn.lock}'
   - '!**/*.{db,sqlite,sqlite3,log}'
   - '!*.{md,map}'
+  # 运行时仅保留 dependencies 三项；renderer / main 已由 Vite 打包。
+  # better-sqlite3 只留 win32-x64 / win32-arm64 预编译，源码与其它平台产物不入包。
+  - '!node_modules/better-sqlite3/deps/**'
+  - '!node_modules/better-sqlite3/src/**'
+  - '!node_modules/better-sqlite3/binding.gyp'
+  - '!node_modules/better-sqlite3/prebuilds/darwin-*'
+  - '!node_modules/better-sqlite3/prebuilds/linux*'
+  # openai 运行时只用编译产物；类型、源码与 sourcemap 不入包。
+  - '!node_modules/openai/src/**'
+  - '!node_modules/openai/**/*.map'
+  - '!node_modules/openai/**/*.d.ts'
+  - '!node_modules/openai/**/*.d.mts'
+  - '!node_modules/openai/**/*.md'
 
 # build/ 不进入 app 包（见 files 的 '!build/**'），窗口图标以额外资源投放，
 # 供 src/main/window.ts 在打包态经 process.resourcesPath 读取。

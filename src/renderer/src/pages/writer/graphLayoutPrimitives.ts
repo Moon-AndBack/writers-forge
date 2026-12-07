@@ -8,7 +8,7 @@
 
 /**
  * 画布节点卡假设尺寸。
- * 与 `styles/components/graph-node-card.css` 的宽高（260×96）必须同步；
+ * 旧 DOM 节点卡假设尺寸（260×96）；旧卡片 CSS 已删除，仅遗留布局函数继续引用。
  * 两处不一致会让布局包围盒、fit 与拖拽边界出现累计偏移。
  */
 export const GRAPH_NODE_WIDTH = 260
