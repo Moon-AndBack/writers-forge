@@ -2,7 +2,7 @@ import { seedBulletList, seedHeading, seedOutlineDoc, seedParagraph } from '../s
 import type { SeedOutlineGroup } from './outline'
 
 /**
- * 教学书大纲域 · 伏笔与灵感 + AI 助手 + 界面与设置（18 条）。
+ * 教学书大纲域 · 伏笔与灵感 + AI 助手 + 界面与设置（20 条）。
  *
  * 大纲条目是功能速查：只讲规则与边界，流程细节见同书章节正文。
  * 维护约定见 `./outline.ts` 与 AGENTS §7.5。
@@ -262,6 +262,21 @@ export const OUTLINE_TOOLS_GROUPS: readonly SeedOutlineGroup[] = [
             '五项：界面语言 / 自动保存 / 默认打开视图 / 主题 / 稿纸横线。',
             '不动笔名、排版、栏宽、窗口尺寸、窗口材质、AI 配置、OneDrive 登录、书籍数据与备份文件。',
             '重置后四项立即生效，默认打开视图要下次启动才体现。'
+          ])
+        ])
+      },
+      {
+        title: '检查更新与版本状态',
+        doc: seedOutlineDoc([
+          seedHeading('要点'),
+          seedParagraph('应用内更新在「设置 → 关于与更新」，帮助弹窗的关于区有同一份紧凑状态。'),
+          seedBulletList([
+            '自动检查默认开：启动约 10 秒后静默检查；失败不打扰，手动检查才显示错误。',
+            '状态覆盖未检查 / 检查中 / 可更新 / 已跳过 / 下载中 / 已下载 / 已是最新 / 失败 / 不支持。',
+            '下载差量优先、自动整包回退；下载完必须确认「重启并安装」。',
+            '跳过只隐藏当前版本，可取消跳过恢复提示。',
+            '发布页用系统浏览器打开；错误只显示错误码对应文案。',
+            '1.0.0 没有应用内更新，需手动安装一次 1.1.0；开发版或缺少更新配置时显示不支持。'
           ])
         ])
       },

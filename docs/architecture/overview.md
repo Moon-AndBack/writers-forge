@@ -18,6 +18,7 @@ Writer's Forge 是单仓库、三进程层的 Electron 桌面应用：主进程�
 | react-router-dom        | ^7.18.4            | 页面路由                                 | `package.json:52`    |
 | better-sqlite3          | ^13.0.3            | 本地 SQLite 持久化（同步 API）           | `package.json:42`    |
 | electron-log            | ^5.4.4             | 主进程日志、崩溃与 Electron 事件落盘     | `package.json:43`    |
+| electron-updater        | ^6.8.12            | 应用内更新（仅主进程调用）               | `package.json:34`    |
 | i18next / react-i18next | ^26.4.3 / ^17.0.16 | 国际化（zh-CN / en）                     | `package.json:44,50` |
 | TipTap                  | ^3.31.4            | 正文与大纲的富文本编辑                   | `package.json:29-41` |
 | openai                  | ^7.45.1            | AI 服务商客户端（仅主进程调用）          | `package.json:47`    |
@@ -75,8 +76,8 @@ src/
     appPaths.ts  logger.ts  security.ts  theme.ts
     window.ts  windowMaterial.ts  windowState.ts  resizeSnap.ts
     database/                    # 连接单例、schema/、迁移、种子、诊断（155 个 .ts）
-    ipc/                         # 33 个 .ts，聚合 190 个 handle 通道
-  preload/                       # index.ts + api/ + types/ + index.d.ts（24 个文件）
+    ipc/                         # 35 个 .ts，聚合 202 个 handle 通道
+  preload/                       # index.ts + api/ + types/ + index.d.ts（26 个文件）
   renderer/
     index.html
     src/
@@ -84,7 +85,7 @@ src/
       pages/                     # bookshelf / settings / welcome / writer 四个域（278 个文件）
       components/                # 通用 UI 与编辑器组件（99 个文件）
       shell/  theme/  i18n/  styles/  lib/  diagnostics/  onboarding/  assets/
-  shared/                        # worldRelationCodes / worldSubtypeFields / richTextDoc / place / 伏笔工具（6 个模块）
+  shared/                        # worldRelationCodes / worldSubtypeFields / richTextDoc / place / 伏笔工具 / update（7 个模块）
 ```
 
 | 目标分层（`AGENTS.md` §2）       | 当前状态                                      | 依据                                         |
@@ -97,7 +98,7 @@ src/
 | 渲染层 `pages/` + `components/`  | 均已建立；`components/` 不再是预留目录        | `src/renderer/src/App.tsx` 的路由表          |
 | 跨层共享放 `shared/`             | 已建 6 个纯模块，双端引用                     | `src/shared/worldRelationCodes.ts:1`         |
 
-规模基线：渲染层 `src/renderer/src` 下共 502 个 TS/TSX（`.tsx` 242 个、`.ts` 260 个），另 96 个 CSS；`pages/` 共 278 个文件，按域分为 `writer` 236、`settings` 26、`bookshelf` 12、`welcome` 1，另有 `Bookshelf.tsx` / `Welcome.tsx` / `Writer.tsx` 3 个根级页面。主进程根目录 9 个模块，`database/` 155 个 `.ts`，`ipc/` 33 个 `.ts`，preload 24 个文件。
+规模基线：渲染层 `src/renderer/src` 下共 502 个 TS/TSX（`.tsx` 242 个、`.ts` 260 个），另 96 个 CSS；`pages/` 共 278 个文件，按域分为 `writer` 236、`settings` 26、`bookshelf` 12、`welcome` 1，另有 `Bookshelf.tsx` / `Welcome.tsx` / `Writer.tsx` 3 个根级页面。主进程根目录 9 个模块，`database/` 155 个 `.ts`，`ipc/` 35 个 `.ts`，preload 26 个文件（本批新增更新域后）。
 
 分层原则（`AGENTS.md` §2）：一屏 / 一路由一个文件放 `pages/`；跨页面复用 UI 上提到 `components/`；主进程按职责拆模块，入口不堆业务逻辑；preload 只做桥。
 
@@ -122,9 +123,13 @@ runDiagnostics()         src/main/index.ts:73
         ↓
 registerIpc(report)      src/main/index.ts:75  → ipc/index.ts
         ↓
-createMainWindow()       src/main/index.ts:78  → window.ts:145
+initUpdater()            src/main/index.ts:80  → updater/index.ts:278
         ↓
-registerResizeSnap(win)  src/main/index.ts:80  → resizeSnap.ts
+createMainWindow()       src/main/index.ts:82  → window.ts:145
+        ↓
+registerResizeSnap(win)  src/main/index.ts:84  → resizeSnap.ts
+        ↓
+ready-to-show + 10s      src/main/index.ts:87-91 → runAutoUpdateCheck()
 ```
 
 1. **固定应用路径**（`src/main/index.ts:13`）：`configureAppPaths()` 在模块顶层同步执行，必须早于 `app ready` 和任何 `app.getPath('userData')` / `getDb()` 调用（`src/main/index.ts:12`）。
@@ -134,7 +139,7 @@ registerResizeSnap(win)  src/main/index.ts:80  → resizeSnap.ts
 5. **打开数据库**（`src/main/index.ts:57-61`）：`getDb()` 触发建表；失败先记日志再抛出，不带着半初始化状态继续。连接单例与 DDL 装配见 `src/main/database/index.ts` 的 `getDb()`。
 6. **应用原生主题**（`src/main/index.ts:65`）：`applyThemeSource()` 先于窗口创建，保证首帧 DWM 明暗与持久化主题一致。
 7. **数据健康自检**（`src/main/index.ts:73`）：`runDiagnostics()` 同步执行，结果留在主进程内存，供渲染层经 `diagnostics:get` 拉取；置于窗口创建之前，保证渲染层挂载时报告已就绪、无竞态（`src/main/index.ts:70-73`）。
-8. **注册 IPC、创建窗口、挂磁吸**（`src/main/index.ts:75-80`）：`registerIpc()` 注入诊断报告；`createMainWindow()` 内完成尺寸 / 材质恢复、导航守卫、dev / prod 加载分支；`registerResizeSnap()` 默认不启用，由书籍页经 `window:snap:set` 开启（`src/main/resizeSnap.ts`）。
+8. **注册 IPC、初始化更新、创建窗口、挂磁吸**（`src/main/index.ts:75-91`）：`registerIpc()` 注入诊断报告；`initUpdater()` 配置 electron-updater 并接线事件（仅安装版且存在 `resources/app-update.yml` 时 `supported`，开发态安全空转）；`createMainWindow()` 内完成尺寸 / 材质恢复、导航守卫、dev / prod 加载分支；`registerResizeSnap()` 默认不启用，由书籍页经 `window:snap:set` 开启（`src/main/resizeSnap.ts`）；窗口 `ready-to-show` 后延迟 10 秒执行 `runAutoUpdateCheck()`，受 `update:autoCheck` 控制、失败只落日志。更新状态机与发布流程见 [`integrations/updates.md`](../integrations/updates.md)。
 
 退出路径：`window-all-closed` 仅在非 macOS 平台调用 `app.quit()`（`src/main/index.ts:91-96`）；数据库关闭挂在 `will-quit`（`src/main/index.ts:103-107`），**不在** `window-all-closed`——因此 macOS 关闭窗口后进程仍存活期间，数据库连接保持打开，只有真正退出才关闭。
 
@@ -219,15 +224,16 @@ settings 敏感键过滤（`src/main/ipc/settings.ts:8-22`）：`ai:`（加密�
 | 卡片 hover     | 禁用位移 / 缩放，只允许颜色 / 描边 / 阴影，统一边缘光晕                  | `AGENTS.md` §8.8 |
 | 验证方式       | 日常验收只做静态检查与代码审查，完成后不写冒烟测试                       | `AGENTS.md` §7   |
 
-当前 i18n 共 21 个命名空间，由 `zh-CN` 汇总文件登记并作为 key 真源（`src/renderer/src/i18n/locales/zh-CN/index.ts:27-47`）；支持语言固定 `zh-CN` / `en`（`src/renderer/src/i18n/config.ts:12-17`）。
+当前 i18n 共 22 个命名空间，由 `zh-CN` 汇总文件登记并作为 key 真源（`src/renderer/src/i18n/locales/zh-CN/index.ts:27-48`）；支持语言固定 `zh-CN` / `en`（`src/renderer/src/i18n/config.ts:12-17`）。
 
 ## 9. 延伸阅读
 
 文档索引与推荐阅读顺序维护在 [`docs/README.md`](../README.md)，本文是「新人入门」路径的第一站。
 
 - 数据层：[`database.md`](./database.md) — 连接单例、schema 装配、迁移、种子与诊断。
-- 通信层：[`ipc-preload.md`](./ipc-preload.md) — 177 个 `ipcMain.handle` 通道（分布于 `src/main/ipc/`）与 preload 命名空间。
+- 通信层：[`ipc-preload.md`](./ipc-preload.md) — 202 个 `ipcMain.handle` 通道（分布于 `src/main/ipc/`）与 preload 命名空间。
+- 更新：[`../integrations/updates.md`](../integrations/updates.md) — 发布源、状态机、差量下载、发布清单与签名边界。
 - 窗口层：[`ui/window.md`](../ui/window.md) — 尺寸持久化、材质、标题栏、宽度磁吸。
 - 规范：[`conventions/i18n.md`](../conventions/i18n.md) — 命名空间与双语同步细则。
 
-最后核对：2026-11-17
+最后核对：2026-12-08

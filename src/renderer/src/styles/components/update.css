@@ -1,0 +1,129 @@
+/* ============================================================
+   应用内更新面板（UpdatePanel）样式
+   由 src/renderer/src/updates/UpdatePanel.tsx 直接 import；设置「关于与更新」
+   与帮助弹窗紧凑条共用。颜色 / 圆角 / 字号 / 动效只取 styles/theme.css 令牌，
+   控件高度由 Button / Progress 自身提供（32），间距走 4px 网格。
+   ============================================================ */
+
+.update-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 设置页完整态：作为版本 / 自动检查行之后的一段只读状态区，顶部实线分隔。 */
+.update-panel--full {
+  padding: 14px 10px;
+  border-top: 1px solid var(--line);
+}
+
+/* 帮助弹窗紧凑态：不额外占卡片，嵌在关于信息条下方。 */
+.update-panel--compact {
+  gap: 4px;
+}
+
+.update-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.update-panel__status {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+/* 语义色只表达状态：可更新 / 已下载用品牌色，错误用危险色，跳过降为次级文字。 */
+.update-panel[data-status='available'] .update-panel__status,
+.update-panel[data-status='downloaded'] .update-panel__status {
+  color: var(--brand);
+}
+
+.update-panel[data-status='error'] .update-panel__status {
+  color: var(--danger);
+}
+
+.update-panel[data-status='skipped'] .update-panel__status {
+  color: var(--text-dim);
+}
+
+.update-panel__version {
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--text-mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.update-panel__desc,
+.update-panel__error {
+  margin: 0;
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+  color: var(--text-mute);
+  overflow-wrap: anywhere;
+}
+
+.update-panel__error {
+  color: var(--danger);
+}
+
+/* 紧凑态只保留状态 / 错误 / 进度 / 动作，说明文案收起为单行。 */
+.update-panel--compact .update-panel__desc {
+  display: none;
+}
+
+.update-panel__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.update-panel__progress-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+  color: var(--text-mute);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 发布说明是只读内容块（L4）：--control-on-soft 底 + 10/12 内衬 + 单层滚动。 */
+.update-panel__notes {
+  max-height: 160px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-lg);
+  background: var(--control-on-soft);
+  overflow-y: auto;
+  font-size: var(--fs-body);
+  line-height: 1.6;
+  color: var(--text-dim);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.update-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.update-panel__actions:empty {
+  display: none;
+}
+
+/* 发布页是链接而非按钮：复用 .wf-btn 的 32 高 / 内衬 / 焦点环，只补锚点语义。 */
+.update-panel__release {
+  text-decoration: none;
+}

@@ -82,6 +82,7 @@ import { aiApi } from './api/ai'
 import { cleanWordsApi } from './api/cleanWords'
 import { onedriveApi } from './api/onedrive'
 import { backupApi } from './api/backup'
+import { updateApi } from './api/update'
 
 const api = {
   versions: {
@@ -107,6 +108,8 @@ const api = {
       ipcRenderer.send('app:close-ready')
     }
   },
+  /** 应用内更新：状态 / 检查 / 手动下载 / 安装 / 跳过版本 + 状态订阅 */
+  update: updateApi,
   books: {
     list: (): Promise<BookRow[]> => ipcRenderer.invoke('books:list'),
     get: (id: string): Promise<BookRow | null> => ipcRenderer.invoke('books:get', id),

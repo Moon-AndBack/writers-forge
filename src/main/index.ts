@@ -7,6 +7,7 @@ import { configureLogger, getLogFilePath, logger } from './logger'
 import { cleanupLegacyOneDriveClientId } from './onedrive/clientIdCleanup'
 import { registerResizeSnap } from './resizeSnap'
 import { applyThemeSource, readInitialThemeId } from './theme'
+import { AUTO_UPDATE_CHECK_DELAY_MS, initUpdater, runAutoUpdateCheck } from './updater'
 import { createMainWindow } from './window'
 
 // 必须在 app ready 之前、且早于任何 app.getPath('userData') / getDb() 调用
@@ -74,9 +75,20 @@ function startApplication(): void {
       registerIpc(diagnosticsReport)
       log.info('IPC 注册完成')
 
+      // 应用内更新：配置 autoUpdater / 接线事件 / 读取跳过版本。仅打包态且存在
+      // resources/app-update.yml 时 supported，开发态与缺配置时所有操作安全空转。
+      initUpdater()
+
       const mainWindow = createMainWindow()
       // 注册宽度磁吸监听（默认不启用，由书籍页 IPC 开启）
       registerResizeSnap(mainWindow)
+
+      // 首屏就绪后延迟 10s 静默检查；受 update:autoCheck 控制，失败仅落日志。
+      mainWindow.once('ready-to-show', () => {
+        setTimeout(() => {
+          void runAutoUpdateCheck()
+        }, AUTO_UPDATE_CHECK_DELAY_MS)
+      })
 
       app.on('activate', () => {
         // macOS：点击 Dock 图标且无窗口时重建

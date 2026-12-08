@@ -75,6 +75,7 @@ import type { ChipColorRow } from './chipColors'
 import type { CleanWordsApi } from './cleanWords'
 import type { OneDriveApi } from './onedrive'
 import type { BackupApi } from './backup'
+import type { UpdateApi } from './update'
 import type { AiApi } from './ai'
 import type { ImageDisplayPayload, ImagePayload, ImageRow, ImageThumbInput } from './images'
 import type { GuideBookRestoreResult } from '../../shared/guideBook'
@@ -142,6 +143,8 @@ export interface Api {
     /** 落盘完成回执；主进程收到后才关窗（约 3 秒未回执则超时强制关闭） */
     notifyCloseReady: () => void
   }
+  /** 应用内更新：状态 / 检查 / 手动下载 / 安装 / 跳过版本 + 状态订阅 */
+  update: UpdateApi
   books: {
     list: () => Promise<BookRow[]>
     get: (id: string) => Promise<BookRow | null>

@@ -3,7 +3,7 @@
  *
  * 单独成文件的原因：AGENTS §3 规定单文件 ≤500 行；日志随每批功能增长，
  * 故本文件只保留**当前版本 + 上一版**摘要，历史逐版记录全部放在文档目录：
- * `docs/seed-changelog/`（v3 → v215，按区间分文件，索引见该目录 README）。
+ * `docs/seed-changelog/`（v3 → v216，按区间分文件，索引见该目录 README）。
  *
  * 追溯旧版本、确认某功能由哪一版引入，请查上述文档；本文件不参与种子重建。
  *
@@ -12,10 +12,16 @@
  */
 
 /** 当前种子契约版本：`chapterSeed.ts` 的 `MIGRATION_KEY` 由此拼出（升版本 = 老库强制重灌）。 */
-export const CHAPTER_SEED_VERSION = 'v217'
+export const CHAPTER_SEED_VERSION = 'v218'
 
 /**
- * 最近版本变更日志（v217 / v216；更早版本见 `docs/seed-changelog/`）。
+ * 最近版本变更日志（v218 / v217；更早版本见 `docs/seed-changelog/`）。
+ *
+ * `v218`（应用内更新 UI 落地）：设置导航由五项增至六项，末尾新增「关于与更新」
+ * （版本、自动检查、检查 / 下载 / 安装 / 跳过、发布页链接）；帮助弹窗关于区加入
+ * 紧凑更新条，删除「没有检查更新」的旧描述。教学书卷十新增「检查更新与版本状态」
+ * 一章并同步大纲速查条目，说明 1.0.0 无应用内更新、需手动安装一次 1.1.0。
+ * 升版本重灌教学书并重播演示实体。
  *
  * `v217`（境界体系回退普通版）：删除 B-lite 的 `world_power_structure` /
  * `world_power_realm` 两表与右栏结构编辑，境界体系右栏不再渲染上卡，只保留
@@ -24,12 +30,5 @@ export const CHAPTER_SEED_VERSION = 'v217'
  * `worldPowerStructureDropOut.ts` 一次性 DROP（守卫键
  * `worldPower:structureDropOut:v1`）。升版本重灌教学书并重播演示实体。
  *
- * `v216`（教学书文案对齐批）：右栏实体只读详情描述删除已下线的「物品的品阶等
- * 分类字段」，改为「类型与类别、别名、首次与最后登场、全部关系，以及富文本正文」；
- * 断简盟演示正文的联盟专属字段改为「组织形式 / 成员数 / 目标 / 自由度」，与
- * `world_alliance` 列义一致。同批 `world_overview` 仅重建物理列序
- * （`entity_id` / `epoch` / `scale` / `population`），数据保留。无教学书结构变化；
- * 升版本重灌教学书并重播演示实体。
- *
- * v215 已迁至 `docs/seed-changelog/v215.md`；v214 及更早版本见该目录 README。
+ * v216 已迁至 `docs/seed-changelog/v216.md`；v215 及更早版本见该目录 README。
  */

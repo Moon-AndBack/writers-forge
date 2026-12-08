@@ -60,8 +60,9 @@
 | v213        | [v213.md](./v213.md)           |
 | v214        | [v214.md](./v214.md)           |
 | v215        | [v215.md](./v215.md)           |
+| v216        | [v216.md](./v216.md)           |
 
-当前版本（v217）与上一版（v216）的摘要见
+当前版本（v218）与上一版（v217）的摘要见
 [`chapterSeedLog.ts`](../../src/main/database/chapterSeedLog.ts)。
 
 ## 维护规则

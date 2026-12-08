@@ -210,6 +210,15 @@
   overflow-wrap: anywhere;
 }
 
+/* 紧凑更新条独占一行：与上方版本信息用 1px 实线分隔，说明与动作随状态变化。 */
+.help-about__update {
+  flex-basis: 100%;
+  min-width: 0;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
 .help-about__copyright {
   margin: 0;
   font-size: var(--fs-micro);

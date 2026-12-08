@@ -24,6 +24,7 @@ import { registerSettingsIpc } from './settings'
 import { registerSnapIpc } from './snap'
 import { registerStatsIpc } from './stats'
 import { registerThemeIpc } from './theme'
+import { registerUpdateIpc } from './update'
 import { registerWindowIpc } from './window'
 import { registerWorldEntitiesIpc } from './worldEntities'
 import { registerWorldSubtypesIpc } from './worldSubtypes'
@@ -60,6 +61,7 @@ export function registerIpc(diagnosticsReport: DiagnosticsReport): void {
   registerSnapIpc()
   registerStatsIpc()
   registerThemeIpc()
+  registerUpdateIpc()
   registerWindowIpc()
   registerWorldEntitiesIpc()
   registerWorldSubtypesIpc()

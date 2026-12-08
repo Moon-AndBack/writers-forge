@@ -21,6 +21,7 @@ import status from './status'
 import theme from './theme'
 import titlebar from './titlebar'
 import typography from './typography'
+import update from './update'
 import welcome from './welcome'
 
 /** 入口语言包（core ns）：首屏与全局外壳所需，initI18n / 语言切换必加载。 */
@@ -37,6 +38,7 @@ const zhCN = {
   theme,
   titlebar,
   typography,
+  update,
   welcome
 }
 

@@ -2,6 +2,8 @@ import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { GUIDE_BOOK_ID } from '../../../../shared/guideBook'
+import { useAppVersion } from '../../lib/useAppVersion'
+import { UpdatePanel } from '../../updates/UpdatePanel'
 import { Button, Modal } from '../ui'
 import '../../styles/components/help-dialog.css'
 
@@ -77,32 +79,6 @@ function detectModifier(): string {
 }
 
 const MODIFIER = detectModifier()
-
-/**
- * 版本号：挂载时取一次 `window.api.app.getVersion()`；失败或空值降级为「—」，
- * 不阻塞其余内容（初始值即降级值，读取失败时界面无空白跳变）。
- */
-function useAppVersion(): string {
-  const [version, setVersion] = useState('—')
-
-  useEffect(() => {
-    let cancelled = false
-    // 可选链兜底：preload 缺失 / 非 Electron 预览时不让整个帮助弹窗崩溃。
-    Promise.resolve(window.api?.app?.getVersion?.())
-      .then((value) => {
-        if (cancelled) return
-        setVersion(typeof value === 'string' && value.trim() !== '' ? value : '—')
-      })
-      .catch(() => {
-        if (!cancelled) setVersion('—')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  return version
-}
 
 /** 教学书状态：是否存在 / 首次读取中。 */
 interface GuideBookState {
@@ -182,8 +158,9 @@ function ShortcutTable({ groups }: { groups: readonly ShortcutGroup[] }) {
 
 /**
  * 帮助弹窗（标题栏「帮助」入口）：xl 880px，快捷键分组左右两栏、
- * 关于信息横向排列。外壳复用 `Modal` + `Window`，关闭由底栏主按钮、
- * 标题区 ×、遮罩与 Esc 共同承担；`help` 命名空间承载全部文案。
+ * 关于信息横向排列，下方接一条紧凑更新状态。外壳复用 `Modal` + `Window`，
+ * 关闭由底栏主按钮、标题区 ×、遮罩与 Esc 共同承担；`help` 命名空间承载
+ * 弹窗文案，更新条复用 `update` ns 与共享 `UpdatePanel`。
  */
 export default function HelpDialog({ open, onClose, guideLocked = false }: HelpDialogProps) {
   const { t } = useTranslation('help')
@@ -296,6 +273,9 @@ export default function HelpDialog({ open, onClose, guideLocked = false }: HelpD
                 <dd>{t('about.techStack')}</dd>
               </div>
             </dl>
+            <div className="help-about__update">
+              <UpdatePanel variant="compact" />
+            </div>
             <p className="help-about__copyright">{t('about.copyright', { year: currentYear })}</p>
           </div>
         </section>

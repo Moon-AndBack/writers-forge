@@ -29,10 +29,11 @@ function isSensitiveKey(key: string): boolean {
  * - 纯偏好 / 界面状态：`locale` / `autoSave` / `defaultView` / `theme` / `paperLines` /
  *   `penName` / `windowMaterial` / `typography` / `rightPaneHidden` / `activityBarPinned` /
  *   `workspaceWidths` / `trashListWidth` / `aiAssistantEnabled` / `cloudBackupProvider` /
- *   `onboardingCompleted`；
+ *   `onboardingCompleted` / `update:autoCheck`；
  * - 无书上下文（预览 / `bookId` 为空）时渲染层回退的裸键，见下方前缀白名单。
  *
- * 主进程自有键（`windowSize`、`ai:*`、`onedrive:*`、迁移 / 种子守卫等）一律不在此列。
+ * 主进程自有键（`windowSize`、`ai:*`、`onedrive:*`、`update:skippedVersion`、迁移 / 种子守卫等）
+ * 一律不在此列；`update:autoDownload` 为预留键，当前不开放渲染层写入。
  */
 const WRITABLE_KEYS: ReadonlySet<string> = new Set([
   'locale',
@@ -50,6 +51,7 @@ const WRITABLE_KEYS: ReadonlySet<string> = new Set([
   'aiAssistantEnabled',
   'cloudBackupProvider',
   'onboardingCompleted',
+  'update:autoCheck',
   'chapter:last',
   'timeline:list',
   'timeline:active',

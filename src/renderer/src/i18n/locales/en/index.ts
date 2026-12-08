@@ -16,6 +16,7 @@ import status from './status'
 import theme from './theme'
 import titlebar from './titlebar'
 import typography from './typography'
+import update from './update'
 import welcome from './welcome'
 
 const en = {
@@ -31,6 +32,7 @@ const en = {
   theme,
   titlebar,
   typography,
+  update,
   welcome
 } satisfies ZhCNCoreResources
 

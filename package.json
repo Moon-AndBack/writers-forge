@@ -1,6 +1,6 @@
 {
   "name": "writers-forge",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "productName": "Writer's Forge",
   "description": "Cross-platform desktop writing application built with Electron, TypeScript and React.",
   "author": "Moon-AndBack",
@@ -25,12 +25,13 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "build:win": "npm run build && electron-builder --win",
+    "build:win": "npm run build && electron-builder --win --publish never",
     "prepare": "husky"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",
     "electron-log": "^5.4.4",
+    "electron-updater": "^6.8.12",
     "openai": "^7.45.1"
   },
   "devDependencies": {

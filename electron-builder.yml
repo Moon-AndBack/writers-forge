@@ -1,6 +1,13 @@
 appId: com.writersforge.app
 productName: "Writer's Forge"
 
+# 应用内更新发布源：electron-builder 据此在打包后生成 resources/app-update.yml。
+# 仅声明不自动发布（build:win 固定 --publish never）；owner / repo 与 package.json 一致。
+publish:
+  provider: github
+  owner: Moon-AndBack
+  repo: writers-forge
+
 # 应用图标：源 SVG 见 build/icon.svg，由 scripts/generate-icon.mjs 生成 icon.ico / icon.png
 # （icon.png 恒为 256×256，仅作窗口图标；exe 图标走下方 icon.ico）
 icon: build/icon.ico
@@ -30,7 +37,7 @@ files:
   - '!{.npmrc,pnpm-lock.yaml,package-lock.json,yarn.lock}'
   - '!**/*.{db,sqlite,sqlite3,log}'
   - '!*.{md,map}'
-  # 运行时仅保留 dependencies 三项；renderer / main 已由 Vite 打包。
+  # 运行时仅保留 dependencies 四项：better-sqlite3 / electron-log / electron-updater / openai。
   # better-sqlite3 只留 win32-x64 / win32-arm64 预编译，源码与其它平台产物不入包。
   - '!node_modules/better-sqlite3/deps/**'
   - '!node_modules/better-sqlite3/src/**'
