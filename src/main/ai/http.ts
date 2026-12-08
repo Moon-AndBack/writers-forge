@@ -1,9 +1,4 @@
-import OpenAI, {
-  APIConnectionError,
-  APIConnectionTimeoutError,
-  APIError,
-  APIUserAbortError
-} from 'openai'
+import type OpenAI from 'openai'
 import { getProviderConnection } from './config'
 import type { AiProviderConnection } from './config'
 import type { AiError, AiProviderId } from './types'
@@ -12,10 +7,31 @@ import type { AiError, AiProviderId } from './types'
  * OpenAI SDK 客户端封装与错误归一化。
  *
  * 设计要点：
+ * - **惰性加载**：`openai` 只在首次创建客户端时按需 require，主进程启动不再承担
+ *   ~69ms 的加载成本；
  * - 不自动重试（`maxRetries: 0`）：避免 2 次默认重试把 60s 超时放大成数分钟；
  * - 统一使用 `AbortController`：外部 signal 与本地超时合并，取消即中断；
  * - 对外只抛 `AiFailure`（携带脱敏后的 `AiError`），绝不外泄上游响应体。
  */
+
+type OpenAiSdk = typeof import('openai')
+
+/** 已加载的 SDK 模块；`null` = 尚未加载。 */
+let openAiSdk: OpenAiSdk | null = null
+
+/**
+ * 惰性加载 OpenAI SDK（首次创建 AI 客户端时触发）。
+ *
+ * 主进程产物为 CJS，函数内 `require` 不会进入启动期的模块求值；相比 asynchronous
+ * `import()` 也避免 Electron asar 下的 ESM 解析差异。失败不缓存，下次请求可重试。
+ */
+function loadOpenAiSdk(): OpenAiSdk {
+  if (openAiSdk !== null) return openAiSdk
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- 惰性加载：仅在首次创建 AI 客户端时加载
+  const sdk = require('openai') as OpenAiSdk
+  openAiSdk = sdk
+  return sdk
+}
 
 /** 默认请求超时（毫秒）。 */
 export const AI_DEFAULT_TIMEOUT_MS = 60_000
@@ -103,13 +119,17 @@ export function toAiError(error: unknown, timedOut = false): AiError {
   if (timedOut) return createAiError('timeout')
   if (error instanceof AiFailure) return error.aiError
 
-  if (error instanceof APIUserAbortError) return createAiError('aborted')
-  if (error instanceof APIConnectionTimeoutError) return createAiError('timeout')
-  if (error instanceof APIConnectionError) return createAiError('network')
+  // SDK 错误只会在客户端创建（即 SDK 已加载）之后产生；未加载时跳过类判断。
+  const sdk = openAiSdk
+  if (sdk !== null) {
+    if (error instanceof sdk.APIUserAbortError) return createAiError('aborted')
+    if (error instanceof sdk.APIConnectionTimeoutError) return createAiError('timeout')
+    if (error instanceof sdk.APIConnectionError) return createAiError('network')
 
-  if (error instanceof APIError) {
-    const status = typeof error.status === 'number' ? error.status : undefined
-    return createAiError(codeFromStatus(status ?? 500), status)
+    if (error instanceof sdk.APIError) {
+      const status = typeof error.status === 'number' ? error.status : undefined
+      return createAiError(codeFromStatus(status ?? 500), status)
+    }
   }
 
   if (error instanceof Error) {
@@ -197,6 +217,7 @@ export interface AiClientContext {
  *
  * - 服务商差异（鉴权方式、baseURL 拼接、附加请求头）由适配器通过 `baseUrl` /
  *   `headers` 表达，本函数只负责组装 SDK 客户端；
+ * - 首次调用才惰性加载 SDK（主进程启动阶段不 require `openai`）；
  * - 密钥缺失时抛 `AiFailure { code: 'auth_missing' }`。
  */
 export function createAiClient(
@@ -215,7 +236,14 @@ export function createAiClient(
     throw new AiFailure({ code: 'invalid_request', message: 'Base URL is empty' })
   }
 
-  const client = new OpenAI({
+  // 加载失败也收敛为 `AiFailure`，保持「对外只抛 AiFailure」的契约。
+  let sdk: OpenAiSdk
+  try {
+    sdk = loadOpenAiSdk()
+  } catch (error) {
+    throw new AiFailure(toAiError(error))
+  }
+  const client = new sdk.default({
     apiKey,
     baseURL,
     timeout: timeoutMs,

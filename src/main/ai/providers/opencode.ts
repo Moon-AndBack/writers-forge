@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
-import { APIError } from 'openai'
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions'
 import { getProviderConnection } from '../config'
 import {
@@ -67,12 +66,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** 结构化读取 SDK 异常状态码（不依赖顶层 `openai` 运行时导入）。 */
+function readApiErrorStatus(error: unknown): number | undefined {
+  if (!(error instanceof Error)) return undefined
+  const status = (error as { status?: unknown }).status
+  return typeof status === 'number' ? status : undefined
+}
+
 /** 提取 SDK 异常里的分诊关键字（含上游 error 载荷；仅内存内使用）。 */
-function extractDetail(error: APIError): string {
+function extractDetail(error: Error): string {
   const parts = [error.message]
-  if (error.error !== undefined) {
+  const payload = (error as { error?: unknown }).error
+  if (payload !== undefined) {
     try {
-      parts.push(JSON.stringify(error.error))
+      parts.push(JSON.stringify(payload))
     } catch {
       // 载荷不可序列化时忽略，仅保留 message。
     }
@@ -244,12 +251,10 @@ function toUsage(usage: {
 
 /** SDK 异常 → 脱敏 `AiError`（先做 opencode 专有分诊，再回退通用映射）。 */
 function toChatError(error: unknown, timedOut: boolean): AiError {
-  if (!timedOut && error instanceof APIError) {
-    const status = typeof error.status === 'number' ? error.status : undefined
-    if (status !== undefined) {
-      const mapped = mapStatusError(status, extractDetail(error), true)
-      if (mapped) return mapped
-    }
+  const status = timedOut ? undefined : readApiErrorStatus(error)
+  if (status !== undefined && error instanceof Error) {
+    const mapped = mapStatusError(status, extractDetail(error), true)
+    if (mapped) return mapped
   }
   return toAiError(error, timedOut)
 }

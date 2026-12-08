@@ -92,8 +92,9 @@ export function HoverCard({
   // 性别文案复用档案域 key（与设定库卡片共用同一 code → 文案映射）。
   const { t: tDossier } = useTranslation('dossier')
   // 当前写作书（Provider 级 bookId，与设定库工具栏同源）：登场位置映射按书缓存。
+  // 仅卡片真正打开（锚点存在）时才请求：打开书籍 / 章节不再触发 `worldEntity:appearances`。
   const { bookId } = useRichTextEditor('chapter')
-  const appearances = useEntityAppearances(bookId)
+  const appearances = useEntityAppearances(bookId, anchor !== null)
   const [loadedDetail, setLoadedDetail] = useState<EntityDetail | null>(null)
   const [loading, setLoading] = useState(false)
   // 只认当前锚点实体的详情：切换实体时即使 effect 尚未清空，也不会短暂显示上一实体内容 / 旧宽度。

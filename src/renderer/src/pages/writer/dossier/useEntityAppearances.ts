@@ -129,38 +129,43 @@ export function readEntityAppearances(
 /**
  * 订阅某书的登场位置映射。
  *
- * `bookId` 为空时不发请求，返回初始加载态（调用方据此隐藏登场行）。
- * 同书多张卡共享同一份缓存与请求。
+ * `bookId` 为空或 `enabled = false` 时不发请求，返回初始加载态（调用方据此隐藏登场行）。
+ * 同书多张卡共享同一份缓存与请求；`enabled` 用于把首建（如悬停卡未打开时）推迟到真正需要。
  */
-export function useEntityAppearances(bookId: string | undefined): EntityAppearancesState {
+export function useEntityAppearances(
+  bookId: string | undefined,
+  enabled = true
+): EntityAppearancesState {
+  const activeBookId = enabled ? bookId : undefined
+
   const subscribe = useCallback(
     (onChange: () => void): (() => void) => {
-      if (!bookId) return () => undefined
-      const entry = entryOf(bookId)
+      if (!activeBookId) return () => undefined
+      const entry = entryOf(activeBookId)
       entry.listeners.add(onChange)
       return () => {
         entry.listeners.delete(onChange)
       }
     },
-    [bookId]
+    [activeBookId]
   )
 
   const getSnapshot = useCallback((): EntityAppearancesState => {
-    if (!bookId) return INITIAL_STATE
-    return entries.get(bookId)?.state ?? INITIAL_STATE
-  }, [bookId])
+    if (!activeBookId) return INITIAL_STATE
+    return entries.get(activeBookId)?.state ?? INITIAL_STATE
+  }, [activeBookId])
 
   const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 
   useEffect(() => {
-    if (!bookId) return undefined
-    request(bookId, false)
-    const onInvalidate = (): void => request(bookId, true)
+    if (!activeBookId) return undefined
+    request(activeBookId, false)
+    const onInvalidate = (): void => request(activeBookId, true)
     window.addEventListener(ENTITY_APPEARANCES_INVALIDATE_EVENT, onInvalidate)
     return () => {
       window.removeEventListener(ENTITY_APPEARANCES_INVALIDATE_EVENT, onInvalidate)
     }
-  }, [bookId])
+  }, [activeBookId])
 
   return state
 }
