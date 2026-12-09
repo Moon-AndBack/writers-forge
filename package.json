@@ -26,6 +26,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "build:win": "npm run build && electron-builder --win --publish never",
+    "winget:manifest": "node scripts/winget-manifest.mjs",
     "prepare": "husky"
   },
   "dependencies": {

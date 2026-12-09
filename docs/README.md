@@ -38,6 +38,7 @@
 | [`specs/world-library.md`](./specs/world-library.md)                   | 五类实体统一设定库、21 条子类预设、4 个关系语义码                              |
 | [`integrations/ai-and-onedrive.md`](./integrations/ai-and-onedrive.md) | AI 服务商接入与 OneDrive 备份                                                  |
 | [`integrations/updates.md`](./integrations/updates.md)                 | 应用内更新：GitHub 发布源、状态机、差量下载、发布清单与签名边界                |
+| [`integrations/winget.md`](./integrations/winget.md)                   | winget 清单结构、生成 / 校验脚本、本地验证与 winget-pkgs 提交流程              |
 | [`seed-changelog/README.md`](./seed-changelog/README.md)               | 教学书种子变更日志：v3 → v216 分段文件、维护规则与升版流程                     |
 
 ## 阅读路径
@@ -62,6 +63,7 @@
 2. [`specs/world-library.md`](./specs/world-library.md) — 设定库的实体与关系语义
 3. [`integrations/ai-and-onedrive.md`](./integrations/ai-and-onedrive.md) — AI 与备份链路
 4. [`architecture/database.md`](./architecture/database.md) — 回到迁移与诊断的落地细节
+5. [`integrations/winget.md`](./integrations/winget.md) — 用 winget 分发 Windows 安装包
 
 ## 权威性声明
 
@@ -81,16 +83,17 @@
 
 ## 常用命令
 
-| 命令                | 说明                                            |
-| ------------------- | ----------------------------------------------- |
-| `npm run dev`       | 开发模式（electron-vite dev）                   |
-| `npm run start`     | 预览已构建产物（electron-vite preview）         |
-| `npm run build`     | 构建三端产物到 `out/`                           |
-| `npm run icon`      | 生成 `build/icon.svg` / `icon.png` / `icon.ico` |
-| `npm run typecheck` | 类型检查（node + web）                          |
-| `npm run lint`      | ESLint 检查（flat config）                      |
-| `npm run format`    | Prettier 格式化                                 |
-| `npm run build:win` | 构建并打包 Windows 安装包到 `dist/`             |
+| 命令                      | 说明                                            |
+| ------------------------- | ----------------------------------------------- |
+| `npm run dev`             | 开发模式（electron-vite dev）                   |
+| `npm run start`           | 预览已构建产物（electron-vite preview）         |
+| `npm run build`           | 构建三端产物到 `out/`                           |
+| `npm run icon`            | 生成 `build/icon.svg` / `icon.png` / `icon.ico` |
+| `npm run typecheck`       | 类型检查（node + web）                          |
+| `npm run lint`            | ESLint 检查（flat config）                      |
+| `npm run format`          | Prettier 格式化                                 |
+| `npm run build:win`       | 构建并打包 Windows 安装包到 `dist/`             |
+| `npm run winget:manifest` | 按当前版本生成 / 覆盖 winget 清单               |
 
 提交钩子（`.husky/pre-commit`）**只校验不写盘**：脚本用 `git diff --cached` 读取暂存文件，对代码运行 `eslint`（不带 `--fix`）与 `prettier --check`，对样式 / 文档 / 配置运行 `prettier --check`，最后执行 `npm run typecheck`；不合规即拒绝提交，且不会改动工作区；提交前请先运行 `npm run format`（自查可用 `npm run format:check`）。
 
