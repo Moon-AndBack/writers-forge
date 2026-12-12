@@ -136,7 +136,7 @@ ManifestVersion: ${MANIFEST_VERSION}
 }
 
 function buildZhCnLocale(version) {
-  return `${header('defaultLocale')}
+  return `${header('locale')}
 PackageIdentifier: ${PACKAGE_IDENTIFIER}
 PackageVersion: ${version}
 PackageLocale: zh-CN
@@ -162,7 +162,7 @@ Tags:
   - worldbuilding
   - electron
 ReleaseNotesUrl: ${releaseNotesUrl(version)}
-ManifestType: defaultLocale
+ManifestType: locale
 ManifestVersion: ${MANIFEST_VERSION}
 `
 }
@@ -325,14 +325,14 @@ async function checkManifests(context) {
     }
   }
 
-  for (const [file, locale] of [
-    [FILES.enUs, 'en-US'],
-    [FILES.zhCn, 'zh-CN']
+  for (const [file, locale, manifestType] of [
+    [FILES.enUs, 'en-US', 'defaultLocale'],
+    [FILES.zhCn, 'zh-CN', 'locale']
   ]) {
     requireEqual(file, 'PackageIdentifier', PACKAGE_IDENTIFIER)
     requireEqual(file, 'PackageVersion', version)
     requireEqual(file, 'PackageLocale', locale)
-    requireEqual(file, 'ManifestType', 'defaultLocale')
+    requireEqual(file, 'ManifestType', manifestType)
     requireEqual(file, 'ManifestVersion', MANIFEST_VERSION)
     requireEqual(file, 'License', 'MIT')
   }
