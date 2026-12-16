@@ -11,6 +11,7 @@ import {
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@renderer/lib/cn'
+import { useAnchoredPanel, type AnchoredPanelPosition } from './useAnchoredPanel'
 import '../../styles/components/form.css'
 export interface ComboboxOption {
   value: string
@@ -36,8 +37,6 @@ export interface ComboboxProps {
   /** 过滤后无候选时的提示文案。 */
   emptyText?: string
 }
-const PANEL_GAP = 6
-const PANEL_PAD = 8
 /** 候选是否命中搜索词：label 与 keywords（如别名）都参与，大小写不敏感。 */
 function matchesTerm(option: ComboboxOption, term: string): boolean {
   const haystack =
@@ -81,7 +80,7 @@ export function Combobox({
   const [activeIndex, setActiveIndex] = useState(-1)
   const [query, setQuery] = useState('')
   const [typing, setTyping] = useState(false)
-  const [pos, setPos] = useState<{ left: number; top: number; width: number } | null>(null)
+  const [pos, setPos] = useState<AnchoredPanelPosition | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -126,44 +125,7 @@ export function Combobox({
     },
     [filtered, onChange]
   )
-  // 点击组件外部关闭（面板在 body，需同时检查输入框与面板引用）。
-  useEffect(() => {
-    if (!open) return undefined
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target as Node
-      if (rootRef.current?.contains(target) || panelRef.current?.contains(target)) return
-      closePanel()
-    }
-    document.addEventListener('mousedown', handlePointerDown)
-    return () => document.removeEventListener('mousedown', handlePointerDown)
-  }, [open, closePanel])
-  // 定位：以输入框矩形为锚（左对齐、同宽）；下方不足时上翻；滚动 / 缩放重算。
-  useEffect(() => {
-    if (!open) return undefined
-    const reposition = (): void => {
-      const trigger = rootRef.current
-      if (!trigger) return
-      const rect = trigger.getBoundingClientRect()
-      const panelHeight = panelRef.current?.offsetHeight ?? 0
-      const width = rect.width
-      const left = Math.min(
-        Math.max(rect.left, PANEL_PAD),
-        Math.max(PANEL_PAD, window.innerWidth - width - PANEL_PAD)
-      )
-      let top = rect.bottom + PANEL_GAP
-      if (top + panelHeight > window.innerHeight - PANEL_PAD) {
-        top = Math.max(PANEL_PAD, rect.top - PANEL_GAP - panelHeight)
-      }
-      setPos({ left, top, width })
-    }
-    reposition()
-    window.addEventListener('scroll', reposition, true)
-    window.addEventListener('resize', reposition)
-    return () => {
-      window.removeEventListener('scroll', reposition, true)
-      window.removeEventListener('resize', reposition)
-    }
-  }, [open])
+  useAnchoredPanel({ open, rootRef, panelRef, onDismiss: closePanel, setPos })
   useEffect(() => {
     if (!open || highlightedIndex < 0) return
     optionRefs.current[highlightedIndex]?.scrollIntoView({ block: 'nearest' })

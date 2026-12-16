@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import { logger } from '../logger'
-import { isValidRichTextJson } from '../database/richText'
+import { RICH_TEXT_JSON_MAX_CHARS } from '../../shared/wordCount'
 import { MAX_DOC_CHARS, docEffectiveChars } from './docLimit'
 import {
   createOutlineGroup,
@@ -27,11 +27,12 @@ import {
   restoreOutlineVolume,
   saveOutlineContent
 } from '../database/outline'
+import { createSanitizedIpcError } from './sanitizedError'
 
 /** 大纲域日志 scope。 */
 const log = logger.scope('outline')
 
-/** 写操作包装：执行数据库写并统一记录成功（debug）/ 失败（error）；失败原样抛出。 */
+/** 写操作包装：执行数据库写并统一记录成功（debug）/ 失败（error）；失败只对外抛固定脱敏错误。 */
 function runWrite<T>(channel: string, context: Record<string, unknown>, fn: () => T): T {
   try {
     const result = fn()
@@ -39,7 +40,7 @@ function runWrite<T>(channel: string, context: Record<string, unknown>, fn: () =
     return result
   } catch (error) {
     log.error(`${channel} 失败`, { ...context, error })
-    throw error
+    throw createSanitizedIpcError()
   }
 }
 
@@ -63,17 +64,29 @@ function isOptionalString(value: unknown): value is string | null | undefined {
   return value === undefined || value === null || typeof value === 'string'
 }
 
+/** `outline:saveContent` 入参解析结果：合法时携带原串与已解析对象，供后续派生 / 落库复用。 */
+type ParsedOutlineContent =
+  { ok: true; contentJson: string | null; parsed: unknown } | { ok: false }
+
 /**
- * 校验大纲正文 `contentJson`：`null` / 空串 = 清空正文；非空须为**合法 JSON 串**。
+ * 解析大纲正文 `contentJson`：`null` / 空白串 = 清空正文；非空须为**合法 JSON 串**且在
+ * `RICH_TEXT_JSON_MAX_CHARS`（字符数，真源 `src/shared/wordCount.ts`）以内，超限 / 非法
+ * **整包拒绝**（返回 `{ ok: false }`）。
  *
- * 主进程复验一次 `JSON.parse`：数据层有 `CHECK json_valid` 守卫，但非法串穿到 SQLite
- * 会以底层约束错误抛出、污染正文写入链路（且报错信息不可读）。此处提前拦截，
- * 非法一律回退失败标记，避免脏数据落库。
- *
- * 实现委托公共模块 `database/richText`（§9：与剧情域共用同一校验）。
+ * 一次 `JSON.parse` 同时完成校验并产出 `parsed`，后续派生与数据层归一化复用同一对象，
+ * 避免重复解析。数据层有 `CHECK json_valid` 守卫，但非法串穿到 SQLite 会以底层约束错误
+ * 抛出、污染正文写入链路（且报错信息不可读），此处提前拦截，避免脏数据落库。
  */
-function isValidContentJson(value: unknown): value is string | null {
-  return isValidRichTextJson(value)
+function parseOutlineContent(value: unknown): ParsedOutlineContent {
+  if (value === null) return { ok: true, contentJson: null, parsed: null }
+  if (typeof value !== 'string' || value.length > RICH_TEXT_JSON_MAX_CHARS) return { ok: false }
+  const trimmed = value.trim()
+  if (trimmed === '') return { ok: true, contentJson: value, parsed: null }
+  try {
+    return { ok: true, contentJson: value, parsed: JSON.parse(trimmed) }
+  } catch {
+    return { ok: false }
+  }
 }
 
 /**
@@ -81,7 +94,7 @@ function isValidContentJson(value: unknown): value is string | null {
  * 条目结构为 `outline_items`（无 `parent_id`；分组 = `kind='group'` 的卷行，其下条目挂 `volume_id`），
  * 正文**整条内联**在 `outline_items.content_json`。
  *
- * 通道 → 入参 / 出参（非法入参一律回退安全默认，不抛异常；数据层校验失败抛错原样上抛）：
+ * 通道 → 入参 / 出参（非法入参一律回退安全默认，不抛异常；写通道数据层失败记录日志后抛固定脱敏错误）：
  * - outline:listVolumes    (bookId: string)                     → OutlineVolumeRow[]（未删除；附 numberIndex）
  * - outline:list           (bookId: string)                     → OutlineItemRow[]（未删除 `scope='entry'`）
  * - outline:createVolume   (bookId: string, name?: string)      → OutlineVolumeRow | null（正文卷；缺名自动编号）
@@ -99,9 +112,9 @@ function isValidContentJson(value: unknown): value is string | null {
  * - outline:getContent     (itemId: number)                     → OutlineContentPayload | null（条目 / 卷纲通用）
  * - outline:getVolumeOutline (volumeId: number)                 → OutlineContentPayload | null（按卷 id 取卷纲行）
  * - outline:listVolumeContentRefs (bookId: string)              → OutlineVolumeContentRefRow[]（未删卷纲行轻量引用）
- * - outline:saveContent    (itemId: number, contentJson: string | null, text?: string) → boolean
- *     （contentJson 非空须为合法 JSON；`text` 为兼容旧调用方保留但**一律忽略**——
- *       纯文本由主进程从 contentJson 派生；超过单篇有效字数上限 / 行不存在 / 已软删 → false）
+ * - outline:saveContent    (itemId: number, contentJson: string | null) → boolean
+ *     （contentJson 非空须为合法 JSON 且字符数不超过 RICH_TEXT_JSON_MAX_CHARS；纯文本由主进程
+ *       从 contentJson 派生；超限 / 非法 / 超过单篇有效字数上限 / 行不存在 / 已软删 → false）
  * - outline:listDeleted    (bookId: string)                     → DeletedOutlineContent（软删卷 / 未删收拢卷 + 软删条目）
  * - outline:restore        (id: number)                         → boolean（还原条目；父卷须存在且未删）
  * - outline:restoreVolume  (id: number)                         → boolean（还原卷及其下软删条目）
@@ -196,36 +209,32 @@ export function registerOutlineIpc(): void {
     return listOutlineVolumeContentRefs(bookId)
   })
 
-  ipcMain.handle(
-    'outline:saveContent',
-    (_event, itemId: unknown, contentJson: unknown, text: unknown) => {
-      // `text` 仅作兼容保留：旧 renderer 仍可能传，但主进程一律忽略并由 contentJson 派生。
-      if (!isPositiveInt(itemId) || !isValidContentJson(contentJson)) {
-        log.warn('outline:saveContent 入参非法', {
-          itemId,
-          contentJsonLength:
-            typeof contentJson === 'string' ? contentJson.length : typeof contentJson,
-          legacyTextType: typeof text
-        })
-        return false
-      }
-      // 纯文本单一真源：与迁移 / 种子同口径（`derivePlainText`，块级之间 `\n` 分隔）。
-      const derivedText = contentJson === null ? '' : deriveOutlineText(contentJson)
-      // 单篇有效字数上限：与 chapters:saveParagraphs 同一常量与统计工具。
-      const effectiveChars = docEffectiveChars([derivedText])
-      if (effectiveChars > MAX_DOC_CHARS) {
-        log.warn('outline:saveContent 超出单篇上限', {
-          itemId,
-          effectiveChars,
-          limit: MAX_DOC_CHARS
-        })
-        return false
-      }
-      return runWrite('outline:saveContent', { itemId }, () =>
-        saveOutlineContent(itemId, contentJson)
-      )
+  ipcMain.handle('outline:saveContent', (_event, itemId: unknown, contentJson: unknown) => {
+    const parsedContent = parseOutlineContent(contentJson)
+    if (!isPositiveInt(itemId) || !parsedContent.ok) {
+      log.warn('outline:saveContent 入参非法', {
+        itemId,
+        contentJsonLength: typeof contentJson === 'string' ? contentJson.length : typeof contentJson
+      })
+      return false
     }
-  )
+    const { contentJson: validContentJson, parsed } = parsedContent
+    // 纯文本单一真源：与迁移 / 种子同口径（`derivePlainText`，块级之间 `\n` 分隔）。
+    const derivedText = validContentJson === null ? '' : deriveOutlineText(validContentJson)
+    // 单篇有效字数上限：与 chapters:saveParagraphs 同一常量与统计工具。
+    const effectiveChars = docEffectiveChars([derivedText])
+    if (effectiveChars > MAX_DOC_CHARS) {
+      log.warn('outline:saveContent 超出单篇上限', {
+        itemId,
+        effectiveChars,
+        limit: MAX_DOC_CHARS
+      })
+      return false
+    }
+    return runWrite('outline:saveContent', { itemId }, () =>
+      saveOutlineContent(itemId, validContentJson, undefined, { parsed, derivedText })
+    )
+  })
 
   ipcMain.handle('outline:listDeleted', (_event, bookId: unknown) => {
     if (typeof bookId !== 'string' || bookId === '') return { volumes: [], items: [] }

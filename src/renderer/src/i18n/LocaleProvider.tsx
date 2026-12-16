@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { changeLocale } from './index'
 import { LOCALE_SETTING_KEY, type Locale } from './config'
@@ -21,6 +21,9 @@ export function LocaleProvider({
   initialLocale: Locale
 }) {
   const [locale, setLocaleState] = useState<Locale>(initialLocale)
+  // 最近一次已成功生效的语言（失败回滚目标）与切换请求序号（只采纳最新请求）。
+  const committedLocaleRef = useRef<Locale>(initialLocale)
+  const changeSeqRef = useRef(0)
 
   // 初始挂载与语言变化时同步 <html lang>（首帧 HTML 已写 zh-CN，此处校正为实际语言）
   useEffect(() => {
@@ -28,10 +31,23 @@ export function LocaleProvider({
   }, [locale])
 
   const setLocale = useCallback((next: Locale) => {
+    const seq = ++changeSeqRef.current
+    const previous = committedLocaleRef.current
     setLocaleState(next)
     // 目标语言包按需加载（必要时动态 import + addResourceBundle）后再切换 i18next
-    void changeLocale(next).catch(() => {})
     void window.api?.settings.set(LOCALE_SETTING_KEY, next).catch(() => {})
+    void changeLocale(next).then(
+      () => {
+        if (seq !== changeSeqRef.current) return
+        committedLocaleRef.current = next
+      },
+      () => {
+        // 仅最新请求失败时回滚 UI 与持久化，避免旧语言包加载失败覆盖已成功的新切换。
+        if (seq !== changeSeqRef.current) return
+        setLocaleState(previous)
+        void window.api?.settings.set(LOCALE_SETTING_KEY, previous).catch(() => {})
+      }
+    )
   }, [])
 
   const value = useMemo(() => ({ locale, setLocale }), [locale, setLocale])

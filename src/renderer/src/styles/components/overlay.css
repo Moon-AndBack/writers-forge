@@ -2,7 +2,7 @@
    通用组件样式：浮层 / 导航（下拉菜单、侧边抽屉）
    视觉规则见 docs/ui/design-language.md §6 / §7。
    - 菜单：.st-popup / .st-popup-item / .check（--pane + --sh-sm + --r-lg）
-   - 抽屉：.book-drawer + .drawer-mask（--pane + --sh-sm + --overlay-mask + blur(2px)）
+   - 抽屉：.book-drawer + .drawer-mask（--pane + --sh-sm + --overlay-mask）
    颜色全部取自 theme.css 令牌；品牌色半透明底用 color-mix 从变量派生，
    不使用 html.sage / html.honey，也不硬编码品牌色，保证 4 主题通用。
    前缀 wf-：根 wf-dropdown / wf-drawer；元素 __*；变体 --*；状态 is-*。
@@ -145,8 +145,6 @@
   position: absolute;
   inset: 0;
   background: var(--overlay-mask);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
   animation: wf-overlay-fade 0.2s var(--ease) both;
 }
 

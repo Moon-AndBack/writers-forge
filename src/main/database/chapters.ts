@@ -1,6 +1,5 @@
 import Database from 'better-sqlite3'
 import { getDb } from './index'
-import { countEffectiveChars } from './wordCount'
 import { NOW, PIN_RANK_SQL, nextChapterSortOrder, renumberChaptersInGroup } from './chapterGroups'
 import { assignChapterNumberIndex, resolveChapterNumberIndex } from './chapterOrdering'
 import { coerceChapterKind, coerceVolumeKind, toChapter } from './chapterMappers'
@@ -296,23 +295,19 @@ export function deleteChapter(id: number): boolean {
 /**
  * 书籍章节统计：`chapters` 为章数，`words` 为该书全部**未删除**章正文的有效字数之和
  * （口径见 `wordCount.ts`，与编辑器脚注一致，排除标点 / 符号 / 空白）。
- * 正文 join 走 `paragraphs.chapter_id = chapters.id`（`documents` 表已删除）。
+ * 字数直接聚合 `chapters.word_count`（`saveParagraphs` 同事务维护，与 `bookStatsAll` 同口径），
+ * 不再 join `paragraphs` 扫描全书正文。
  */
 export function bookChapterStats(bookId: string): ChapterStats {
-  const countRow = getDb()
-    .prepare('SELECT COUNT(*) AS count FROM chapters WHERE book_id = ? AND deleted_at IS NULL')
-    .get(bookId) as { count: number }
-
-  const textRows = getDb()
+  const row = getDb()
     .prepare(
-      `SELECT p.text AS text FROM paragraphs p
-       JOIN chapters c ON c.id = p.chapter_id
-       WHERE c.book_id = ? AND c.deleted_at IS NULL`
+      `SELECT COUNT(*) AS count, COALESCE(SUM(word_count), 0) AS words
+       FROM chapters WHERE book_id = ? AND deleted_at IS NULL`
     )
-    .all(bookId) as Array<{ text: string }>
+    .get(bookId) as { count: number; words: number }
 
   return {
-    chapters: countRow.count,
-    words: countEffectiveChars(textRows.map((row) => row.text))
+    chapters: row.count,
+    words: row.words
   }
 }

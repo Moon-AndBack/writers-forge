@@ -1,13 +1,13 @@
 import { ipcMain } from 'electron'
 import { logger } from '../logger'
 import { isValidRichTextJson } from '../database/richText'
+import { RICH_TEXT_JSON_MAX_CHARS } from '../../shared/wordCount'
 import {
-  backfillPlotLineDefaults,
-  backfillPlotLineTimeline,
   createPlotLine,
   createPlotScene,
   deletePlotLine,
   deletePlotScene,
+  ensurePlotLineBackfill,
   getPlotSceneContent,
   listPlotLines,
   listPlotScenes,
@@ -24,11 +24,34 @@ import {
   setPlotSceneEntities,
   type PlotSceneEntityInput
 } from '../database/plotSceneEntities'
+import { createSanitizedIpcError } from './sanitizedError'
 
 /** 剧情域日志 scope。 */
 const log = logger.scope('plot')
 
-/** 写操作包装：执行数据库写并统一记录成功（debug）/ 失败（error）；失败原样抛出。 */
+/** `books.id` 为 TEXT（UUID 级），200 字符上限与 `ipc/aiValidate.ts` 的 `MAX_ID_CHARS` 对齐。 */
+const MAX_BOOK_ID_CHARS = 200
+
+/** 剧情线名称 / 场景标题上限（字符数），与书籍 / 灵感标题同口径。 */
+const MAX_TITLE_CHARS = 200
+
+/** 剧情线类型 / 颜色 key 上限（字符数）：合法值极短，超长字符串视为非法入参。 */
+const MAX_LINE_CODE_CHARS = 64
+
+/** 时间线归属 id 上限（字符数，与 id 字段同口径）。 */
+const MAX_TIMELINE_ID_CHARS = 200
+
+/** 时间线默认起点自由文本上限（字符数）。 */
+const MAX_ORIGIN_CHARS = 2_000
+
+/** 场景时间原文 / 时间说明上限（字符数）。 */
+const MAX_TIME_TEXT_CHARS = 1_000
+const MAX_TIME_DESC_CHARS = 2_000
+
+/** 场景纯文本正文上限（字符数）：与富文本 JSON 上限同口径，超限整包拒绝。 */
+const MAX_SCENE_DESCRIPTION_CHARS = RICH_TEXT_JSON_MAX_CHARS
+
+/** 写操作包装：执行数据库写并统一记录成功（debug）/ 失败（error）；失败抛脱敏异常。 */
 function runWrite<T>(channel: string, context: Record<string, unknown>, fn: () => T): T {
   try {
     const result = fn()
@@ -36,8 +59,13 @@ function runWrite<T>(channel: string, context: Record<string, unknown>, fn: () =
     return result
   } catch (error) {
     log.error(`${channel} 失败`, { ...context, error })
-    throw error
+    throw createSanitizedIpcError()
   }
+}
+
+/** 校验书籍 id：非空字符串且不超过 MAX_BOOK_ID_CHARS。 */
+function isBookId(value: unknown): value is string {
+  return typeof value === 'string' && value !== '' && value.length <= MAX_BOOK_ID_CHARS
 }
 
 /** 校验正整数 id。 */
@@ -45,19 +73,26 @@ function isPositiveInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0
 }
 
-/** 校验非空字符串（去空白后）。 */
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.trim() !== ''
+/** 校验非空字符串（去空白后）且不超过 maxChars。 */
+function isNonEmptyString(value: unknown, maxChars: number): value is string {
+  return typeof value === 'string' && value.trim() !== '' && value.length <= maxChars
 }
 
-/** 校验可选字符串：undefined / null / 字符串。 */
-function isOptionalString(value: unknown): value is string | null | undefined {
-  return value === undefined || value === null || typeof value === 'string'
+/** 校验可选字符串：undefined / null / 不超过 maxChars 的字符串。 */
+function isOptionalString(value: unknown, maxChars: number): value is string | null | undefined {
+  return (
+    value === undefined || value === null || (typeof value === 'string' && value.length <= maxChars)
+  )
 }
 
-/** 校验可选富文本正文 JSON：undefined / null / 空串 / 合法 JSON 串（与大纲同口径）。 */
+/** 校验可选富文本正文 JSON：undefined / null / 空串 / 字符数不超上限的合法 JSON 串（与大纲同口径）。 */
 function isOptionalContentJson(value: unknown): value is string | null | undefined {
-  return value === undefined || isValidRichTextJson(value)
+  if (value === undefined || value === null) return true
+  return (
+    typeof value === 'string' &&
+    value.length <= RICH_TEXT_JSON_MAX_CHARS &&
+    isValidRichTextJson(value)
+  )
 }
 
 /** 校验结构化年份：undefined / null（未定年）/ 任意整数（负 = 纪前，0 = 元年，正 = 纪后）。 */
@@ -108,10 +143,10 @@ function sanitizeLineOptions(value: unknown): CreatePlotLineOptions | null | und
   if (typeof value !== 'object' || Array.isArray(value)) return undefined
   const record = value as Record<string, unknown>
   if (
-    !isOptionalString(record.lineType) ||
-    !isOptionalString(record.lineColor) ||
-    !isOptionalString(record.timelineId) ||
-    !isOptionalString(record.defaultOrigin)
+    !isOptionalString(record.lineType, MAX_LINE_CODE_CHARS) ||
+    !isOptionalString(record.lineColor, MAX_LINE_CODE_CHARS) ||
+    !isOptionalString(record.timelineId, MAX_TIMELINE_ID_CHARS) ||
+    !isOptionalString(record.defaultOrigin, MAX_ORIGIN_CHARS)
   ) {
     return undefined
   }
@@ -130,9 +165,10 @@ function sanitizeLinePatch(value: unknown): UpdatePlotLinePatch | null | undefin
   if (typeof value !== 'object' || Array.isArray(value)) return undefined
   const record = value as Record<string, unknown>
   if (
-    (record.name !== undefined && typeof record.name !== 'string') ||
-    !isOptionalString(record.lineType) ||
-    !isOptionalString(record.lineColor)
+    (record.name !== undefined &&
+      (typeof record.name !== 'string' || record.name.length > MAX_TITLE_CHARS)) ||
+    !isOptionalString(record.lineType, MAX_LINE_CODE_CHARS) ||
+    !isOptionalString(record.lineColor, MAX_LINE_CODE_CHARS)
   ) {
     return undefined
   }
@@ -149,11 +185,11 @@ function sanitizeSceneInput(value: unknown): CreatePlotSceneInput | undefined {
   if (typeof value !== 'object' || Array.isArray(value)) return undefined
   const record = value as Record<string, unknown>
   if (
-    !isOptionalString(record.timeText) ||
+    !isOptionalString(record.timeText, MAX_TIME_TEXT_CHARS) ||
     !isOptionalTimeYear(record.timeYear) ||
-    !isOptionalString(record.timeDesc) ||
-    !isOptionalString(record.title) ||
-    !isOptionalString(record.description) ||
+    !isOptionalString(record.timeDesc, MAX_TIME_DESC_CHARS) ||
+    !isOptionalString(record.title, MAX_TITLE_CHARS) ||
+    !isOptionalString(record.description, MAX_SCENE_DESCRIPTION_CHARS) ||
     !isOptionalContentJson(record.descriptionJson)
   ) {
     return undefined
@@ -176,11 +212,11 @@ function sanitizeScenePatch(value: unknown): UpdatePlotScenePatch | null | undef
   if (typeof value !== 'object' || Array.isArray(value)) return undefined
   const record = value as Record<string, unknown>
   if (
-    !isOptionalString(record.timeText) ||
+    !isOptionalString(record.timeText, MAX_TIME_TEXT_CHARS) ||
     !isOptionalTimeYear(record.timeYear) ||
-    !isOptionalString(record.timeDesc) ||
-    !isOptionalString(record.title) ||
-    !isOptionalString(record.description) ||
+    !isOptionalString(record.timeDesc, MAX_TIME_DESC_CHARS) ||
+    !isOptionalString(record.title, MAX_TITLE_CHARS) ||
+    !isOptionalString(record.description, MAX_SCENE_DESCRIPTION_CHARS) ||
     !isOptionalContentJson(record.descriptionJson)
   ) {
     return undefined
@@ -200,7 +236,7 @@ function sanitizeScenePatch(value: unknown): UpdatePlotScenePatch | null | undef
 /**
  * 剧情域 IPC：通道前缀 `plot:`。剧情线 → 场景节点两级结构，不复用章节 / 大纲表。
  *
- * 通道 → 入参 / 出参（非法入参一律回退安全默认，不抛异常；数据层校验失败抛错原样上抛）：
+ * 通道 → 入参 / 出参（非法入参一律回退安全默认，不抛异常；写操作失败经 `runWrite` 记录 error 日志并抛 `createSanitizedIpcError()` 脱敏错误）：
  * - plot:listLines   (bookId: string)                              → PlotLineRow[]（未删除）
  * - plot:listScenes  (bookId: string)                              → PlotSceneRow[]（未删除）
  * - plot:getSceneContent (sceneId: number)                         → PlotSceneContentRow | null（未删场景正文）
@@ -229,24 +265,18 @@ function sanitizeScenePatch(value: unknown): UpdatePlotScenePatch | null | undef
  */
 export function registerPlotIpc(): void {
   ipcMain.handle('plot:listLines', (_event, bookId: unknown) => {
-    if (typeof bookId !== 'string' || bookId === '') return []
-    // 懒回填：旧线缺类型 / 颜色（NULL / 空串 / 非白名单）回填默认（幂等，多次调用安全）。
+    if (!isBookId(bookId)) return []
+    // 懒回填：旧线缺类型 / 颜色 / 时间线归属时回填默认（按书一次性，settings 守卫 + 进程内标记）。
     try {
-      backfillPlotLineDefaults(bookId)
+      ensurePlotLineBackfill(bookId)
     } catch (error) {
       log.error('plot:listLines 回填失败', { bookId, error })
-    }
-    // 懒回填：旧线缺时间线归属（NULL / 空串）回填默认（幂等，多次调用安全）。
-    try {
-      backfillPlotLineTimeline(bookId)
-    } catch (error) {
-      log.error('plot:listLines 时间线回填失败', { bookId, error })
     }
     return listPlotLines(bookId)
   })
 
   ipcMain.handle('plot:listScenes', (_event, bookId: unknown) => {
-    if (typeof bookId !== 'string' || bookId === '') return []
+    if (!isBookId(bookId)) return []
     return listPlotScenes(bookId)
   })
 
@@ -256,8 +286,8 @@ export function registerPlotIpc(): void {
   })
 
   ipcMain.handle('plot:createLine', (_event, bookId: unknown, name: unknown, options: unknown) => {
-    if (typeof bookId !== 'string' || bookId === '') return null
-    if (name !== undefined && !isOptionalString(name)) return null
+    if (!isBookId(bookId)) return null
+    if (name !== undefined && !isOptionalString(name, MAX_TITLE_CHARS)) return null
     const lineOptions = sanitizeLineOptions(options)
     if (lineOptions === undefined) return null
     return runWrite('plot:createLine', { bookId }, () =>
@@ -270,7 +300,7 @@ export function registerPlotIpc(): void {
   })
 
   ipcMain.handle('plot:renameLine', (_event, id: unknown, name: unknown) => {
-    if (!isPositiveInt(id) || !isNonEmptyString(name)) return null
+    if (!isPositiveInt(id) || !isNonEmptyString(name, MAX_TITLE_CHARS)) return null
     return runWrite('plot:renameLine', { id }, () => renamePlotLine(id, name))
   })
 
@@ -287,7 +317,7 @@ export function registerPlotIpc(): void {
   })
 
   ipcMain.handle('plot:createScene', (_event, bookId: unknown, lineId: unknown, input: unknown) => {
-    if (typeof bookId !== 'string' || bookId === '' || !isPositiveInt(lineId)) {
+    if (!isBookId(bookId) || !isPositiveInt(lineId)) {
       log.warn('plot:createScene 非法入参回 null', {
         bookIdType: typeof bookId,
         lineIdType: typeof lineId,

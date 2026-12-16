@@ -117,13 +117,18 @@ export function useInspirationBundle(
         if (selectFirst) setSelectedId(nextRows[0]?.id ?? null)
       } catch (error) {
         log.warn('灵感列表加载失败', error)
-        setRowsState({ bookId, rows: EMPTY_ROWS })
-        // 重试仍失败：保持错误态（列表为空时显示「加载失败 + 重试」）。
+        // 刷新失败仅标记错误并保留旧数据；无数据时视图显示「加载失败 + 重试」。
         setLoadErrorState({ bookId, failed: true })
       }
     },
     [enabled, bookId, fetchRows]
   )
+
+  // 灵感模块激活时拉取标签集合（筛选行选项按需加载；不随进入写作页 / 换路径无条件请求）。
+  useEffect(() => {
+    if (!enabled || bookId === '') return
+    void refreshTags()
+  }, [enabled, bookId, refreshTags])
 
   // 切模块 / 换书：拉取全书列表并打标（派生侧按标记自然置空）。
   useEffect(() => {

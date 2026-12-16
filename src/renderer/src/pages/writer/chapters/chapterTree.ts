@@ -18,7 +18,6 @@
  * 与历史中文行为逐字一致；绑定界面语言的 hook 见 `./useChapterLabels`。
  */
 
-import type { Locale } from '../../../i18n/config'
 import type {
   ChapterPin,
   ChapterRow,
@@ -57,7 +56,7 @@ export interface VolumeGroup {
  */
 export { toChineseNumber } from './numberWords'
 
-import { numberWord, toChineseNumber } from './numberWords'
+import { toChineseNumber } from './numberWords'
 
 /**
  * 卷 / 章编号格式化口径（参数化注入，支撑多语言编号渲染）：
@@ -73,14 +72,6 @@ export interface ChapterNumberFormat {
 export const zhNumberFormat: ChapterNumberFormat = {
   chapterPrefix: (n) => `第${toChineseNumber(n)}章`,
   volumePrefix: (n) => `卷${toChineseNumber(n)}`
-}
-
-/** 按界面语言构造格式化口径：编号经 `numberWord` 取对应语言数字词，模板取中文形态（本地化由消费方 hook 完成）。 */
-export function numberFormatFor(locale: Locale): ChapterNumberFormat {
-  return {
-    chapterPrefix: (n) => `第${numberWord(n, locale)}章`,
-    volumePrefix: (n) => `卷${numberWord(n, locale)}`
-  }
 }
 
 /**

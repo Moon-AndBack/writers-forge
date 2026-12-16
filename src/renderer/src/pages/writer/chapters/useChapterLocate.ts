@@ -26,6 +26,8 @@ export function useChapterLocate({
 }: UseChapterLocateOptions): (hit: ChapterSearchHit) => void {
   // 定位重试定时器（跨章跳转后目标章 doc 仍在异步加载时的有限重试）。
   const locateTimerRef = useRef<number | null>(null)
+  // 定位序号：每次新调度递增，旧重试链回调发现序号过期即退出。
+  const locateSeqRef = useRef(0)
 
   // 在编辑器内定位命中：按段落 idx 求 ProseMirror 绝对 pos，选中命中范围并滚动入视。
   const locateHit = useCallback(
@@ -55,15 +57,29 @@ export function useChapterLocate({
   // 否则短延时重试（跨章跳转后目标章 doc 仍在异步加载 / 旧章内容尚未替换）。
   const scheduleLocate = useCallback(
     (hit: ChapterSearchHit): void => {
+      const seq = ++locateSeqRef.current
+      if (locateTimerRef.current !== null) {
+        window.clearTimeout(locateTimerRef.current)
+        locateTimerRef.current = null
+      }
       const attempt = (tries: number): void => {
+        if (seq !== locateSeqRef.current) return
         if (!editor || !editor.isInitialized) return
         if (chapterId !== hit.chapterId || docStatus === 'loading') {
-          if (tries > 0) locateTimerRef.current = window.setTimeout(() => attempt(tries - 1), 120)
+          if (tries > 0) {
+            locateTimerRef.current = window.setTimeout(() => {
+              locateTimerRef.current = null
+              attempt(tries - 1)
+            }, 120)
+          }
           return
         }
         locateHit(hit)
         if (tries > 0 && editor.state.doc.childCount <= hit.paragraphIdx) {
-          locateTimerRef.current = window.setTimeout(() => attempt(tries - 1), 120)
+          locateTimerRef.current = window.setTimeout(() => {
+            locateTimerRef.current = null
+            attempt(tries - 1)
+          }, 120)
         }
       }
       attempt(10)
@@ -71,10 +87,14 @@ export function useChapterLocate({
     [editor, locateHit, chapterId, docStatus]
   )
 
-  // 卸载清理定位定时器。
+  // 卸载清理定位定时器，并递增序号使已排队的旧回调失效。
   useEffect(
     () => () => {
-      if (locateTimerRef.current !== null) window.clearTimeout(locateTimerRef.current)
+      locateSeqRef.current += 1
+      if (locateTimerRef.current !== null) {
+        window.clearTimeout(locateTimerRef.current)
+        locateTimerRef.current = null
+      }
     },
     []
   )

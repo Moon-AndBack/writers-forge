@@ -84,6 +84,13 @@ export function installNavigationGuards(win: BrowserWindow, rendererUrl: string 
     event.preventDefault()
     log.warn('已拦截应用内导航', { targetUrl })
   })
+
+  win.webContents.on('will-frame-navigate', (details) => {
+    if (details.isMainFrame) return
+
+    details.preventDefault()
+    log.warn('已拦截子帧导航', { targetUrl: details.url })
+  })
 }
 
 /** 判定目标 URL 是否属于应用自身来源（dev server 源或打包入口）。 */

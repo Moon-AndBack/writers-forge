@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
+import { LoadErrorState } from '../../../components/LoadErrorState'
 import { Input, useToast } from '../../../components/ui'
 import type { RichTextBodyValue } from '../../../components/editor/useRichTextBodyEditor'
 import EntityShortRichTextField from '../entities/EntityShortRichTextField'
@@ -66,6 +67,8 @@ export default function TimelineOriginPanel({
   /** 已落库的起点名基线（与输入框草稿比对；两侧 trim）。 */
   const [storedName, setStoredName] = useState('')
   const [loaded, setLoaded] = useState(false)
+  const [loadError, setLoadError] = useState<unknown | null>(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   // 同步守卫：按钮连点 / flush 可能背靠背触发，state 尚未重渲染时也能拦住第二次写入。
   const savingRef = useRef(false)
@@ -80,6 +83,12 @@ export default function TimelineOriginPanel({
 
   const listKey = timelineListKey(bookId)
   const activeKey = timelineActiveKey(bookId)
+
+  // 首读失败后重试：清掉错误回到加载态，并重新发起读取。
+  const retryLoad = useCallback((): void => {
+    setLoadError(null)
+    setLoadAttempt((value) => value + 1)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -104,25 +113,19 @@ export default function TimelineOriginPanel({
         storedNameRef.current = baselineName
         loadedRef.current = true
         setLoaded(true)
+        setLoadError(null)
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (cancelled) return
-        setInitialJson(null)
-        setStoredJson('')
-        storedRef.current = ''
-        setDraft(EMPTY_VALUE)
-        draftRef.current = EMPTY_VALUE
-        setDraftName('')
-        draftNameRef.current = ''
-        setStoredName('')
-        storedNameRef.current = ''
-        loadedRef.current = true
-        setLoaded(true)
+        // 首读失败：保持未加载态，不写空基线 / 不置 loadedRef，避免把失败当成空白可编辑草稿。
+        loadedRef.current = false
+        setLoaded(false)
+        setLoadError(error)
       })
     return () => {
       cancelled = true
     }
-  }, [bookId, listKey, activeKey, activeTimelineId])
+  }, [bookId, listKey, activeKey, activeTimelineId, loadAttempt])
 
   // 脏态：名字两侧都 trim（老数据首尾空白不产生假脏）+ 描述比较归一 JSON 串
   // （空正文视为 `''`，`null` / `''` 不因表示差异误判）。
@@ -202,10 +205,11 @@ export default function TimelineOriginPanel({
   }, [])
 
   useEffect(() => {
-    if (!flushRef) return
-    flushRef.current = flushSave
+    if (flushRef) flushRef.current = flushSave
     return () => {
-      flushRef.current = null
+      if (flushRef) flushRef.current = null
+      // 卸载兜底（如切到时间线场景只读卡）：有脏草稿时补存；在途 / 已落库时幂等空操作。
+      void flushSave()
     }
   }, [flushRef, flushSave])
 
@@ -229,8 +233,8 @@ export default function TimelineOriginPanel({
         />
       </section>
       {/* 内容卡：字段自身即输入框根（section），`aria-label` + 占位符承载可读提示。
-          首读完成后再挂字段（`initialJson` 只在挂载时读取一次）；未完成时用同宽空
-          section 占位，避免 SaveBar 上移跳动。 */}
+          首读完成后再挂字段（`initialJson` 只在挂载时读取一次）；失败时显示错误态 +
+          重试入口，不切到可编辑空草稿；未完成时用同宽空 section 占位，避免 SaveBar 上移跳动。 */}
       {loaded ? (
         <EntityShortRichTextField
           as="section"
@@ -246,6 +250,10 @@ export default function TimelineOriginPanel({
           ariaLabel={t('originDescLabel')}
           fill
         />
+      ) : loadError !== null ? (
+        <section className="timeline-card timeline-origin-card">
+          <LoadErrorState compact onRetry={retryLoad} />
+        </section>
       ) : (
         <section className="timeline-origin-card" aria-hidden="true" />
       )}

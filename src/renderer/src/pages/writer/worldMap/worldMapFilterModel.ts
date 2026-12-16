@@ -7,12 +7,7 @@
  * - 未连线节点额外受「显示未连线节点」开关控制（默认显示）；
  * - 筛选只产生可见集合，不修改布局坐标，因此不会触发重新布局 / fit。
  */
-import type {
-  WorldGraphEdge,
-  WorldGraphEntityType,
-  WorldGraphGroup,
-  WorldGraphNode
-} from './worldGraph'
+import type { WorldGraphEntityType, WorldGraphGroup, WorldGraphNode } from './worldGraph'
 
 export type WorldMapTypeVisibility = Record<WorldGraphEntityType, boolean>
 export type WorldMapGroupVisibility = Record<WorldGraphGroup, boolean>
@@ -39,17 +34,6 @@ export function isWorldMapNodeVisible(
 ): boolean {
   if (!filters.types[node.type]) return false
   return node.degree > 0 || filters.showUnlinked
-}
-
-/** 边可见性：所属关系组开启，且两端节点都在可见集合内。 */
-export function filterWorldMapEdges(
-  edges: readonly WorldGraphEdge[],
-  visibleNodeIds: ReadonlySet<number>,
-  groups: WorldMapGroupVisibility
-): WorldGraphEdge[] {
-  return edges.filter(
-    (edge) => groups[edge.group] && visibleNodeIds.has(edge.from) && visibleNodeIds.has(edge.to)
-  )
 }
 
 /** 名称 + 别名 + 子类的大小写不敏感子串匹配；空查询返回空结果。 */

@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, Menu } from 'electron'
 import { configureAppPaths } from './appPaths'
-import { closeDb, getDb } from './database'
+import { getDb, shutdownDatabase } from './database'
 import { runDiagnostics } from './database/diagnostics'
 import { registerIpc } from './ipc'
 import { configureLogger, getLogFilePath, logger } from './logger'
@@ -119,9 +119,25 @@ function startApplication(): void {
     log.info('before-quit，等待窗口关闭与渲染层 flush')
   })
 
-  app.on('will-quit', () => {
-    // will-quit 在所有窗口关闭之后触发，此时渲染层 flush 已完成，关库才安全。
-    log.info('will-quit，关闭数据库')
-    closeDb()
+  let quitCleanupStarted = false
+  let quitCleanupDone = false
+  app.on('will-quit', (event) => {
+    // will-quit 在所有窗口关闭之后触发，此时渲染层 flush 已完成；先异步停止章节搜索 worker
+    // （持有只读库连接）再关闭数据库。清理完成前阻止退出，完成后重新 quit 由守卫放行。
+    if (quitCleanupDone) return
+    event.preventDefault()
+    if (quitCleanupStarted) return
+    quitCleanupStarted = true
+    log.info('will-quit，停止搜索 worker 并关闭数据库')
+    void (async () => {
+      try {
+        await shutdownDatabase()
+      } catch (error) {
+        log.error('will-quit 关闭数据库失败', error)
+      } finally {
+        quitCleanupDone = true
+        app.quit()
+      }
+    })()
   })
 }

@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChatMessage } from './ChatMessage'
-import { fallbackActionFor } from './panelUtils'
+import type { AiComposeAction } from './functions'
 import type { AiConversationMessage } from './chatRuntime'
 
 /**
@@ -43,6 +43,17 @@ export function AiChatList({
     list.scrollTop = list.scrollHeight
   }, [messages])
 
+  /* 历史消息的功能兜底：按消息一次推导并缓存（等价 `fallbackActionFor`），仅消息变化时重算。 */
+  const fallbackActions = useMemo(() => {
+    const actions: Array<AiComposeAction | undefined> = []
+    let pairedAction: AiComposeAction | undefined
+    for (const message of messages) {
+      actions.push(pairedAction)
+      if (message.divider === undefined && message.role === 'user') pairedAction = message.action
+    }
+    return actions
+  }, [messages])
+
   return (
     <div ref={listRef} className="rp-card rp-card--list ai-chat">
       {messages.length === 0 ? (
@@ -60,7 +71,7 @@ export function AiChatList({
               key={message.id}
               message={message}
               chapterId={chapterId}
-              fallbackAction={fallbackActionFor(messages, index)}
+              fallbackAction={fallbackActions[index]}
               otherChapterPlace={
                 message.chapterId != null && message.chapterId !== chapterId
                   ? (chapterPlaces.get(message.chapterId) ?? null)

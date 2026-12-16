@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import type { IpcMainInvokeEvent, OpenDialogOptions, SaveDialogOptions } from 'electron'
-import { rm, stat } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { realpath, rm, stat } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 import { logger } from '../logger'
 import { isBackupRunning } from '../onedrive/backup'
 import { safeError, safePath } from '../onedrive/logSafe'
@@ -48,6 +48,56 @@ import type {
  */
 
 const log = logger.scope('backup:ipc')
+
+/** 路径比较归一化：Windows 不区分大小写，统一小写。 */
+function normalizePathForCompare(filePath: string): string {
+  const normalized = resolve(filePath)
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+}
+
+/** 尽量解析符号链接 / 8.3 短路径；目标尚不存在时解析其父目录。 */
+async function canonicalizePath(filePath: string): Promise<string> {
+  try {
+    return await realpath(filePath)
+  } catch {
+    try {
+      const parent = await realpath(dirname(filePath))
+      return join(parent, basename(filePath))
+    } catch {
+      return resolve(filePath)
+    }
+  }
+}
+
+/** 判定导出目标是否指向当前数据库或其 `-wal` / `-shm` 侧车文件。 */
+async function isCurrentDatabaseFile(target: string): Promise<boolean> {
+  const dbPath = getDatabasePath()
+  const protectedPaths = [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]
+  const canonicalTarget = normalizePathForCompare(await canonicalizePath(target))
+
+  for (const protectedPath of protectedPaths) {
+    if (normalizePathForCompare(await canonicalizePath(protectedPath)) === canonicalTarget) {
+      return true
+    }
+  }
+
+  try {
+    const targetInfo = await stat(target, { bigint: true })
+    for (const protectedPath of protectedPaths) {
+      try {
+        const info = await stat(protectedPath, { bigint: true })
+        if (targetInfo.dev === info.dev && targetInfo.ino === info.ino && info.ino !== 0n) {
+          return true
+        }
+      } catch {
+        // 侧车文件可能不存在
+      }
+    }
+  } catch {
+    // 目标文件可能尚未创建
+  }
+  return false
+}
 
 /** 从 `{ folder }` 载荷读取备份文件夹名；非法返回 null。 */
 function readBackupFolder(payload: unknown): string | null {
@@ -143,8 +193,8 @@ export function registerBackupIpc(): void {
   })
 
   ipcMain.handle('backup:export', async (event): Promise<BackupExportResult> => {
-    if (isRestoreRunning()) {
-      log.warn('backup:export 被拒绝：恢复进行中')
+    if (isRestoreRunning() || isBackupRunning()) {
+      log.warn('backup:export 被拒绝：OneDrive 备份或恢复进行中')
       return { ok: false, code: 'backup_in_progress' }
     }
     if (!tryStartBackupJob('export')) {
@@ -167,8 +217,8 @@ export function registerBackupIpc(): void {
         return { ok: false, code: 'canceled' }
       }
 
-      if (resolve(saved.filePath) === resolve(getDatabasePath())) {
-        log.warn('backup:export 拒绝覆盖正在使用的数据库文件')
+      if (await isCurrentDatabaseFile(saved.filePath)) {
+        log.warn('backup:export 拒绝覆盖正在使用的数据库文件（含 WAL / SHM）')
         return { ok: false, code: 'export_failed' }
       }
 

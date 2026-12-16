@@ -5,9 +5,11 @@ import { useTheme } from './useTheme'
 const OVERLAY_HEIGHT = 42
 
 /** overlay 背景保持全透明，让自绘标题栏背景 / DWM 材质透出。 */
+/* 例外：#00000000 为 Electron WCO 透明色常量，非界面主题色（登记见 docs/ui/design-language.md §9 #50）。 */
 const OVERLAY_COLOR = '#00000000'
 
 /** 读取主题令牌中用于窗口控制按钮的符号色，失败回退 Electron 初始值。 */
+/* 例外：#5c5c5c 为 Electron WCO symbolColor 初始回退值，非界面主题色（登记见 docs/ui/design-language.md §9 #50）。 */
 function readSymbolColor(): string {
   try {
     const value = getComputedStyle(document.documentElement).getPropertyValue('--text-dim').trim()

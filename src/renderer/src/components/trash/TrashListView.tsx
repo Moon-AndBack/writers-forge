@@ -322,10 +322,10 @@ export function TrashListView({
   const list = (
     <div className="trash-scroll">
       <div className="trash-inner">
-        {loadError && total === 0 ? (
-          <LoadErrorState compact onRetry={() => onRetry?.()} />
-        ) : loading && total === 0 ? (
+        {loading && total === 0 ? (
           <div className="trash-loading">{messages.loadingText}</div>
+        ) : loadError && total === 0 ? (
+          <LoadErrorState compact onRetry={() => onRetry?.()} />
         ) : isEmpty ? (
           <EmptyState compact title={messages.empty} />
         ) : tree ? (

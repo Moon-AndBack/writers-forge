@@ -242,11 +242,11 @@ export function registerAiIpc(): void {
     }
 
     const sender = event.sender
-    // 同一 sender 复用同一 requestId 视为「重启」：claimChat 内先中止旧请求，避免事件串流。
-    const leased = claimChat(sender, parsed.requestId)
-
     const requestId = parsed.requestId
+    // 先解析配置再登记租约：getAiConfig 抛错时不会残留未释放的在途登记。
     const provider = parsed.provider ?? getAiConfig().provider
+    // 同一 sender 复用同一 requestId 视为「重启」：claimChat 内先中止旧请求，避免事件串流。
+    const leased = claimChat(sender, requestId)
     log.debug('ai:chat:start', { provider, requestId, messages: parsed.messages.length })
 
     const onEvent = (streamEvent: AiStreamEvent): void => {

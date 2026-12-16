@@ -12,6 +12,10 @@ import type {
 /** 剧情树加载 / 写操作日志（转发至主进程落盘）。 */
 const log = createLogger('plot')
 
+/** 稳定空数组（换书 / 未加载时复用，避免每次渲染新建引用）。 */
+const EMPTY_LINES: PlotLineRow[] = []
+const EMPTY_SCENES: PlotSceneRow[] = []
+
 /** 剧情树数据态。 */
 export interface PlotTree {
   /** 未删除剧情线（后端顺序：`sortOrder, id`）。 */
@@ -48,19 +52,32 @@ export interface PlotTree {
  *     保存乱序覆盖）；增删结构写成功后 reload（`createLine` / `createScene`
  *     返回新行供选中）。
  */
-export function usePlotTree(bookId: string): PlotTree {
-  const [lines, setLines] = useState<PlotLineRow[]>([])
-  const [scenes, setScenes] = useState<PlotSceneRow[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+export function usePlotTree(bookId: string, enabled = true): PlotTree {
+  // 按书打标的数据态：换书后旧书数据自然失效；`bookId` 记录已加载 / 尝试加载的书，供保活跳过重复请求。
+  const [state, setState] = useState<{
+    bookId: string | null
+    lines: PlotLineRow[]
+    scenes: PlotSceneRow[]
+    loading: boolean
+    loadError: string | null
+  }>({ bookId: null, lines: EMPTY_LINES, scenes: EMPTY_SCENES, loading: true, loadError: null })
+
+  const sameBook = state.bookId === bookId
+  const lines = sameBook ? state.lines : EMPTY_LINES
+  const scenes = sameBook ? state.scenes : EMPTY_SCENES
+  const loading = sameBook ? state.loading : true
+  const loadError = sameBook ? state.loadError : null
 
   const reload = useCallback(async (): Promise<void> => {
     const api = window.api?.plot
     if (!api || bookId === '') {
-      setLines([])
-      setScenes([])
-      setLoadError(null)
-      setLoading(false)
+      setState({
+        bookId,
+        lines: EMPTY_LINES,
+        scenes: EMPTY_SCENES,
+        loading: false,
+        loadError: null
+      })
       return
     }
     try {
@@ -68,27 +85,40 @@ export function usePlotTree(bookId: string): PlotTree {
         api.listLines(bookId),
         api.listScenes(bookId)
       ])
-      setLines(nextLines)
-      setScenes(nextScenes)
-      setLoadError(null)
+      setState({
+        bookId,
+        lines: nextLines,
+        scenes: nextScenes,
+        loading: false,
+        loadError: null
+      })
     } catch (error) {
       log.warn('剧情树加载失败', error)
-      setLoadError(error instanceof Error ? error.message : String(error))
-    } finally {
-      setLoading(false)
+      setState((prev) => ({
+        bookId,
+        lines: prev.bookId === bookId ? prev.lines : EMPTY_LINES,
+        scenes: prev.bookId === bookId ? prev.scenes : EMPTY_SCENES,
+        loading: false,
+        loadError: error instanceof Error ? error.message : String(error)
+      }))
     }
   }, [bookId])
 
   useEffect(() => {
+    // 未启用且当前书从未加载：不发请求（loading 派生为 true）；已为当前书加载过则保活。
+    if (!enabled || state.bookId === bookId) return undefined
     let active = true
     void (async () => {
       const api = window.api?.plot
       if (!api || bookId === '') {
         if (active) {
-          setLines([])
-          setScenes([])
-          setLoadError(null)
-          setLoading(false)
+          setState({
+            bookId,
+            lines: EMPTY_LINES,
+            scenes: EMPTY_SCENES,
+            loading: false,
+            loadError: null
+          })
         }
         return
       }
@@ -98,21 +128,31 @@ export function usePlotTree(bookId: string): PlotTree {
           api.listScenes(bookId)
         ])
         if (active) {
-          setLines(nextLines)
-          setScenes(nextScenes)
-          setLoadError(null)
+          setState({
+            bookId,
+            lines: nextLines,
+            scenes: nextScenes,
+            loading: false,
+            loadError: null
+          })
         }
       } catch (error) {
         log.warn('剧情树加载失败', error)
-        if (active) setLoadError(error instanceof Error ? error.message : String(error))
-      } finally {
-        if (active) setLoading(false)
+        if (active) {
+          setState((prev) => ({
+            bookId,
+            lines: prev.bookId === bookId ? prev.lines : EMPTY_LINES,
+            scenes: prev.bookId === bookId ? prev.scenes : EMPTY_SCENES,
+            loading: false,
+            loadError: error instanceof Error ? error.message : String(error)
+          }))
+        }
       }
     })()
     return () => {
       active = false
     }
-  }, [bookId])
+  }, [bookId, enabled, state.bookId])
 
   // 写操作串行化：右栏「失焦 / 防抖提交」可能先后触发，
   // 用 promise 链保证落库顺序，防止后发的旧值覆盖先发的新值。
@@ -134,37 +174,57 @@ export function usePlotTree(bookId: string): PlotTree {
     [bookId, reload]
   )
 
-  const renameLine = useCallback(async (id: number, name: string): Promise<void> => {
-    const api = window.api?.plot
-    if (!api) return
-    writeChainRef.current = writeChainRef.current.then(async () => {
-      try {
-        const updated = await api.renameLine(id, name)
-        if (updated) {
-          setLines((prev) => prev.map((row) => (row.id === id ? updated : row)))
+  const renameLine = useCallback(
+    async (id: number, name: string): Promise<void> => {
+      const api = window.api?.plot
+      if (!api) return
+      writeChainRef.current = writeChainRef.current.then(async () => {
+        try {
+          const updated = await api.renameLine(id, name)
+          if (updated) {
+            setState((prev) =>
+              prev.bookId === bookId
+                ? {
+                    ...prev,
+                    lines: prev.lines.map((row) => (row.id === id ? updated : row))
+                  }
+                : prev
+            )
+          }
+        } catch (error) {
+          log.warn('重命名剧情线失败', error)
         }
-      } catch (error) {
-        log.warn('重命名剧情线失败', error)
-      }
-    })
-    return writeChainRef.current
-  }, [])
+      })
+      return writeChainRef.current
+    },
+    [bookId]
+  )
 
-  const updateLine = useCallback(async (id: number, patch: UpdatePlotLinePatch): Promise<void> => {
-    const api = window.api?.plot
-    if (!api) return
-    writeChainRef.current = writeChainRef.current.then(async () => {
-      try {
-        const updated = await api.updateLine(id, patch)
-        if (updated) {
-          setLines((prev) => prev.map((row) => (row.id === id ? updated : row)))
+  const updateLine = useCallback(
+    async (id: number, patch: UpdatePlotLinePatch): Promise<void> => {
+      const api = window.api?.plot
+      if (!api) return
+      writeChainRef.current = writeChainRef.current.then(async () => {
+        try {
+          const updated = await api.updateLine(id, patch)
+          if (updated) {
+            setState((prev) =>
+              prev.bookId === bookId
+                ? {
+                    ...prev,
+                    lines: prev.lines.map((row) => (row.id === id ? updated : row))
+                  }
+                : prev
+            )
+          }
+        } catch (error) {
+          log.warn('更新剧情线失败', error)
         }
-      } catch (error) {
-        log.warn('更新剧情线失败', error)
-      }
-    })
-    return writeChainRef.current
-  }, [])
+      })
+      return writeChainRef.current
+    },
+    [bookId]
+  )
 
   const deleteLine = useCallback(
     async (id: number): Promise<void> => {
@@ -217,7 +277,14 @@ export function usePlotTree(bookId: string): PlotTree {
         try {
           const updated = await api.updateScene(id, patch)
           if (updated) {
-            setScenes((prev) => prev.map((row) => (row.id === id ? updated : row)))
+            setState((prev) =>
+              prev.bookId === bookId
+                ? {
+                    ...prev,
+                    scenes: prev.scenes.map((row) => (row.id === id ? updated : row))
+                  }
+                : prev
+            )
             saved = true
           }
         } catch (error) {
@@ -227,7 +294,7 @@ export function usePlotTree(bookId: string): PlotTree {
       await writeChainRef.current
       return saved
     },
-    []
+    [bookId]
   )
 
   const deleteScene = useCallback(

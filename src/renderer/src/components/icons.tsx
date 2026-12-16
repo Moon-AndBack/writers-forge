@@ -285,42 +285,6 @@ export function CodeIcon(): ReactElement {
   )
 }
 
-/** 段落格式（H1 字形）：格式分组触发器「段落格式」。 */
-export function BlockFormatIcon(): ReactElement {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M4 5v14M12 5v14M4 12h8" />
-      <path d="M16.5 9.5 19 8v9" />
-    </svg>
-  )
-}
-
-/** 插入（方框加号）：插入分组触发器「插入」。 */
-export function InsertIcon(): ReactElement {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <rect x="3" y="3" width="18" height="18" rx="2.5" />
-      <path d="M12 8v8M8 12h8" />
-    </svg>
-  )
-}
-
 /** 链接（链环）：插入分组「链接」。 */
 export function LinkIcon(): ReactElement {
   return (

@@ -218,7 +218,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   overflow: hidden;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  text-shadow: 0 2px 8px rgb(from var(--overlay-mask) r g b / 18%);
   user-select: none;
 }
 
@@ -239,7 +239,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.28), transparent 60%);
+  background: radial-gradient(circle at 30% 20%, var(--book-cover-highlight), transparent 60%);
   pointer-events: none;
 }
 
@@ -247,7 +247,11 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(to bottom, transparent 60%, rgba(0, 0, 0, 0.18));
+  background: linear-gradient(
+    to bottom,
+    transparent 60%,
+    rgb(from var(--overlay-mask) r g b / 18%)
+  );
   pointer-events: none;
 }
 
@@ -320,7 +324,7 @@
    形态 = 常驻半透明暗底 + 白色图标（复用组件库 ghost 变体，卡内只做
    「封面场景」增强）：
    封面为花色渐变 / 用户图片（明暗不可控），固定彩色圆底对比不稳，故——
-   - 默认：固定半透明暗底 rgba(0,0,0,0.32) + 白色图标，不再使用盒阴影 /
+   - 默认：固定半透明暗底（`--overlay-mask`）+ 白色图标，不再使用盒阴影 /
      图标 drop-shadow（需求①：移除按钮阴影与图标压痕）；暗底在亮 / 暗 /
      花色封面上都能与白色图标拉开对比，按钮区域始终与封面区分。该固定值
      不随主题变化——封面本身也不随主题变化，四主题下观感一致；
@@ -349,7 +353,7 @@
   /* 常驻半透明暗底：移除原盒阴影后仍能托住白图标，且在任何封面
      （亮 / 暗 / 花色）上都能与图标区分；固定值不随主题变化，四主题
      观感一致（封面本身也不随主题变化）。 */
-  background: rgba(0, 0, 0, 0.32);
+  background: var(--overlay-mask);
 }
 
 .book-actions .wf-iconbtn > svg {
@@ -369,24 +373,24 @@
 /* hover / 键盘聚焦：底色加深一档增强反馈（仅颜色变化，无描边环、无位移 /
    缩放，遵循 AGENTS.md §8 卡片交互约束），白图标保持。
    覆盖组件库 ghost / danger 的主题色 hover 底（该底色取自主题令牌、在花色
-   封面上不可控），改为封面场景专用的固定半透明暗色 rgba(0, 0, 0, 0.46)。 */
+   封面上不可控），改为封面场景专用的固定半透明暗色（`--overlay-mask` 派生 46%）。 */
 .book-actions .wf-iconbtn:hover:not(:disabled),
 .book-actions .wf-iconbtn:focus-visible {
   color: #fff;
-  background: rgba(0, 0, 0, 0.46);
+  background: rgb(from var(--overlay-mask) r g b / 46%);
 }
 
 /* 删除 = 危险语义：基础态在常驻暗底上叠一层危险色相，使静止态即可与
    编辑区分（编辑为中性暗底）；hover / focus 时图标转危险红（主题令牌），
    底换更深暗色以衬托红图标，无描边环。危险色随四主题令牌变化。 */
 .book-actions .book-delete {
-  background: color-mix(in srgb, var(--danger) 32%, rgba(0, 0, 0, 0.3));
+  background: color-mix(in srgb, var(--danger) 32%, rgb(from var(--overlay-mask) r g b / 30%));
 }
 
 .book-actions .book-delete:hover:not(:disabled),
 .book-actions .book-delete:focus-visible {
   color: var(--danger);
-  background: rgba(0, 0, 0, 0.5);
+  background: rgb(from var(--overlay-mask) r g b / 50%);
 }
 
 /* 卡片正文：高度 = 封面高度的一半（封面 3:4 → 正文 3:2），

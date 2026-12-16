@@ -159,13 +159,12 @@ export function migrateWorldEntitiesDropUnusedColumns(instance: Database.Databas
       // 第 4 批：`sub_type` 已从新库 DDL 移除，但本次重建必须保留旧文本，
       // 由 `worldEntitiesDropSubTypeText.ts` 回填 `subtype_id` 后再删列。
       instance.exec(worldEntitiesTableDdl('world_entities_new', { legacySubType: true }))
-      // 注：简介列 `summary` 已下线（见 `worldEntitiesDropSummary.ts`），
-      // 本迁移为已执行历史逻辑，保持原列清单不变，不追改。
+      // 简介列 `summary` 已下线（见 `worldEntitiesDropSummary.ts`），不复制，历史数据丢弃。
       instance.exec(`
         INSERT INTO world_entities_new
-          (id, uuid, book_id, entity_type, sub_type, subtype_id, name, summary,
+          (id, uuid, book_id, entity_type, sub_type, subtype_id, name,
            revision, created_at, updated_at, deleted_at)
-        SELECT id, uuid, book_id, entity_type, sub_type, ${selectSubtypeId}, name, summary,
+        SELECT id, uuid, book_id, entity_type, sub_type, ${selectSubtypeId}, name,
                revision, created_at, updated_at, deleted_at
         FROM world_entities
       `)

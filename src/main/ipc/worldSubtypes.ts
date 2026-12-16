@@ -39,13 +39,6 @@ function isEntityType(value: unknown): value is WorldEntityType {
   return typeof value === 'string' && WORLD_ENTITY_TYPES.includes(value as WorldEntityType)
 }
 
-/** 自定义标记：接受 boolean 或 0 / 1，统一归一化为 0 / 1；其余非法返回 null。 */
-function readIsCustom(value: unknown): number | null {
-  if (value === true || value === 1) return 1
-  if (value === false || value === 0) return 0
-  return null
-}
-
 /** 写操作兜底：失败只记日志并返回 fallback，绝不向渲染层抛异常。 */
 function runWrite<T>(
   channel: string,
@@ -64,25 +57,19 @@ function runWrite<T>(
   }
 }
 
-/** 解析创建入参；必填缺失或字段非法返回 null。 */
+/** 解析创建入参；必填缺失或字段非法返回 null。用户创建强制为自定义分类（不信任渲染层）。 */
 function parseCreateInput(input: unknown): CreateWorldSubtypeInput | null {
   if (!isRecord(input)) return null
   if (typeof input.bookId !== 'string' || input.bookId.trim() === '') return null
   if (!isEntityType(input.entityType)) return null
   if (typeof input.name !== 'string' || input.name.trim() === '') return null
 
-  const isCustom = readIsCustom(input.isCustom)
-  if (isCustom === null) return null
-
   const parsed: CreateWorldSubtypeInput = {
     bookId: input.bookId,
     entityType: input.entityType,
     name: input.name.trim(),
-    isCustom
-  }
-  if (input.presetKey !== undefined) {
-    if (typeof input.presetKey !== 'string') return null
-    parsed.presetKey = input.presetKey
+    isCustom: 1,
+    presetKey: ''
   }
   if (input.sortOrder !== undefined) {
     if (!isNonNegativeInt(input.sortOrder)) return null
@@ -91,7 +78,7 @@ function parseCreateInput(input: unknown): CreateWorldSubtypeInput | null {
   return parsed
 }
 
-/** 解析更新补丁；字段非法或补丁为空返回 null。 */
+/** 解析更新补丁；字段非法、尝试修改路由键或补丁为空返回 null。 */
 function parseUpdatePatch(input: unknown): UpdateWorldSubtypePatch | null {
   if (!isRecord(input)) return null
   const patch: UpdateWorldSubtypePatch = {}
@@ -104,10 +91,7 @@ function parseUpdatePatch(input: unknown): UpdateWorldSubtypePatch | null {
     if (!isNonNegativeInt(input.sortOrder)) return null
     patch.sortOrder = input.sortOrder
   }
-  if (input.presetKey !== undefined) {
-    if (typeof input.presetKey !== 'string') return null
-    patch.presetKey = input.presetKey
-  }
+  if (input.presetKey !== undefined) return null
 
   return Object.keys(patch).length > 0 ? patch : null
 }

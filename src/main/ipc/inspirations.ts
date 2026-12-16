@@ -13,11 +13,12 @@ import {
   type InspirationCreatePayload,
   type InspirationUpdatePatch
 } from '../database/inspirations'
+import { createSanitizedIpcError } from './sanitizedError'
 
 /** 灵感域日志 scope。 */
 const log = logger.scope('inspiration')
 
-/** 写操作包装：执行数据库写并统一记录成功（debug）/ 失败（error）；失败原样抛出。 */
+/** 写操作包装：执行数据库写并统一记录成功（debug）/ 失败（error）；失败抛脱敏异常。 */
 function runWrite<T>(channel: string, context: Record<string, unknown>, fn: () => T): T {
   try {
     const result = fn()
@@ -25,7 +26,7 @@ function runWrite<T>(channel: string, context: Record<string, unknown>, fn: () =
     return result
   } catch (error) {
     log.error(`${channel} 失败`, { ...context, error })
-    throw error
+    throw createSanitizedIpcError()
   }
 }
 
@@ -125,7 +126,7 @@ function sanitizeUpdatePatch(value: unknown): InspirationUpdatePatch | undefined
 /**
  * 灵感域 IPC：通道前缀 `inspiration:`。
  *
- * 通道 → 入参 / 出参（非法入参回退安全默认，不抛异常；数据层校验失败抛错原样上抛）：
+ * 通道 → 入参 / 出参（非法入参回退安全默认，不抛异常；数据层失败记录日志后抛固定脱敏错误）：
  * - inspiration:list   (bookId: string, tag?: string) → InspirationRow[]
  *   （`updated_at DESC, id DESC`；`tag` 非空时只返回带该标签的条目，
  *    非法 / 超长标签回空数组）

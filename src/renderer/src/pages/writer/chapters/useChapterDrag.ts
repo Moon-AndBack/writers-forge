@@ -24,9 +24,6 @@ import type { ChapterRow, VolumeRow } from './chapterTree'
  *   失败由调用方回滚（reload 恢复真实序）；Esc / 无效落点取消。
  */
 
-/** 单条拖拽命中判定所需的段上下文（`items` = 当前卷章列表，段换算在 hook 内做）。 */
-export type DragSegmentContext = DragContext<ChapterRow>
-
 export interface UseChapterDragOptions {
   /** 同卷拖拽落库：松手时调用（调用方负责 reorder + reload + 失败回滚）。 */
   onReorder: (id: number, targetIndex: number) => void

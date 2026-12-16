@@ -35,7 +35,7 @@ function parseLastChapterId(raw: string | null | undefined): number | null {
 export interface ChapterWorkspace {
   /** 未删除章（后端顺序：按卷分组、组内 pin 段序）。 */
   chapters: ChapterRow[]
-  /** 章节树是否仍在首次加载。 */
+  /** 章节树 / 上次选中恢复是否仍在首次加载。 */
   chaptersLoading: boolean
   /** 章节树读取失败信息（`null` = 正常）。 */
   chaptersLoadError: unknown | null
@@ -82,7 +82,11 @@ export interface ChapterWorkspace {
  *
  * `onTrashChanged` 为页面层附加刷新入口（回收站还原 / 物理删除同时影响共享卷池与挂卷大纲行）。
  */
-export function useChapterWorkspace(bookId: string, onTrashChanged?: () => void): ChapterWorkspace {
+export function useChapterWorkspace(
+  bookId: string,
+  onTrashChanged?: () => void,
+  enabled = true
+): ChapterWorkspace {
   // 章节树接库：仅章（卷读写已剥离至共享卷源）+ 状态切换（两态）+ 增删改 / pin / 重排（v2）。
   const {
     chapters,
@@ -96,7 +100,7 @@ export function useChapterWorkspace(bookId: string, onTrashChanged?: () => void)
     setChapterPin,
     reorderChapter,
     moveChapter
-  } = useChapterTree(bookId)
+  } = useChapterTree(bookId, enabled)
   // 用户显式选中的章节 id（null = 尚未选择）。与所属书绑定：切书即视为未选中，
   // 避免上一本书的 id 在新书列表到达前短暂命中 / 被写进新书的「上次章节」键。
   const [selection, setSelection] = useState<{ bookId: string; id: number | null }>({
@@ -120,7 +124,9 @@ export function useChapterWorkspace(bookId: string, onTrashChanged?: () => void)
   const restoreReady = restored !== null && restored.bookId === bookId
 
   // 挂载 / 切书：异步读回上次打开的章；读失败 / 无记录 / 值非法都按 null 处理（回退默认章）。
+  // 同一 `enabled` 门控：未启用且当前书尚未恢复时不读；已恢复过则保活（切回不重复读）。
   useEffect(() => {
+    if (!enabled || restoreReady) return undefined
     let cancelled = false
     void (async () => {
       let id: number | null = null
@@ -134,7 +140,7 @@ export function useChapterWorkspace(bookId: string, onTrashChanged?: () => void)
     return () => {
       cancelled = true
     }
-  }, [bookId])
+  }, [bookId, enabled, restoreReady])
 
   // 默认选中章节：首个普通章（否则首个章）。派生而非 effect，避免 setState-in-effect；
   // 若已选章节被删除（不在列表中）同样回退默认，保证选中始终有效。
@@ -290,7 +296,8 @@ export function useChapterWorkspace(bookId: string, onTrashChanged?: () => void)
 
   return {
     chapters,
-    chaptersLoading,
+    // 并入选中恢复就绪态：左栏等数据源与选中恢复都完成后才播种展开项。
+    chaptersLoading: chaptersLoading || !restoreReady,
     chaptersLoadError,
     reloadChapters: reload,
     setStatus,

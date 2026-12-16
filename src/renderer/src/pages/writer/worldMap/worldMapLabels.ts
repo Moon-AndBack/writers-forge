@@ -5,7 +5,6 @@
  * 节点卡、簇标题与右侧详情共用，避免各组件各写一份 `t()` 分支。
  */
 import type { WorldGraphEntityType, WorldGraphGroup } from './worldGraph'
-import type { WorldGraphClusterKind } from './worldGraphLayout'
 
 export const WORLD_MAP_TYPE_LABEL_KEYS = {
   worldview: 'typeWorldview',
@@ -20,9 +19,3 @@ export const WORLD_MAP_GROUP_LABEL_KEYS = {
   character: 'groupCharacter',
   other: 'groupOther'
 } as const satisfies Record<WorldGraphGroup, string>
-
-export const WORLD_MAP_CLUSTER_LABEL_KEYS = {
-  worldview: 'clusterWorldview',
-  faction: 'clusterFaction',
-  unassigned: 'clusterUnassigned'
-} as const satisfies Record<WorldGraphClusterKind, string>

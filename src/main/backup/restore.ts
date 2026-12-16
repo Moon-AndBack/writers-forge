@@ -2,11 +2,17 @@ import { app } from 'electron'
 import { copyFileSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { copyFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
-import { closeDb, getDatabasePath, getDb } from '../database'
+import { shutdownDatabase, getDatabasePath, getDb } from '../database'
 import { logger } from '../logger'
 import { isBackupRunning } from '../onedrive/backup'
 import { safeError, safePath } from '../onedrive/logSafe'
-import { buildBackupFolderName, getBackupDir, SNAPSHOT_FILE_NAME, writeBackupMeta } from './paths'
+import {
+  buildBackupFolderName,
+  buildFolderSuffix,
+  getBackupDir,
+  SNAPSHOT_FILE_NAME,
+  writeBackupMeta
+} from './paths'
 import {
   formatTimestamp,
   removeDirectoryQuietly,
@@ -22,10 +28,10 @@ import { finishBackupJob, tryStartBackupJob } from './lock'
  *
  * 严格按序（任一步失败都不返回成功）：
  * 1. `isBackupRunning()` / 本地任务锁拒绝并发；
- * 2. 候选文件只读校验（后缀、`quick_check`、核心表）；
- * 3. 异步复制到 `<userData>/restore-staging.db`，并二次校验；
+ * 2. 候选文件后缀校验；
+ * 3. 异步复制到 `<userData>/restore-staging.db`，并对落位副本只读校验一次（`quick_check`、核心表）；
  * 4. 创建恢复前安全副本文件夹（`kind = pre-restore`），失败即中止；
- * 5. `closeDb()`；
+ * 5. `shutdownDatabase()`（停止章节搜索 worker 后关闭主连接）；
  * 6. 删除 `writers-forge.db-wal` / `-shm`；
  * 7. `renameSync` staging → 正式库，失败回退 `copyFileSync`；
  * 8. 重新 `getDb()`（触发迁移）验证，失败用安全副本回滚；
@@ -39,6 +45,9 @@ const log = logger.scope('backup:restore')
 
 /** 恢复中转文件名（位于 userData，与正式库同卷，保证 rename 原子替换）。 */
 const STAGING_FILE_NAME = 'restore-staging.db'
+
+/** 安全副本文件夹名冲突时最多尝试次数（与本地备份创建口径一致）。 */
+const MAX_SAFE_COPY_ATTEMPTS = 8
 
 function getStagingPath(): string {
   return join(app.getPath('userData'), STAGING_FILE_NAME)
@@ -68,9 +77,9 @@ function removeSidecars(databasePath: string): boolean {
  * 侧车删不掉时**不得**覆盖正式库（旧 WAL 混入新库会损坏数据），直接中止回滚。
  * 回滚本身失败只记 error，不掩盖调用方的 `restore_failed`。
  */
-function rollbackFromSafeCopy(safeCopyPath: string, databasePath: string): void {
+async function rollbackFromSafeCopy(safeCopyPath: string, databasePath: string): Promise<void> {
   try {
-    closeDb()
+    await shutdownDatabase()
   } catch (error) {
     log.warn('回滚前关闭数据库失败', { error: safeError(error) })
   }
@@ -100,22 +109,14 @@ async function runRestore(sourcePath: string): Promise<BackupRestoreResult> {
   // 清理上次异常中断可能留下的 staging（best-effort）。
   await removeFileQuietly(stagingPath)
 
-  // 2. 候选文件校验：后缀 + 只读打开 + quick_check + 核心表。
+  // 2. 候选文件后缀校验（内容与核心表校验在 staging 落位副本上只做一次）。
   if (extname(sourcePath).toLowerCase() !== BACKUP_EXTENSION) {
     log.warn('恢复候选文件扩展名非法', { filePath: safePath(sourcePath) })
     return { ok: false, code: 'invalid_file' }
   }
 
-  const candidate = verifyDatabaseFile(sourcePath)
-  if (!candidate.ok) {
-    log.warn('恢复候选文件校验未通过', {
-      filePath: safePath(sourcePath),
-      code: candidate.code
-    })
-    return candidate
-  }
-
-  // 3. 异步复制到 staging，避免阻塞主进程；复制后再校验一次，防止复制期间被改。
+  // 3. 异步复制到 staging，避免阻塞主进程；只对最终落位的 staging 副本校验一次，
+  //    同时覆盖复制期间被改的风险，避免同一候选文件同步 quick_check 两次。
   try {
     await copyFile(sourcePath, stagingPath)
   } catch (error) {
@@ -132,30 +133,51 @@ async function runRestore(sourcePath: string): Promise<BackupRestoreResult> {
   }
 
   // 4. 恢复前安全副本：失败必须中止，绝不在没有回滚点的情况下替换正式库。
-  const safeTimestamp = formatTimestamp(new Date())
-  const safeFolder = buildBackupFolderName({ timestamp: safeTimestamp, name: '' })
-  const safeFolderPath = join(getBackupDir(), safeFolder)
-  const safeCopyPath = join(safeFolderPath, SNAPSHOT_FILE_NAME)
+  const safeNow = new Date()
+  const safeTimestamp = formatTimestamp(safeNow)
+  let safeFolderPath = ''
+  let safeCopyPath = ''
+  let safeFolderCreated = false
   try {
-    mkdirSync(safeFolderPath, { recursive: true })
+    const backupDir = getBackupDir()
+    for (let attempt = 1; attempt <= MAX_SAFE_COPY_ATTEMPTS; attempt += 1) {
+      const candidate = buildBackupFolderName({
+        timestamp: safeTimestamp,
+        name: '',
+        suffix: buildFolderSuffix(safeNow)
+      })
+      const candidatePath = join(backupDir, candidate)
+      try {
+        // 非递归 mkdir 为排他创建：已存在同名目录时抛 EEXIST，绝不覆盖已有备份。
+        mkdirSync(candidatePath)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') continue
+        throw error
+      }
+      safeFolderPath = candidatePath
+      safeCopyPath = join(safeFolderPath, SNAPSHOT_FILE_NAME)
+      safeFolderCreated = true
+      break
+    }
+    if (!safeFolderCreated) throw new Error('No unique safe copy folder name available')
     await getDb().backup(safeCopyPath)
     const safeSize = statSync(safeCopyPath).size
     writeBackupMeta(safeFolderPath, {
       name: '',
-      createdAt: new Date().toISOString(),
+      createdAt: safeNow.toISOString(),
       kind: 'pre-restore',
       size: safeSize
     })
   } catch (error) {
     log.error('创建恢复前安全副本失败，已中止恢复', { error: safeError(error) })
-    await removeDirectoryQuietly(safeFolderPath)
+    if (safeFolderCreated) await removeDirectoryQuietly(safeFolderPath)
     await removeFileQuietly(stagingPath)
     return { ok: false, code: 'safe_copy_failed' }
   }
 
-  // 5. 关闭正式库连接。
+  // 5. 停止章节搜索 worker 并关闭正式库连接（worker 只读连接会占用库文件）。
   try {
-    closeDb()
+    await shutdownDatabase()
   } catch (error) {
     log.error('关闭数据库失败，已中止恢复', { error: safeError(error) })
     await removeFileQuietly(stagingPath)
@@ -184,7 +206,7 @@ async function runRestore(sourcePath: string): Promise<BackupRestoreResult> {
       } catch (removeError) {
         log.warn('清理 staging 失败', { error: safeError(removeError) })
       }
-      rollbackFromSafeCopy(safeCopyPath, databasePath)
+      await rollbackFromSafeCopy(safeCopyPath, databasePath)
       return { ok: false, code: 'restore_failed' }
     }
     try {
@@ -199,7 +221,7 @@ async function runRestore(sourcePath: string): Promise<BackupRestoreResult> {
     getDb()
   } catch (error) {
     log.error('恢复后数据库验证失败，开始回滚', { error: safeError(error) })
-    rollbackFromSafeCopy(safeCopyPath, databasePath)
+    await rollbackFromSafeCopy(safeCopyPath, databasePath)
     return { ok: false, code: 'restore_failed' }
   }
 

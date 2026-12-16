@@ -69,6 +69,9 @@ let writerRequested = false
 
 let initialized = false
 
+/** 语言切换序号：只允许最新一次请求真正改动 i18next。 */
+let localeChangeSeq = 0
+
 /** 动态加载 core 语言包并注入 i18next（幂等）；已注入则直接返回。 */
 async function ensureResources(locale: Locale): Promise<void> {
   if (loadedCoreLocales.has(locale)) return
@@ -131,8 +134,12 @@ export async function initI18n(locale: Locale): Promise<typeof i18n> {
  * 资源就位后切换，`useTranslation` 订阅者随之重渲染，当前页面所有 ns 均可用。
  */
 export async function changeLocale(next: Locale): Promise<void> {
+  const seq = ++localeChangeSeq
   await ensureResources(next)
+  // 较早请求若已被更新的切换取代，不再改动 i18next（避免旧结果覆盖最新语言）。
+  if (seq !== localeChangeSeq) return
   if (writerRequested) await ensureWriterNamespaces(next)
+  if (seq !== localeChangeSeq) return
   if (i18n.language !== next) await i18n.changeLanguage(next)
 }
 

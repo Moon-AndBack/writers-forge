@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { createLogger } from '@renderer/lib/log'
 import {
@@ -108,7 +108,11 @@ export interface PlotWorkspace {
  * 聚焦口径（`editing`）：右栏正文编辑器聚焦即「编辑中」、失焦即「非编辑中」，经
  * `reportEditing` 上提（仿 `reportDirty`），供标题栏工具栏按态显隐；不参与切换守卫判定。
  */
-export function usePlotWorkspace(bookId: string, activeTimelineId?: string | null): PlotWorkspace {
+export function usePlotWorkspace(
+  bookId: string,
+  activeTimelineId?: string | null,
+  enabled = true
+): PlotWorkspace {
   const {
     lines: allLines,
     scenes: allScenes,
@@ -122,7 +126,7 @@ export function usePlotWorkspace(bookId: string, activeTimelineId?: string | nul
     createScene: createPlotScene,
     updateScene: updatePlotScene,
     deleteScene: deletePlotScene
-  } = usePlotTree(bookId)
+  } = usePlotTree(bookId, enabled)
 
   // 按当前选中时间线过滤剧情线 / 场景：仅显示该时间线归属的剧情线及其下场景。
   // activeTimelineId 为空时回退全量（时间线未加载 / 无时间线兜底），避免首帧空白。
@@ -141,6 +145,7 @@ export function usePlotWorkspace(bookId: string, activeTimelineId?: string | nul
 
   // 未保存改动（右栏编辑器上报）。
   const [dirty, setDirty] = useState(false)
+  const dirtyRef = useRef(false)
   // 正文编辑器聚焦态（右栏编辑器上报；仅供标题栏工具栏按态显隐，不参与守卫判定）。
   const [editing, setEditing] = useState(false)
   // 保存入口：右栏表单挂载时写入（切换确认「保存」/ 关闭前 flush 据此落库当前草稿）。
@@ -152,6 +157,7 @@ export function usePlotWorkspace(bookId: string, activeTimelineId?: string | nul
   const [draftResetKey, setDraftResetKey] = useState(0)
 
   const reportDirty = useCallback((next: boolean): void => {
+    dirtyRef.current = next
     setDirty(next)
   }, [])
 
@@ -168,13 +174,23 @@ export function usePlotWorkspace(bookId: string, activeTimelineId?: string | nul
     setDraftResetKey((key) => key + 1)
   }, [reportDirty])
 
-  const { guard, pending, confirming, resolve } = useUnsavedGuard({
+  const { guard, pending, confirming, resolve, flush, clearPending } = useUnsavedGuard({
     dirty,
     save,
     discard: discardDraft
   })
   // 对外保持原 `guardSwitch` 名称 / void 签名（`boolean` 返回值可赋给 void 签名），调用点零改动。
   const guardSwitch = guard
+
+  // 离开写作页 / 换书：右栏编辑器随页面卸载，脏草稿会随卸载丢失——在装配清理阶段
+  // 先自动保存兜底（`saveRef` 不随表单卸载注销，仍能取到最后一笔草稿）；清脏避免重复回写。
+  useEffect(() => {
+    return () => {
+      clearPending()
+      if (dirtyRef.current) void flush()
+      reportDirty(false)
+    }
+  }, [bookId, clearPending, flush, reportDirty])
 
   const activeLineId =
     selectedLineId !== null && lines.some((row) => row.id === selectedLineId)

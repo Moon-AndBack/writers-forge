@@ -211,7 +211,7 @@ schema 目录下 19 个文件承载 47 张表；`settings` / `books` / `book_cov
 
 ## 9. 诊断层
 
-`diagnostics/expected.ts` 是**设计一侧的唯一真源**，导出 `EXPECTED_TABLES`（51 项，含逐表列清单）与 `EXPECTED_INDEXES`（46 个命名索引），并聚合 4 个分片：
+`diagnostics/expected.ts` 是**设计一侧的唯一真源**，导出 `EXPECTED_TABLES`（51 项，含逐表列清单）与 `EXPECTED_INDEXES`（51 个命名索引），并聚合 4 个分片：
 
 - `expectedWorldSubtypes.ts`：1 表 + 1 索引；
 - `expectedWorldviewSubtypes.ts`：5 表；
@@ -220,7 +220,7 @@ schema 目录下 19 个文件承载 47 张表；`settings` / `books` / `book_cov
 
 比对是**严格相等**（`diagnostics/structure.ts`）：表 / 列 / 索引缺失与多出**都**报问题（`structure.missingTable` / `extraTable` / `missingColumn` / `extraColumn` / `missingIndex` / `extraIndex`）。只比索引**名**集合，不比定义；`sqlite_%` 自动对象被过滤（`sqlite_sequence`、`sqlite_autoindex_*` 不算问题）。
 
-索引计数：基础清单 42 + 违禁词库 2 = 44，加 `world_subtypes` 1、`world_custom` 1 = **46**。
+索引计数：基础清单 47 + 违禁词库 2 = 49，加 `world_subtypes` 1、`world_custom` 1 = **51**。
 
 DDL 变更同步清单（缺一即被自检误报）：
 

@@ -142,7 +142,7 @@
 .wf-select__option.is-selected {
   color: var(--brand);
   font-weight: 600;
-  background: color-mix(in srgb, var(--brand) 12%, var(--pane));
+  background: color-mix(in srgb, var(--brand) var(--select-tint), var(--pane));
 }
 .wf-select__option.is-disabled {
   color: var(--text-mute);

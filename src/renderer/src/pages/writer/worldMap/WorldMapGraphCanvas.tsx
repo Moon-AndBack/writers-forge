@@ -8,9 +8,6 @@ import { WORLD_MAP_GROUP_LABEL_KEYS, WORLD_MAP_TYPE_LABEL_KEYS } from './worldMa
 import { buildWorldMapCanvasModel } from './worldMapCanvas'
 import { useRelationLabels } from '../dossier/useRelationLabels'
 
-/** 画布命令式接口：搜索 / 详情对端定位调用 `centerOnNode`。 */
-export type WorldMapGraphCanvasHandle = CanvasGraphHandle
-
 export interface WorldMapGraphCanvasProps {
   graph: WorldGraph
   /** 当前书籍 id；仅用于本次会话的拖拽位置缓存 key。 */
@@ -34,7 +31,7 @@ export interface WorldMapGraphCanvasProps {
  * 引擎承担；未连线节点由引擎收入底部托盘并按类型分组；本组件只负责把
  * `worldMap` 与 `dossier` 的文案注入模型。
  *
- * 旧 DOM 节点卡、SVG 边、簇背景与本地拖拽覆盖已从本视图移除（文件暂留待清理）。
+ * 旧 DOM 节点卡、SVG 边、簇背景与本地拖拽覆盖已移除，节点与边均由 `CanvasGraph` 绘制。
  * `ref` 直接透传 `CanvasGraphHandle`，页面搜索定位仍调用 `centerOnNode(id)`。
  */
 const WorldMapGraphCanvas = forwardRef<CanvasGraphHandle, WorldMapGraphCanvasProps>(

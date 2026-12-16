@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, IconButton, Segmented } from '../../../components/ui'
 import SearchReplacePopup from '../../../components/search/SearchReplacePopup'
@@ -87,9 +88,13 @@ export default function ChaptersSearchView({
     replaceAll
   } = controller
 
+  const chaptersById = useMemo(
+    () => new Map(chapters.map((row) => [row.id, row] as const)),
+    [chapters]
+  )
   const hasQuery = query.trim() !== ''
   const titleOf = (hit: ChapterSearchHit): string => {
-    const chapter = chapters.find((row) => row.id === hit.chapterId)
+    const chapter = chaptersById.get(hit.chapterId)
     return chapter ? labels.chapterLabel(chapter) : hit.chapterTitle
   }
 

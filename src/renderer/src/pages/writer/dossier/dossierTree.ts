@@ -141,20 +141,6 @@ export function isReverseRelation(
 }
 
 /**
- * 世界观五种预设子类的**展示顺序**（数据常量，不译；名称与 `world_subtypes` 预设一致）。
- *
- * 第 4 批起子类真源为分类表（`worldSubtype:list`），本常量只用于卡片分组的稳定排序：
- * 先按本顺序输出五类，再按出现顺序输出自定义类，未分类最后。
- */
-export const WORLDVIEW_SUBTYPES: readonly string[] = [
-  '世界概况',
-  '地理环境',
-  '文化背景',
-  '种族生物',
-  '经济体系'
-]
-
-/**
  * 模块 → 是否显示子类选择器。
  *
  * 世界观 / 角色 / 势力 / 物品功法可选子类（选项来自分类表，可新增自定义子类）；
@@ -262,6 +248,10 @@ export interface DossierWorkspace {
   detail: DossierDetail | null
   /** 选中行已定但详情尚未回填（渲染层据此跳过空态，避免切换闪帧）。 */
   detailPending: boolean
+  /** 当前选中行详情读取失败（与空态区分；命中时渲染共享错误态 + 重试）。 */
+  detailLoadError: boolean
+  /** 重试当前选中行详情读取（重新拉取详情与关系）。 */
+  retryDetail: () => void
   /** 是否仍在首次加载（当前域尚未拉过一次）。 */
   loading: boolean
   /** 当前域列表读取失败（列表为空时渲染错误态 + 重试，而非空态）。 */
@@ -323,6 +313,10 @@ export interface DossierBundle {
   detail: DossierDetail | null
   /** 选中行已定但详情尚未回填（渲染层据此跳过空态，避免切换闪帧）。 */
   detailPending: boolean
+  /** 当前选中行详情读取失败（与空态区分；命中时渲染共享错误态 + 重试）。 */
+  detailLoadError: boolean
+  /** 重试当前选中行详情读取（重新拉取详情与关系）。 */
+  retryDetail: () => void
   /** 是否仍在首次加载（当前域尚未拉过一次）。 */
   loading: boolean
   /** 当前域列表读取失败（列表为空时渲染错误态 + 重试，而非空态）。 */

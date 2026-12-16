@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { Editor } from '@tiptap/core'
 import type { TFunction } from 'i18next'
@@ -50,9 +50,12 @@ export interface UseAiPanelComposerInput {
   t: TFunction<'ai'>
 }
 
-/** 统一输入区的状态与动作（受控给 `AiComposer` / `AiControls`）。 */
+/** 统一输入区的状态与动作（输入草稿经订阅通道交给 `AiComposer`，按键不触发 `AiPanel` 重渲染）。 */
 export interface AiPanelComposerState {
-  input: string
+  /** 订阅输入草稿变化（供 `AiComposer` 走 `useSyncExternalStore`）。 */
+  subscribeInput: (listener: () => void) => () => void
+  /** 读取当前草稿快照（原始值，可直接作为 `useSyncExternalStore` 的 getSnapshot）。 */
+  getInputSnapshot: () => string
   setInput: (value: string) => void
   action: AiComposeAction
   setAction: (value: AiComposeAction) => void
@@ -64,8 +67,8 @@ export interface AiPanelComposerState {
   handleCarrySelectionChange: (checked: boolean) => void
   handleSend: () => void
   handleComposerKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void
-  /** 非生成 / 整理 / 载入态，且有输入或有携带内容时可用。 */
-  canSend: boolean
+  /** 非生成 / 整理 / 载入态，且有输入或有携带内容时可用（按当前草稿求值）。 */
+  canSendForInput: (input: string) => boolean
   /** 上下文携带提示（已翻译）。 */
   carryHint: string
   actionOptions: SelectOption[]
@@ -87,7 +90,22 @@ export function useAiPanelComposer(input: UseAiPanelComposerInput): AiPanelCompo
   const { selectionChars, totalChars, selectionRange, editorFocused } = metrics
 
   const [action, setAction] = useState<AiComposeAction>('polish')
-  const [inputText, setInput] = useState('')
+  /** 输入框当前草稿（真源）：变更只通知输入区订阅者；发送被拒时据此判断是否已有后续输入。 */
+  const inputRef = useRef('')
+  /** 输入区订阅者：按键只重渲染订阅的 `AiComposer`，不触发 `AiPanel` 重渲染。 */
+  const inputListenersRef = useRef(new Set<() => void>())
+  const subscribeInput = useCallback((listener: () => void): (() => void) => {
+    inputListenersRef.current.add(listener)
+    return () => {
+      inputListenersRef.current.delete(listener)
+    }
+  }, [])
+  const getInputSnapshot = useCallback((): string => inputRef.current, [])
+  const setInput = useCallback((value: string): void => {
+    if (inputRef.current === value) return
+    inputRef.current = value
+    for (const listener of [...inputListenersRef.current]) listener()
+  }, [])
   const [carryFull, setCarryFull] = useState(false)
   const [carrySelection, setCarrySelection] = useState(true)
   const [carryBuiltin, setCarryBuiltin] = useState(true)
@@ -116,7 +134,8 @@ export function useAiPanelComposer(input: UseAiPanelComposerInput): AiPanelCompo
   const handleSend = (): void => {
     if (generating || compressing || hydrating || sessionsLoading || chapterId === null) return
 
-    const text = inputText.trim()
+    const currentInput = inputRef.current
+    const text = currentInput.trim()
     const hasContext = carryFull ? totalChars > 0 : carrySelection ? selectionChars > 0 : false
     if (text === '' && !hasContext) return
 
@@ -135,7 +154,7 @@ export function useAiPanelComposer(input: UseAiPanelComposerInput): AiPanelCompo
           ? { kind: 'full' as const, text: fullLabel }
           : { kind: 'selection' as const, text: context }
         : undefined
-    const draft = inputText
+    const draft = currentInput
     setInput('')
     void send({
       action,
@@ -147,7 +166,8 @@ export function useAiPanelComposer(input: UseAiPanelComposerInput): AiPanelCompo
       ...(attach !== undefined ? { attach } : {}),
       ...(carryBuiltin ? { bookContext } : {})
     }).then((accepted) => {
-      if (!accepted) setInput(draft)
+      // 等待期间用户已输入新内容时不覆盖：仅输入框仍为空时恢复被拒的草稿。
+      if (!accepted && inputRef.current === '') setInput(draft)
     })
   }
 
@@ -158,11 +178,11 @@ export function useAiPanelComposer(input: UseAiPanelComposerInput): AiPanelCompo
     handleSend()
   }
 
-  const canSend =
+  const canSendForInput = (value: string): boolean =>
     !compressing &&
     !hydrating &&
     !sessionsLoading &&
-    (inputText.trim() !== '' ||
+    (value.trim() !== '' ||
       (carryFull ? totalChars > 0 : carrySelection ? selectionChars > 0 : false))
 
   const carryHint = carryFull
@@ -179,7 +199,8 @@ export function useAiPanelComposer(input: UseAiPanelComposerInput): AiPanelCompo
   ]
 
   return {
-    input: inputText,
+    subscribeInput,
+    getInputSnapshot,
     setInput,
     action,
     setAction,
@@ -191,7 +212,7 @@ export function useAiPanelComposer(input: UseAiPanelComposerInput): AiPanelCompo
     handleCarrySelectionChange,
     handleSend,
     handleComposerKeyDown,
-    canSend,
+    canSendForInput,
     carryHint,
     actionOptions
   }

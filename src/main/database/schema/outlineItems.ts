@@ -69,4 +69,10 @@ export function createOutlineItemsSchema(db: Database.Database): void {
     CREATE UNIQUE INDEX IF NOT EXISTS idx_outline_items_volume_scope
       ON outline_items(volume_id) WHERE scope = 'volume' AND deleted_at IS NULL
   `)
+  // 取号（`nextOutlineItemSortOrder`）含软删行，无法命中上方带 `deleted_at IS NULL` 的部分索引；
+  // 全量排序索引覆盖 `book_id` + `volume_id`（含 `IS NULL`）+ `scope = 'entry'` 的取最大序查询。
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_outline_items_sort_all
+      ON outline_items(book_id, volume_id, scope, sort_order)
+  `)
 }

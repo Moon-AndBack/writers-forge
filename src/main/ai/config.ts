@@ -77,13 +77,45 @@ function keysFor(provider: AiProviderId): ProviderKeys {
  *
  * 时序约束：`safeStorage` 只能在 `app.whenReady()` 之后使用，因此这里**每次调用**
  * 都延迟判断（模块顶层不触碰 `safeStorage`），并显式检查 `app.isReady()`。
+ *
+ * Linux 例外：`safeStorage` 可能退化为 `basic_text` 后端（仅 base64 混淆，等同明文），
+ * 此时 `isEncryptionAvailable()` 仍返回 true。必须显式识别并按「不可用」处理，
+ * 否则 AI 密钥会以可逆伪密文落盘；其它平台不受影响。
  */
 function isEncryptionAvailable(): boolean {
   if (!app.isReady()) return false
   try {
-    return safeStorage.isEncryptionAvailable()
+    if (!safeStorage.isEncryptionAvailable()) return false
+    return !isInsecureStorageBackend()
   } catch {
     // 个别平台在未完成初始化时会抛错，按「不可用」处理，绝不降级为明文。
+    return false
+  }
+}
+
+/**
+ * 是否处于 Linux 的弱加密后端（`basic_text`）。
+ *
+ * 与 OneDrive 凭据模块的检测保持一致：`getSelectedStorageBackend()` 仅 Linux 有效
+ * 且属较新 API，非 Linux 直接返回 false，调用前做存在性守卫以兼容旧版运行时。
+ */
+function isInsecureStorageBackend(): boolean {
+  if (process.platform !== 'linux') return false
+  try {
+    if (!('getSelectedStorageBackend' in safeStorage)) return false
+    return safeStorage.getSelectedStorageBackend() === 'basic_text'
+  } catch {
+    // 初始化未完成 / 运行时缺失时按既有逻辑（已可加密）处理，避免误伤。
+    return false
+  }
+}
+
+/** Base URL 必须为合法 URL 且协议仅限 http / https（空值由调用方按清除语义处理）。 */
+function isHttpBaseUrl(value: string): boolean {
+  try {
+    const protocol = new URL(value).protocol
+    return protocol === 'http:' || protocol === 'https:'
+  } catch {
     return false
   }
 }
@@ -190,6 +222,14 @@ export function setAiConfig(patch: AiConfigPatch): AiConfigUpdateResult {
 
   const provider = patch.provider ?? readProvider()
   const keys = keysFor(provider)
+
+  // 运行时兜底：写入任何字段前拒绝非 http(s) 的非法 Base URL，避免污染 settings。
+  if (patch.baseUrl !== undefined) {
+    const raw = patch.baseUrl.trim()
+    if (raw && !isHttpBaseUrl(raw)) {
+      throw new TypeError('非法的 AI Base URL')
+    }
+  }
 
   if (patch.provider !== undefined) {
     setSetting(AI_KEYS.provider, provider)

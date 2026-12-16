@@ -142,18 +142,17 @@ export function migrateWorldEntityPowerSystemType(instance: Database.Database): 
       // 第 4 批：新库 DDL 已无 `sub_type` 文本列，但本迁移必须把老文本搬到新表，
       // 交由 `worldEntitiesDropSubTypeText.ts` 回填 `subtype_id` 后再删列，故显式要求保留。
       instance.exec(worldEntitiesTableDdl('world_entities_new', { legacySubType: true }))
-      // 注：简介列 `summary` 已下线（见 `worldEntitiesDropSummary.ts`），
-      // 本迁移为已执行历史逻辑，保持原列清单不变，不追改。
+      // 简介列 `summary` 已下线（见 `worldEntitiesDropSummary.ts`），不复制，历史数据丢弃。
       instance.exec(`
         INSERT INTO world_entities_new
-          (id, uuid, book_id, entity_type, sub_type, name, summary, revision,
+          (id, uuid, book_id, entity_type, sub_type, name, revision,
            created_at, updated_at, deleted_at)
         SELECT id, uuid, book_id,
                CASE
                  WHEN entity_type = 'worldview' AND sub_type = '境界体系' THEN 'power_system'
                  ELSE entity_type
                END,
-               sub_type, name, summary, revision,
+               sub_type, name, revision,
                created_at, updated_at, deleted_at
         FROM world_entities
       `)

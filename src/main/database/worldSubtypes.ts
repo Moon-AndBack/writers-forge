@@ -66,7 +66,7 @@ export interface CreateWorldSubtypeInput {
   sortOrder?: number
 }
 
-/** 更新子类补丁：仅支持名称 / 排序 / 路由键。 */
+/** 更新子类补丁：仅支持名称 / 排序（`presetKey` 保留字段，传入即拒绝）。 */
 export interface UpdateWorldSubtypePatch {
   name?: string
   sortOrder?: number
@@ -260,8 +260,9 @@ export function createWorldSubtype(input: CreateWorldSubtypeInput): WorldSubtype
 /**
  * 按名称取分类 id；不存在则新建一条**自定义**分类（种子 / 迁移专用，幂等）。
  *
- * 与 `createWorldSubtype` 的区别：重名时不抛唯一约束异常，而是复用既有行
- * （含已软删的同名行 —— 唯一键不区分软删，老库可能存在），保证播种 / 回填不中断。
+ * 与 `createWorldSubtype` 的区别：重名时不抛唯一约束异常，而是复用既有行；
+ * 同名行已软删时同步复活（保留其 `is_custom` / `preset_key`，只更新排序），
+ * 保证播种 / 回填不中断且不会把实体挂到软删分类上。
  */
 export function ensureCustomSubtypeByName(
   bookId: string,
@@ -293,23 +294,38 @@ export function ensureCustomSubtypeByName(
     .run(bookId, entityType, name, nextSort.next)
   if (Number(result.changes) > 0) return Number(result.lastInsertRowid)
 
-  // 唯一键冲突：同名行已存在（可能已软删），复用其 id。
+  // 唯一键冲突：同名行已软删（未软删行已在上方提前返回），同步复活并复用其 id。
   const existing = db
     .prepare(
       `SELECT id FROM world_subtypes
-       WHERE book_id = ? AND entity_type = ? AND name = ?
+       WHERE book_id = ? AND entity_type = ? AND name = ? AND deleted_at IS NOT NULL
        ORDER BY id LIMIT 1`
     )
     .get(bookId, entityType, name) as { id: number } | undefined
   if (!existing) throw new Error('Failed to resolve or create world subtype')
+  db.prepare(
+    `UPDATE world_subtypes
+     SET deleted_at = NULL, sort_order = @sortOrder, updated_at = ${NOW}
+     WHERE id = @id`
+  ).run({ id: existing.id, sortOrder: nextSort.next })
   return existing.id
 }
 
-/** 更新子类（名称 / 排序 / 路由键）；不存在 / 已软删 / 空补丁返回 null。 */
+/** 更新子类（仅名称 / 排序）；不存在 / 已软删 / 预设行 / 改路由键返回 null。 */
 export function updateWorldSubtype(
   id: number,
   patch: UpdateWorldSubtypePatch
 ): WorldSubtypeRow | null {
+  if (patch.presetKey !== undefined) return null
+  const db = getDb()
+  const target = db
+    .prepare(
+      `SELECT is_custom AS isCustom FROM world_subtypes
+       WHERE id = ? AND deleted_at IS NULL`
+    )
+    .get(id) as { isCustom: number } | undefined
+  if (!target || target.isCustom !== 1) return null
+
   const sets: string[] = []
   const params: Record<string, unknown> = { id }
   if (patch.name !== undefined) {
@@ -320,14 +336,14 @@ export function updateWorldSubtype(
     sets.push('sort_order = @sortOrder')
     params.sortOrder = patch.sortOrder
   }
-  if (patch.presetKey !== undefined) {
-    sets.push('preset_key = @presetKey')
-    params.presetKey = patch.presetKey
-  }
   if (sets.length === 0) return getWorldSubtype(id)
+
   sets.push(`updated_at = ${NOW}`)
-  const result = getDb()
-    .prepare(`UPDATE world_subtypes SET ${sets.join(', ')} WHERE id = @id AND deleted_at IS NULL`)
+  const result = db
+    .prepare(
+      `UPDATE world_subtypes SET ${sets.join(', ')}
+       WHERE id = @id AND deleted_at IS NULL AND is_custom = 1`
+    )
     .run(params)
   return Number(result.changes) > 0 ? getWorldSubtype(id) : null
 }

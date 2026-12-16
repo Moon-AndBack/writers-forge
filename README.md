@@ -85,9 +85,9 @@ _深色主题写作页：卷 / 章树、正文实体高亮、右侧实体卡与�
 
 ## 下载与安装
 
-当前版本：**v1.1.0**（2026-12-08）· [GitHub Releases](https://github.com/Moon-AndBack/writers-forge/releases/tag/v1.1.0)
+当前版本：**v1.2.0**（2026-12-16）· [GitHub Releases](https://github.com/Moon-AndBack/writers-forge/releases/tag/v1.2.0)
 
-- **安装包**：`writers-forge-1.1.0-setup.exe`
+- **安装包**：`writers-forge-1.2.0-setup.exe`
 - **平台**：Windows 10 / 11（x64）
 - **数据位置**：书稿与设定默认保存在本机用户数据目录，升级或卸载前建议先做一次本地备份。
 

@@ -69,11 +69,6 @@ export function normalizeWindowMaterial(value: unknown): WindowMaterial | null {
   return null
 }
 
-/** 类型守卫：仅接受三档用户可见取值。 */
-export function isWindowMaterial(value: unknown): value is WindowMaterial {
-  return value === 'acrylic' || value === 'mica' || value === 'none'
-}
-
 /**
  * 当前系统是否支持窗口材质（Electron 限制：仅 Windows 11 22H2+，build ≥ 22621）。
  *

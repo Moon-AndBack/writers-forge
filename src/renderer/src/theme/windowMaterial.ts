@@ -32,11 +32,6 @@ export function normalizeWindowMaterialSetting(value: unknown): WindowMaterialSe
   return null
 }
 
-/** 类型守卫：仅接受三档合法取值。 */
-export function isWindowMaterialSetting(value: unknown): value is WindowMaterialSetting {
-  return value === 'acrylic' || value === 'mica' || value === 'none'
-}
-
 export interface WindowMaterialContextValue {
   /** 实际生效的材质：系统不支持时恒为 'none'（三档选择同步置灰） */
   material: WindowMaterialSetting

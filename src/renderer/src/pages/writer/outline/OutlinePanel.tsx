@@ -122,11 +122,11 @@ export default function OutlinePanel({
     return volume.kind === 'group' ? `g${volume.id}` : `v${volume.id}`
   }, [activeSelection, volumes, chapters])
 
-  // 首次数据就绪时播种：仅展开当前编辑项所属卷 / 分组。
+  // 大纲条目树与可见卷均就绪（`loading`）后再播种：仅展开当前编辑项所属卷 / 分组。
   useEffect(() => {
-    if (volumes.length === 0 && chapters.length === 0) return
+    if (loading) return
     seedOnce(activeExpandKey === null ? [] : [activeExpandKey])
-  }, [volumes.length, chapters.length, activeExpandKey, seedOnce])
+  }, [loading, activeExpandKey, seedOnce])
 
   // 当前编辑项变化时跟随展开（保留其它项原展开态，不强制折叠）；数据刷新不触发。
   const lastActiveExpandKey = useRef<string | null>(null)
@@ -320,37 +320,39 @@ export default function OutlinePanel({
                   >
                     <div className="chapters">
                       <div className="chapters-inner">
-                        <div className="outline-chapters-list">
-                          {group.chapters.map((chapter) => (
-                            <div key={chapter.id}>
-                              {dropBeforeId === chapter.id && (
-                                <div className="drop-line" aria-hidden="true" />
-                              )}
-                              <OutlineChapterRowItem
-                                item={chapter}
-                                active={
-                                  activeSelection?.kind === 'entry' &&
-                                  chapter.id === activeSelection.id
-                                }
-                                dragging={chapter.id === drag.draggingId}
-                                registerRow={registerRow}
-                                dragHandle={{
-                                  onPointerDown: (event, target) =>
-                                    drag.onPointerDown(event, target, {
-                                      items: group.chapters,
-                                      rowRefs
-                                    }),
-                                  onPointerMove: drag.onPointerMove,
-                                  onPointerUp: drag.onPointerUp,
-                                  onPointerCancel: drag.onPointerCancel
-                                }}
-                                onSelect={selectEntry}
-                                onDelete={requestDeleteChapter}
-                              />
-                            </div>
-                          ))}
-                          {dropAtEnd && <div className="drop-line" aria-hidden="true" />}
-                        </div>
+                        {open && (
+                          <div className="outline-chapters-list">
+                            {group.chapters.map((chapter) => (
+                              <div key={chapter.id}>
+                                {dropBeforeId === chapter.id && (
+                                  <div className="drop-line" aria-hidden="true" />
+                                )}
+                                <OutlineChapterRowItem
+                                  item={chapter}
+                                  active={
+                                    activeSelection?.kind === 'entry' &&
+                                    chapter.id === activeSelection.id
+                                  }
+                                  dragging={chapter.id === drag.draggingId}
+                                  registerRow={registerRow}
+                                  dragHandle={{
+                                    onPointerDown: (event, target) =>
+                                      drag.onPointerDown(event, target, {
+                                        items: group.chapters,
+                                        rowRefs
+                                      }),
+                                    onPointerMove: drag.onPointerMove,
+                                    onPointerUp: drag.onPointerUp,
+                                    onPointerCancel: drag.onPointerCancel
+                                  }}
+                                  onSelect={selectEntry}
+                                  onDelete={requestDeleteChapter}
+                                />
+                              </div>
+                            ))}
+                            {dropAtEnd && <div className="drop-line" aria-hidden="true" />}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </VolumeGroupRow>

@@ -45,6 +45,14 @@ export function createForeshadowsSchema(db: Database.Database): void {
   db.exec('CREATE INDEX IF NOT EXISTS idx_foreshadows_book ON foreshadows(book_id, deleted_at)')
   db.exec('CREATE INDEX IF NOT EXISTS idx_foreshadows_body_chapter ON foreshadows(body_chapter_id)')
   db.exec('CREATE INDEX IF NOT EXISTS idx_foreshadows_outline_item ON foreshadows(outline_item_id)')
+  // 回收点反查（正文 / 大纲加载回收标记）：按 `recover_chapter_id` / `recover_outline_item_id`
+  // + `recover_anchor_kind` 筛选；两列多数行 NULL、选择性高，补单列索引避免全表扫描。
+  db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_foreshadows_recover_chapter ON foreshadows(recover_chapter_id)'
+  )
+  db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_foreshadows_recover_outline_item ON foreshadows(recover_outline_item_id)'
+  )
 }
 
 /**

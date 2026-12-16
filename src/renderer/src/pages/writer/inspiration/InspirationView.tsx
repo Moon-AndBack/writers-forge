@@ -61,11 +61,11 @@ export default function InspirationView({ bundle }: InspirationViewProps) {
 
       <div className="editor-scroll">
         <div className="editor-inner is-full">
-          {bundle.loadError && bundle.rows.length === 0 ? (
+          {bundle.loading ? (
+            <div className="inspiration-loading">{tCommon('loading')}</div>
+          ) : bundle.loadError && bundle.rows.length === 0 ? (
             /* 读取失败且无可用数据：与「真的是空列表 / 筛空」区分，给出重试入口。 */
             <LoadErrorState onRetry={() => void bundle.reload()} />
-          ) : bundle.loading ? (
-            <div className="inspiration-loading">{tCommon('loading')}</div>
           ) : bundle.rows.length === 0 ? (
             <EmptyState
               title={hasFilter ? t('emptyFilteredTitle') : t('emptyTitle')}

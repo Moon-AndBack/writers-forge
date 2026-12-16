@@ -40,6 +40,12 @@ interface DetailState {
   detail: DossierDetail | null
 }
 
+/** 详情读取失败态（带域 + 行标记：仅当前域当前行有效）。 */
+interface DetailErrorState {
+  module: DossierModule
+  id: number
+}
+
 /** 出边引用态（带域 + 行标记）。 */
 interface RefsState {
   module: DossierModule
@@ -85,6 +91,13 @@ export interface DossierSelectionResult {
    * `null`，此时 `detailState` 仍命中行标记、属于「已加载但无数据」，应照常显示空态。
    */
   detailPending: boolean
+  /**
+   * 当前选中行详情读取失败（与 `detail === null` 的「无此实体」空态区分）。
+   * 命中失败标记时 `detailPending` 为 false，面板据此渲染共享错误态 + 重试。
+   */
+  detailLoadError: boolean
+  /** 重试当前选中行详情读取（清失败标记并重新拉取详情与关系）。 */
+  retryDetail: () => void
   /** 当前选中行的入边关系。 */
   incomingRelations: WorldRefRow[]
   /** 语义码字典（全局，关系类型下拉数据源）。 */
@@ -102,6 +115,9 @@ export function useDossierSelection(
 ): DossierSelectionResult {
   const [selected, setSelected] = useState<SelectedState | null>(null)
   const [detailState, setDetailState] = useState<DetailState | null>(null)
+  const [detailErrorState, setDetailErrorState] = useState<DetailErrorState | null>(null)
+  // 重试令牌：自增触发下方详情加载 effect 重新拉取当前选中行。
+  const [detailRetryToken, setDetailRetryToken] = useState(0)
   const [refsState, setRefsState] = useState<RefsState | null>(null)
   const [semanticCodes, setSemanticCodes] = useState<WorldSemanticCodeRow[]>(EMPTY_CODES)
 
@@ -132,6 +148,12 @@ export function useDossierSelection(
       ? selected.id
       : (currentRows[0]?.id ?? null)
 
+  const retryDetail = useCallback((): void => {
+    // 清掉失败标记后 `detailPending` 回到 true（加载空白）；令牌变化触发重新拉取。
+    setDetailErrorState(null)
+    setDetailRetryToken((token) => token + 1)
+  }, [])
+
   // 选中行详情加载（实体 + 出边 / 入边引用并行）；未选中 / 非设定档案域时不拉取。
   useEffect(() => {
     if (!active || activeId === null) return undefined
@@ -140,6 +162,10 @@ export function useDossierSelection(
     let cancelled = false
     void (async () => {
       try {
+        // 异步边界内清掉该行旧失败标记（切回失败行 / 重试时回到加载态）。
+        await Promise.resolve()
+        if (cancelled) return
+        setDetailErrorState(null)
         const [entity, refs, incoming] = await Promise.all([
           api.get(activeId),
           api.listRefs(activeId),
@@ -154,12 +180,13 @@ export function useDossierSelection(
         })
       } catch (error) {
         log.warn('设定档案详情加载失败', error)
+        if (!cancelled) setDetailErrorState({ module: active, id: activeId })
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [active, activeId])
+  }, [active, activeId, detailRetryToken])
 
   // 详情态是否命中「当前域 + 当前行」：命中即视为本条详情已回填（entity 为 null 也算已回填）。
   const detailLoaded =
@@ -184,8 +211,14 @@ export function useDossierSelection(
     [detailLoaded, detailState, refsState, active, activeId]
   )
 
-  // 选中行已定、详情态尚未命中该行 = 正在加载（渲染层据此跳过空态，避免闪帧）。
-  const detailPending = activeId !== null && !detailLoaded
+  // 详情读取失败是否命中「当前域 + 当前行」：命中即错误态（非加载中、非空态）。
+  const detailLoadError =
+    detailErrorState !== null &&
+    detailErrorState.module === active &&
+    detailErrorState.id === activeId
+
+  // 选中行已定、详情态尚未命中该行且未读取失败 = 正在加载（渲染层据此跳过空态，避免闪帧）。
+  const detailPending = activeId !== null && !detailLoaded && !detailLoadError
 
   const incomingRelations =
     refsState !== null && refsState.module === active && refsState.id === activeId
@@ -237,5 +270,15 @@ export function useDossierSelection(
     []
   )
 
-  return { activeId, detail, detailPending, incomingRelations, semanticCodes, select, api }
+  return {
+    activeId,
+    detail,
+    detailPending,
+    detailLoadError,
+    retryDetail,
+    incomingRelations,
+    semanticCodes,
+    select,
+    api
+  }
 }

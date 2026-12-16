@@ -280,7 +280,7 @@ body,
   left: 5px;
   box-shadow:
     0 6px 18px -6px color-mix(in srgb, var(--brand) 60%, transparent),
-    0 2px 6px rgba(0, 0, 0, 0.08);
+    var(--sh-sm);
 }
 
 .act-pill:hover span {
@@ -384,12 +384,12 @@ body.act-pinned .act-pill {
 
 .act-btn:active:not(:disabled) {
   background: var(--soft-press-solid);
-  transform: scale(0.96);
+  transform: translateY(1px);
 }
 
 /* 激活态：品牌色浅底（不透明）+ 品牌色前景，四主题自动适配 */
 .act-btn.is-active {
-  background: color-mix(in srgb, var(--brand) 14%, var(--pane));
+  background: color-mix(in srgb, var(--brand) var(--select-tint), var(--pane));
   color: var(--brand);
 }
 
@@ -400,6 +400,12 @@ body.act-pinned .act-pill {
 .act-btn > svg {
   width: 18px;
   height: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .act-btn:active:not(:disabled) {
+    transform: none;
+  }
 }
 
 /* ---------- 写作视图为固定活动栏让位（供写作页使用） ----------

@@ -107,11 +107,11 @@ export default function ForeshadowView({
 
       <div className="editor-scroll">
         <div className="editor-inner is-full">
-          {bundle.loadError && bundle.rows.length === 0 ? (
+          {bundle.loading && bundle.rows.length === 0 ? (
+            <div className="foreshadow-loading">{tCommon('loading')}</div>
+          ) : bundle.loadError && bundle.rows.length === 0 ? (
             /* 读取失败且无可用数据：与「真的是空列表」区分，给出重试入口。 */
             <LoadErrorState onRetry={() => void bundle.reload()} />
-          ) : bundle.loading && bundle.rows.length === 0 ? (
-            <div className="foreshadow-loading">{tCommon('loading')}</div>
           ) : bundle.rows.length === 0 ? (
             /* 区分「全书没有伏笔」与「当前筛选下没有匹配」：后者提示调整条件。 */
             <EmptyState

@@ -274,9 +274,18 @@ export function updateForeshadow(id: number, patch: ForeshadowUpdatePatch): Fore
         }
       | undefined
     if (!existing) return null
-    // 兜底守卫：已回收的伏笔不可移除埋点（专用通道之外，更新补丁的 null 路径同样拦截）。
+    // 先归一化埋点锚点：`null` 与 `{ kind: 'none' }` 归一化后同为 none，守卫按归一化结果拦截。
+    const bodyAnchor =
+      patch.anchor !== undefined
+        ? normalizeAnchor(db, existing.bookId, patch.anchor, '正文埋点')
+        : null
+    const outlineAnchor =
+      patch.anchor2 !== undefined
+        ? normalizeAnchor(db, existing.bookId, patch.anchor2, '大纲埋点')
+        : null
+    // 兜底守卫：已回收的伏笔不可移除埋点（专用通道之外，更新补丁的清空路径同样拦截）。
     if (
-      (patch.anchor === null || patch.anchor2 === null) &&
+      (bodyAnchor?.kind === 'none' || outlineAnchor?.kind === 'none') &&
       existing.recoverAnchorKind !== 'none'
     ) {
       throw new Error('updateForeshadow: 已回收的伏笔不可移除埋点')
@@ -306,21 +315,11 @@ export function updateForeshadow(id: number, patch: ForeshadowUpdatePatch): Fore
       sets.push('recovery_note = ?')
       values.push(patch.recoveryNote)
     }
-    if (patch.anchor !== undefined) {
-      pushAnchorSets(
-        sets,
-        values,
-        BODY_COLUMNS,
-        normalizeAnchor(db, existing.bookId, patch.anchor, '正文埋点')
-      )
+    if (bodyAnchor !== null) {
+      pushAnchorSets(sets, values, BODY_COLUMNS, bodyAnchor)
     }
-    if (patch.anchor2 !== undefined) {
-      pushAnchorSets(
-        sets,
-        values,
-        OUTLINE_COLUMNS,
-        normalizeAnchor(db, existing.bookId, patch.anchor2, '大纲埋点')
-      )
+    if (outlineAnchor !== null) {
+      pushAnchorSets(sets, values, OUTLINE_COLUMNS, outlineAnchor)
     }
     if (patch.recoverAnchor !== undefined) {
       pushAnchorSets(

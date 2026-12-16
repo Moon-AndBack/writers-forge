@@ -21,12 +21,20 @@ import { WV_SUBTYPE_TABLE } from './worldEntityShared'
  * 约定：读路径默认过滤 `deleted_at IS NULL`；子类名 / 路由键由 `world_subtypes` JOIN 提供。
  */
 
+/** 列表正文摘要截断长度（字符）：列表只供卡片 / 关系图摘要 / 详情加载回退展示，完整正文由详情查询返回。 */
+const LIST_BODY_MAX_CHARS = 1200
+
 /** 主表读列清单（子类名 / 路由键由 `world_subtypes` JOIN 提供；正文由 `world_texts`、角色性别由 `world_character` JOIN 提供）。 */
-const SELECT_COLUMNS = `e.id, e.uuid, e.book_id AS bookId, e.entity_type AS entityType,
+function selectColumns(bodyExpr: string): string {
+  return `e.id, e.uuid, e.book_id AS bookId, e.entity_type AS entityType,
   COALESCE(st.name, '') AS subType, e.subtype_id AS subtypeId,
-  COALESCE(st.preset_key, '') AS presetKey, e.name, COALESCE(t.body, '') AS body,
+  COALESCE(st.preset_key, '') AS presetKey, e.name, ${bodyExpr} AS body,
   CASE WHEN e.entity_type = 'character' THEN COALESCE(c.gender, '') ELSE '' END AS gender,
   e.revision, e.created_at AS createdAt, e.updated_at AS updatedAt, e.deleted_at AS deletedAt`
+}
+
+const SELECT_COLUMNS = selectColumns(`COALESCE(t.body, '')`)
+const LIST_SELECT_COLUMNS = selectColumns(`COALESCE(substr(t.body, 1, ${LIST_BODY_MAX_CHARS}), '')`)
 
 /**
  * 主表读 FROM（与 {@link SELECT_COLUMNS} 配套）。
@@ -139,7 +147,7 @@ export function listWorldEntities(
   }
   const rows = getDb()
     .prepare(
-      `SELECT ${SELECT_COLUMNS} ${SELECT_FROM}
+      `SELECT ${LIST_SELECT_COLUMNS} ${SELECT_FROM}
        WHERE ${where.join(' AND ')} ORDER BY e.entity_type, e.id`
     )
     .all(params) as WorldEntityDbRow[]

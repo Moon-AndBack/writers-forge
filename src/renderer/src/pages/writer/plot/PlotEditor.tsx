@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { EmptyState } from '../../../components/EmptyState'
@@ -97,8 +97,11 @@ export default function PlotEditor({
   // 无草稿态（未选中节点 / 正文未就绪 / 读取失败）= 无草稿：上报净态，避免切走后守卫仍持过期脏标记。
   const hasDraft = scene !== null && !error && content !== null
   useEffect(() => {
-    if (!hasDraft) onDirtyChange(false)
-  }, [hasDraft, onDirtyChange])
+    if (!hasDraft) {
+      onDirtyChange(false)
+      saveRef.current = null
+    }
+  }, [hasDraft, onDirtyChange, saveRef])
   return (
     <>
       {scene === null ? (
@@ -163,6 +166,18 @@ function PlotEditorForm({
   })
   // 保存中（写入 promise 未结算）：按钮呈 loading，避免连点重复下发。
   const [saving, setSaving] = useState(false)
+  // 最新草稿 / 已落库基线的同步镜像：保存与卸载兜底读 ref，避免 state 闭包过期。
+  const draftRef = useRef<SceneDraft>({
+    description: initialContent.description,
+    descriptionJson: initialContent.descriptionJson
+  })
+  const baselineRef = useRef<SceneDraft>({
+    description: initialContent.description,
+    descriptionJson: initialContent.descriptionJson
+  })
+  // 在途保存复用：同内容重复触发返回同一 promise，内容已更新则串行排队再保存，避免并发重复写库。
+  const inFlightSaveRef = useRef<Promise<boolean> | null>(null)
+  const inFlightSnapshotRef = useRef<SceneDraft | null>(null)
 
   // 草稿 → 「仅变更字段」补丁：既作脏检测（空 = 无改动），也作手动保存载荷。
   const draft = useMemo<SceneDraft>(
@@ -175,30 +190,59 @@ function PlotEditorForm({
 
   // 正文变更（编辑器产出已归一的摘要 + JSON）：只写本地草稿，落库仍走手动保存。
   const handleBodyChange = useCallback((value: PlotBodyValue): void => {
+    draftRef.current = { description: value.description, descriptionJson: value.descriptionJson }
     setDescription(value.description)
     setDescriptionJson(value.descriptionJson)
   }, [])
 
   // 手动保存：仅落变更字段；无改动为空操作（与按钮禁用态同口径）。
   // 返回值 = 是否落库成功（无改动视为成功），供父层「关闭前统一 flush」await。
-  const saveNow = useCallback((): void | Promise<boolean> => {
-    if (!changed) return Promise.resolve(true)
-    // 落库快照在提交瞬间捕获：保存期间的新输入不进入本次载荷。
-    const snapshot = draft
-    setSaving(true)
-    // 写完（含失败）即复位：失败下 dirty 仍为 true，按钮可再次点击重试。
-    return Promise.resolve(onUpdateScene(scene.id, patch))
-      .then((ok) => {
-        if (ok === false) return false
-        // 成功后基线推进为刚落库内容：无后续输入即转净态；同时把正文缓存更新为刚落库值，
-        // 让下一次挂载（放弃草稿 / 切走再回来）与只读详情读到最新正文，而不是旧正文。
-        setBaseline(snapshot)
-        invalidatePlotSceneContent(scene.id, snapshot)
-        return true
+  const saveNow = useCallback((): Promise<boolean> => {
+    const run = (): Promise<boolean> => {
+      const snapshot = draftRef.current
+      const existing = inFlightSaveRef.current
+      if (existing) {
+        const active = inFlightSnapshotRef.current
+        if (
+          active &&
+          active.description === snapshot.description &&
+          active.descriptionJson === snapshot.descriptionJson
+        ) {
+          return existing
+        }
+        if (!active) return existing
+        // 在途期间草稿又有新输入：等本轮结算后按最新草稿串行补存。
+        return existing.then(run)
+      }
+      const nextPatch = buildScenePatch(baselineRef.current, snapshot)
+      if (Object.keys(nextPatch).length === 0) return Promise.resolve(true)
+      setSaving(true)
+      // 落库快照在提交瞬间捕获：保存期间的新输入不进入本次载荷。
+      const task = (async (): Promise<boolean> => {
+        try {
+          const ok = await onUpdateScene(scene.id, nextPatch)
+          if (ok === false) return false
+          // 成功后基线推进为刚落库内容：无后续输入即转净态；同时把正文缓存更新为刚落库值，
+          // 让下一次挂载（放弃草稿 / 切走再回来）与只读详情读到最新正文，而不是旧正文。
+          baselineRef.current = snapshot
+          setBaseline(snapshot)
+          invalidatePlotSceneContent(scene.id, snapshot)
+          return true
+        } catch {
+          return false
+        }
+      })().finally(() => {
+        // 写完（含失败）即复位：失败下 dirty 仍为 true，按钮可再次点击重试。
+        inFlightSaveRef.current = null
+        inFlightSnapshotRef.current = null
+        setSaving(false)
       })
-      .catch(() => false)
-      .finally(() => setSaving(false))
-  }, [changed, draft, onUpdateScene, patch, scene.id])
+      inFlightSnapshotRef.current = snapshot
+      inFlightSaveRef.current = task
+      return task
+    }
+    return run()
+  }, [onUpdateScene, scene.id])
 
   // 保存条按钮：落库失败弹提示（`saveNow` 失败恒 resolve false）；成功由保存条转净态体现。
   const handleManualSave = useCallback((): void => {
@@ -207,14 +251,11 @@ function PlotEditorForm({
     })
   }, [saveNow, onSaveFailed])
 
-  // 上报脏态（右栏保存按钮 + 切换守卫），并把保存入口交给父层（切换确认「保存」调用）；
-  // 卸载时注销入口，避免父层拿到已卸载表单的 `saveNow`。
+  // 上报脏态（右栏保存按钮 + 切换守卫），并把保存入口交给父层（切换确认「保存」/ 卸载兜底调用）。
+  // ⚠️ 卸载时不注销 `saveRef`：离开写作页时先卸载表单、后执行装配清理，父层仍需取到最后一笔草稿。
   useEffect(() => {
     onDirtyChange(changed)
     saveRef.current = saveNow
-    return () => {
-      saveRef.current = null
-    }
   }, [changed, onDirtyChange, saveNow, saveRef])
 
   return (

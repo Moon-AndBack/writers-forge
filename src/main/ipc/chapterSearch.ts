@@ -52,11 +52,29 @@ function isReplaceInput(value: unknown): value is ChapterReplaceInput {
  * - chapters:replaceAll (bookId, { query, replacement, scope, currentChapterId })
  *       → { replaced, chapters, chapterIds }（替换的命中总数 / 受影响章数 / 章 id）
  *
- * 搜索为同步全表扫描（缓存 + 分页见 `database/chapterSearch.ts`）；替换属**写操作**，经 `runWrite` 打点，
- * 成功后失效搜索缓存。
+ * 搜索经 worker 只读连接异步扫描（失败自动回退主进程同步扫描；缓存 + 分页见
+ * `database/chapterSearch.ts`），新搜索自动取消同发送者上一条，`chapters:cancelSearch` 按发送者取消；
+ * 替换属**写操作**，经 `runWrite` 打点，成功后失效搜索缓存。
  */
+/** 每个发送者（窗口 webContents id）当前在途搜索：新请求自动取消上一条。 */
+interface ActiveChapterSearch {
+  bookId: string
+  controller: AbortController
+}
+
+const activeSearches = new Map<number, ActiveChapterSearch>()
+
+/** 取消指定发送者的在途搜索；传 `bookId` 时仅取消同书请求。 */
+function cancelActiveSearch(senderId: number, bookId?: string): void {
+  const active = activeSearches.get(senderId)
+  if (!active) return
+  if (bookId !== undefined && active.bookId !== bookId) return
+  activeSearches.delete(senderId)
+  active.controller.abort()
+}
+
 export function registerChapterSearchIpc(): void {
-  ipcMain.handle('chapters:search', (_event, bookId: unknown, input: unknown) => {
+  ipcMain.handle('chapters:search', async (event, bookId: unknown, input: unknown) => {
     const empty = {
       items: [],
       total: 0,
@@ -65,6 +83,8 @@ export function registerChapterSearchIpc(): void {
       hasMore: false,
       truncated: false
     }
+    const senderId = event.sender.id
+    cancelActiveSearch(senderId)
     if (typeof bookId !== 'string' || bookId === '') return empty
     if (typeof input !== 'object' || input === null) return empty
     const raw = input as Record<string, unknown>
@@ -78,8 +98,10 @@ export function registerChapterSearchIpc(): void {
       offset: raw.offset,
       limit: raw.limit
     }
+    const controller = new AbortController()
+    activeSearches.set(senderId, { bookId, controller })
     try {
-      const page = searchChapters(bookId, parsed)
+      const page = await searchChapters(bookId, parsed, { signal: controller.signal })
       log.debug('chapters:search 完成', {
         bookId,
         scope: parsed.scope,
@@ -90,7 +112,14 @@ export function registerChapterSearchIpc(): void {
     } catch (error) {
       log.error('chapters:search 失败', { bookId, error })
       return { ...empty, offset: parsed.offset ?? 0 }
+    } finally {
+      if (activeSearches.get(senderId)?.controller === controller) activeSearches.delete(senderId)
     }
+  })
+
+  ipcMain.on('chapters:cancelSearch', (event, bookId: unknown) => {
+    if (typeof bookId !== 'string' || bookId === '') return
+    cancelActiveSearch(event.sender.id, bookId)
   })
 
   ipcMain.handle('chapters:replace', (_event, bookId: unknown, input: unknown) => {

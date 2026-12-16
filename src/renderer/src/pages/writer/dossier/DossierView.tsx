@@ -349,11 +349,11 @@ export default function DossierView({ bundle }: DossierViewProps) {
       ) : (
         <div className="editor-scroll">
           <div className="editor-inner is-full">
-            {loadError && rows.length === 0 ? (
+            {loading && rows.length === 0 ? (
+              <div className="dossier-detail__empty">{tCommon('loading')}</div>
+            ) : loadError && rows.length === 0 ? (
               /* 读取失败且无可用数据：与「当前域还没有条目」的空态区分，给出重试入口。 */
               <LoadErrorState onRetry={() => void reload()} />
-            ) : loading && rows.length === 0 ? (
-              <div className="dossier-detail__empty">{tCommon('loading')}</div>
             ) : rows.length === 0 ? (
               <EmptyState
                 title={t('emptyTitle', { module: moduleLabel })}

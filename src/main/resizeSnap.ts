@@ -67,7 +67,14 @@ function getState(win: BrowserWindow): SnapState {
   return state
 }
 
-/** 校验渲染层传入的配置，非法返回 null（NaN / Infinity / 负值 / 非对象一律拒绝） */
+/** 像素类参数（卡片宽 / 列间距 / overhead）上限（DIP），防御异常大值 */
+const MAX_SNAP_PIXELS = 4096
+/** 列数上限：`decideSnap` 每次寻档循环 1..maxColumns，限制循环规模防止冻结主进程 */
+const MAX_SNAP_COLUMNS = 64
+/** 预留比例系数上限（保持 > 0 语义，防御异常大值） */
+const MAX_SNAP_RATIO = 16
+
+/** 校验渲染层传入的配置，非法或超限返回 null（NaN / Infinity / 负值 / 非对象一律拒绝） */
 export function parseSnapConfig(value: unknown): SnapConfig | null {
   if (typeof value !== 'object' || value === null) return null
 
@@ -76,22 +83,33 @@ export function parseSnapConfig(value: unknown): SnapConfig | null {
     typeof cardWidth !== 'number' ||
     !Number.isFinite(cardWidth) ||
     cardWidth <= 0 ||
+    cardWidth > MAX_SNAP_PIXELS ||
     typeof columnGap !== 'number' ||
     !Number.isFinite(columnGap) ||
     columnGap < 0 ||
+    columnGap > MAX_SNAP_PIXELS ||
     typeof overhead !== 'number' ||
     !Number.isFinite(overhead) ||
     overhead < 0 ||
+    overhead > MAX_SNAP_PIXELS ||
     typeof maxColumns !== 'number' ||
     !Number.isInteger(maxColumns) ||
-    maxColumns < 1
+    maxColumns < 1 ||
+    maxColumns > MAX_SNAP_COLUMNS
   ) {
     return null
   }
 
   const config: SnapConfig = { cardWidth, columnGap, overhead, maxColumns }
   if (ratio !== undefined) {
-    if (typeof ratio !== 'number' || !Number.isFinite(ratio) || ratio <= 0) return null
+    if (
+      typeof ratio !== 'number' ||
+      !Number.isFinite(ratio) ||
+      ratio <= 0 ||
+      ratio > MAX_SNAP_RATIO
+    ) {
+      return null
+    }
     config.ratio = ratio
   }
   return config
@@ -100,13 +118,6 @@ export function parseSnapConfig(value: unknown): SnapConfig | null {
 /** N 列时恰好容纳整数张卡片的窗口宽度（DIP，已取整） */
 export function snapWidth(config: SnapConfig, columns: number): number {
   return Math.round(config.overhead + columns * config.cardWidth + (columns - 1) * config.columnGap)
-}
-
-/** 所有合法档位的窗口宽度（升序；N = 1..maxColumns） */
-export function snapWidthsForConfig(config: SnapConfig): number[] {
-  const widths: number[] = []
-  for (let n = 1; n <= config.maxColumns; n += 1) widths.push(snapWidth(config, n))
-  return widths
 }
 
 export interface SnapDecision {

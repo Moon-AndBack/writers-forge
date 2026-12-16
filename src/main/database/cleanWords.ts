@@ -12,7 +12,7 @@ export { CLEAN_WORD_CATEGORIES } from './cleanWordCategories'
  * 结构真源见 `schema/cleanWords.ts`。约定：
  * - 词表**全局共享**（无 `book_id`），`word` 唯一，一个词只归一个类别；
  * - 写入一律**同步**（better-sqlite3），词已去首尾空白；空词不入库；
- * - 写操作失败**直接抛错**（由 IPC 层兜底回传），读操作无命中返回**空数组**；
+ * - 写操作失败**直接抛错**（由 IPC 层记录日志并按当前通道约定脱敏或回退），读操作无命中返回**空数组**；
  * - 批量导入整体一个事务：任一行抛错即整体回滚，不会留下半批数据；
  * - `source = 'builtin'` 的行**不可删除、只能禁用**：内置词库随版本更新，
  *   若允许删除，下次更新会被重新导入（「删了又回来」），故统一用 `enabled = 0`
@@ -151,44 +151,6 @@ export function listActiveCleanWords(): ActiveCleanWord[] {
     category: toCleanWordCategory(row.category),
     replacement: row.replacement
   }))
-}
-
-/**
- * 新增单条（`word` 已存在则更新类别 / 替代词并置为启用，`source` 保持原值）。
- *
- * - `word` 去首尾空白，空串抛错（写入失败语义）；
- * - 新行追加到词表末尾（`sort_order = MAX + 1`）；
- * - 返回落库后的行（按 `word` 回读，含自增 id 与 `updated_at`）。
- */
-export function upsertCleanWord(input: {
-  word: string
-  category: CleanWordCategory
-  replacement?: string
-  source?: CleanWordSource
-}): CleanWordRow {
-  const word = input.word.trim()
-  if (word === '') throw new Error('违禁词不能为空')
-
-  const db = getDb()
-  db.prepare(
-    `INSERT INTO clean_word_list (word, category, source, replacement, enabled, sort_order)
-     VALUES (@word, @category, @source, @replacement, 1,
-             (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM clean_word_list))
-     ON CONFLICT(word) DO UPDATE SET
-       category = excluded.category,
-       replacement = excluded.replacement,
-       enabled = 1,
-       updated_at = datetime('now')`
-  ).run({
-    word,
-    category: input.category,
-    source: input.source ?? 'user',
-    replacement: input.replacement ?? ''
-  })
-
-  const row = db.prepare(`SELECT ${SELECT_COLUMNS} FROM clean_word_list WHERE word = ?`).get(word)
-  if (!row) throw new Error(`违禁词写入后回读失败：${word}`)
-  return toCleanWordRow(row as CleanWordDbRow)
 }
 
 /**
@@ -336,12 +298,6 @@ export function deleteCleanWord(id: number): boolean {
     .prepare("DELETE FROM clean_word_list WHERE id = ? AND source = 'user'")
     .run(id)
   return Number(result.changes) > 0
-}
-
-/** 清空指定来源的全部词条（内置词库更新前先清），返回删除行数。 */
-export function clearCleanWordsBySource(source: CleanWordSource): number {
-  const result = getDb().prepare('DELETE FROM clean_word_list WHERE source = ?').run(source)
-  return Number(result.changes)
 }
 
 /** 统计各来源 / 类别的词条数（供设置页展示），按来源、类别升序。 */

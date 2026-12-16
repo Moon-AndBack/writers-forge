@@ -117,7 +117,8 @@ export function StyleguideApp() {
             description={
               <>
                 以下组件只有样式、没有 TSX 实现：本页用手写最小 HTML 复刻其约定类名，仅用于观察与
-                后续清理决策，<strong>生产代码请勿使用</strong>。
+                后续清理决策，<strong>生产代码请勿使用</strong>。原 Checkbox 已恢复真实 TSX
+                组件（proofread / worldMap 使用），不再属于死代码。
               </>
             }
           >

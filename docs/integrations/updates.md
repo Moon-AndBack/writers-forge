@@ -3,7 +3,7 @@
 > 代码是唯一真源。本文解释 `src/main/updater/`、`src/main/ipc/update.ts`、
 > `src/shared/update.ts` 与更新 UI 的契约；行为冲突时以代码为准。
 >
-> 最后核对：2026-12-08（v1.1.0）
+> 最后核对：2026-12-16（v1.2.0）
 
 ## 1. 边界与入口
 

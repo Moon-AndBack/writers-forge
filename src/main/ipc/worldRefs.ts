@@ -12,6 +12,7 @@ import {
 } from '../database/worldRefs'
 import type { UpdateWorldRefPatch, WorldRefInput } from '../database/worldEntities'
 import { isRecord } from './worldSubtypeFields'
+import { createSanitizedIpcError } from './sanitizedError'
 
 /**
  * 统一设定库 IPC · **通用引用**（第 7 批自 `worldEntities.ts` 拆出，§3 单文件 ≤500 行）。
@@ -34,7 +35,7 @@ import { isRecord } from './worldSubtypeFields'
 /** 统一设定库日志 scope（与 `worldEntities.ts` 同名，便于日志按域聚类）。 */
 const log = logger.scope('worldEntities')
 
-/** 写操作包装：统一记录成功（debug）/ 失败（error），失败原样抛出。 */
+/** 写操作包装：统一记录成功（debug）/ 失败（error），失败抛脱敏异常。 */
 function runWrite<T>(channel: string, context: Record<string, unknown>, fn: () => T): T {
   try {
     const result = fn()
@@ -42,7 +43,7 @@ function runWrite<T>(channel: string, context: Record<string, unknown>, fn: () =
     return result
   } catch (error) {
     log.error(`${channel} 失败`, { ...context, error })
-    throw error
+    throw createSanitizedIpcError()
   }
 }
 
@@ -63,17 +64,29 @@ function readSemanticCode(value: unknown): string | null | undefined {
   return value.trim()
 }
 
-/** 可选字符串字段：未提供 → undefined；非字符串 → null（非法）。 */
-function readOptionalString(value: unknown): string | null | undefined {
+/** 关系补充说明（role）字符数上限（超限整包拒绝）。 */
+const MAX_REF_ROLE_CHARS = 200
+
+/** 关系备注（note）字符数上限（超限整包拒绝）。 */
+const MAX_REF_NOTE_CHARS = 2_000
+
+/** 关系有效期端点（validFrom / validTo）字符数上限（超限整包拒绝）。 */
+const MAX_REF_VALIDITY_CHARS = 100
+
+/** 可选字符串字段：未提供 → undefined；非字符串或超长 → null（非法）。 */
+function readOptionalString(value: unknown, maxChars: number): string | null | undefined {
   if (value === undefined) return undefined
-  return typeof value === 'string' ? value : null
+  return typeof value === 'string' && value.length <= maxChars ? value : null
 }
 
-/** 可选可空字符串（有效期）：未提供 → { ok: true }；`null` / 字符串合法；其余 → { ok: false }。 */
-function readOptionalNullableString(value: unknown): { ok: boolean; value?: string | null } {
+/** 可选可空字符串（有效期）：未提供 → { ok: true }；`null` / 长度内字符串合法；其余 → { ok: false }。 */
+function readOptionalNullableString(
+  value: unknown,
+  maxChars: number
+): { ok: boolean; value?: string | null } {
   if (value === undefined) return { ok: true }
   if (value === null) return { ok: true, value: null }
-  if (typeof value === 'string') return { ok: true, value }
+  if (typeof value === 'string' && value.length <= maxChars) return { ok: true, value }
   return { ok: false }
 }
 
@@ -95,20 +108,20 @@ function parseRefInput(input: unknown): WorldRefInput | null {
     toId: input.toId,
     semanticCode
   }
-  const role = readOptionalString(input.role)
+  const role = readOptionalString(input.role, MAX_REF_ROLE_CHARS)
   if (role === null) return null
   if (role !== undefined) parsed.role = role
-  const note = readOptionalString(input.note)
+  const note = readOptionalString(input.note, MAX_REF_NOTE_CHARS)
   if (note === null) return null
   if (note !== undefined) parsed.note = note
   if (input.sortOrder !== undefined) {
     if (!isNonNegativeInt(input.sortOrder)) return null
     parsed.sortOrder = input.sortOrder
   }
-  const validFrom = readOptionalNullableString(input.validFrom)
+  const validFrom = readOptionalNullableString(input.validFrom, MAX_REF_VALIDITY_CHARS)
   if (!validFrom.ok) return null
   if (validFrom.value !== undefined) parsed.validFrom = validFrom.value
-  const validTo = readOptionalNullableString(input.validTo)
+  const validTo = readOptionalNullableString(input.validTo, MAX_REF_VALIDITY_CHARS)
   if (!validTo.ok) return null
   if (validTo.value !== undefined) parsed.validTo = validTo.value
 
@@ -124,11 +137,11 @@ function parseRefPatch(input: unknown): UpdateWorldRefPatch | null {
   if (semanticCode === null) return null
   if (semanticCode !== undefined) patch.semanticCode = semanticCode
 
-  const role = readOptionalString(input.role)
+  const role = readOptionalString(input.role, MAX_REF_ROLE_CHARS)
   if (role === null) return null
   if (role !== undefined) patch.role = role
 
-  const note = readOptionalString(input.note)
+  const note = readOptionalString(input.note, MAX_REF_NOTE_CHARS)
   if (note === null) return null
   if (note !== undefined) patch.note = note
 
@@ -137,11 +150,11 @@ function parseRefPatch(input: unknown): UpdateWorldRefPatch | null {
     patch.sortOrder = input.sortOrder
   }
 
-  const validFrom = readOptionalNullableString(input.validFrom)
+  const validFrom = readOptionalNullableString(input.validFrom, MAX_REF_VALIDITY_CHARS)
   if (!validFrom.ok) return null
   if (validFrom.value !== undefined) patch.validFrom = validFrom.value
 
-  const validTo = readOptionalNullableString(input.validTo)
+  const validTo = readOptionalNullableString(input.validTo, MAX_REF_VALIDITY_CHARS)
   if (!validTo.ok) return null
   if (validTo.value !== undefined) patch.validTo = validTo.value
 

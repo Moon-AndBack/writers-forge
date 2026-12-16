@@ -93,8 +93,7 @@ function captureOutline(editor: Editor) {
 
 /** 写：整条覆盖落库；false 交给共享状态机静默重试一次。 */
 function saveOutline(id: number, payload: OutlinePayload): Promise<boolean> {
-  // 第三参数仅为满足既有 preload 签名，主进程一律忽略并从 contentJson 派生纯文本。
-  return window.api.outline.saveContent(id, payload.contentJson, '')
+  return window.api.outline.saveContent(id, payload.contentJson)
 }
 
 /**

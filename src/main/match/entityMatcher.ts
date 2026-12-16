@@ -274,9 +274,3 @@ export function matchEntitiesMany(bookId: string, texts: readonly string[]): Ent
   if (matcher.patterns.length === 0) return texts.map(() => [])
   return texts.map((text) => matchWithMatcher(matcher, text))
 }
-
-/** 手动清除匹配器缓存（传 bookId 清单本，省略清全部）。 */
-export function invalidateEntityMatcher(bookId?: string): void {
-  if (bookId === undefined) cache.clear()
-  else cache.delete(bookId)
-}

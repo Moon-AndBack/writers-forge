@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'
@@ -68,12 +69,27 @@ function slugifyBackupName(name: string): string {
 }
 
 /**
- * 构建备份文件夹名：`<timestamp>`，名称非空时追加 `-<slug>`。
+ * 构建备份文件夹名：`<timestamp>`，名称非空时追加 `-<slug>`，
+ * 传入唯一后缀时再追加 `-<suffix>`（新建时用于避免同名冲突）。
  * slug 为空（例如只输入非法字符）时回退纯时间戳。
  */
-export function buildBackupFolderName(input: { timestamp: string; name: string }): string {
+export function buildBackupFolderName(input: {
+  timestamp: string
+  name: string
+  suffix?: string
+}): string {
   const slug = slugifyBackupName(input.name)
-  return slug === '' ? input.timestamp : `${input.timestamp}-${slug}`
+  const base = slug === '' ? input.timestamp : `${input.timestamp}-${slug}`
+  return input.suffix ? `${base}-${input.suffix}` : base
+}
+
+/**
+ * 生成备份 / 安全副本文件夹唯一后缀：毫秒（3 位）+ 2 字节随机十六进制。
+ * 本地备份与恢复前安全副本共用，避免同名冲突。
+ */
+export function buildFolderSuffix(now: Date): string {
+  const millis = now.getMilliseconds().toString().padStart(3, '0')
+  return `${millis}-${randomBytes(2).toString('hex')}`
 }
 
 /**

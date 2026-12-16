@@ -106,7 +106,7 @@ const plot = {
     zero: 'Year Zero',
     ad: 'AD'
   },
-  timeYearUnit: ''
+  timeYearUnit: 'year'
 } satisfies ZhCNResources['plot']
 
 export default plot

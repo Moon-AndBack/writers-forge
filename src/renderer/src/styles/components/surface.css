@@ -259,7 +259,7 @@
 
 .wf-tag__close:hover {
   background: var(--danger);
-  color: #fff;
+  color: var(--on-danger);
 }
 
 /* ---------- Badge 徽标 / 状态点 ----------

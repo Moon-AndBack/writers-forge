@@ -71,11 +71,6 @@ export function getAccentColor(): string | null {
   }
 }
 
-/** 系统是否处于深色模式（渲染层 `system` 主题的主进程侧参照，供诊断 / 复用）。 */
-export function getSystemShouldUseDarkColors(): boolean {
-  return nativeTheme.shouldUseDarkColors
-}
-
 /**
  * 应用主题 → `nativeTheme.themeSource`。
  *
@@ -144,12 +139,15 @@ export function setupThemeWatchers(): void {
   nativeTheme.on('updated', () => {
     const color = getAccentColor()
     for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) {
+      if (win.isDestroyed() || win.webContents.isDestroyed()) continue
+      try {
         // themeSource='system' 时系统明暗变化也走该事件：重新解析云母的 DWM 档位。
         // 仅在当前选择为 mica 且解析结果与窗口实际材质不同时才重设，强调色等
         // 无关更新会被短路，不触发原生材质重绘。
         reapplyWindowMaterialForTheme(win)
         win.webContents.send(ACCENT_CHANGED_CHANNEL, color)
+      } catch (error) {
+        log.warn('主题变化广播失败', error)
       }
     }
   })

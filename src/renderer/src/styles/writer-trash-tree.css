@@ -205,7 +205,7 @@
 
 .trash-view--split .trash-tree-group .trash-row.is-selected .trash-row-actions,
 .trash-view--split .trash-tree-residual .trash-row.is-selected .trash-row-actions {
-  background: color-mix(in srgb, var(--brand) 12%, var(--soft-solid));
+  background: color-mix(in srgb, var(--brand) var(--select-tint), var(--soft-solid));
 }
 
 .trash-view--split .trash-tree-group .trash-row.is-selected:hover .trash-row-actions,

@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3'
 import { getDb } from './index'
-import { isThumbMime, MAX_THUMB_BYTES } from './images'
+import { isImageMime, isThumbMime, MAX_IMAGE_BYTES, MAX_THUMB_BYTES } from './images'
 
 /** 封面图记录：二进制以 Buffer 形式返回。 */
 export interface CoverRow {
@@ -75,6 +75,18 @@ function assertThumb(thumb: CoverThumbInput): void {
   }
 }
 
+/** 封面原图入参守门（mime / 体积），任一不通过即抛错。 */
+function assertCover(mime: string, data: Buffer): void {
+  if (!isImageMime(mime)) {
+    throw new Error(`封面 mime 不在白名单内（${mime}）`)
+  }
+  const bytes = data.byteLength
+  if (bytes === 0) throw new Error('封面二进制为空')
+  if (bytes > MAX_IMAGE_BYTES) {
+    throw new Error(`封面超过 ${MAX_IMAGE_BYTES} 字节上限（${bytes}）`)
+  }
+}
+
 /** 覆盖写入封面缩略图（封面内容整体替换，旧缩略图必须作废）。 */
 function replaceThumb(db: Database.Database, bookId: string, thumb: CoverThumbInput): void {
   db.prepare('DELETE FROM book_cover_thumbs WHERE book_id = ?').run(bookId)
@@ -113,9 +125,13 @@ export function setCover(
   data: Buffer,
   thumb?: CoverThumbInput
 ): void {
+  if (typeof bookId !== 'string' || bookId === '') throw new Error('setCover: bookId 非法')
+  assertCover(mime, data)
   if (thumb) assertThumb(thumb)
   const db = getDb()
   const write = db.transaction((): void => {
+    const book = db.prepare('SELECT 1 FROM books WHERE id = ?').get(bookId)
+    if (!book) throw new Error('setCover: 目标书籍不存在')
     db.prepare(
       `INSERT INTO book_covers (bookId, mime, data, updatedAt)
        VALUES (?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))

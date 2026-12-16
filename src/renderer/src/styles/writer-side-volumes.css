@@ -224,7 +224,7 @@
 
 /* 选中章行的按钮底色同选中背景，保持视觉连续。 */
 .chapter.is-active .chapter-actions {
-  background: color-mix(in srgb, var(--brand) 12%, var(--pane));
+  background: color-mix(in srgb, var(--brand) var(--select-tint), var(--pane));
 }
 
 /* 选中章 hover：按钮底色同行 hover 底（:hover 规则在源序其后，hover 时覆盖），
@@ -236,9 +236,9 @@
 /* ---------- 跨卷拖拽目标卷头 ----------
    卷头在跨卷拖拽模式下的接收高亮：只改底色 / 描边环 / 光晕，
    **不得用 transform**（AGENTS §8.8 卡片 hover 同口径）。
-   底色对齐选中行公式（品牌 12% + --pane），描边 / 光晕取卡片 hover 光晕的收敛值。 */
+   底色对齐选中行公式（--select-tint 混 --pane），描边 / 光晕取卡片 hover 光晕的收敛值。 */
 .vol-head.is-drop-target {
-  background: color-mix(in srgb, var(--brand) 12%, var(--pane));
+  background: color-mix(in srgb, var(--brand) var(--select-tint), var(--pane));
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--brand) 45%, transparent),
     0 0 24px -6px color-mix(in srgb, var(--brand) 50%, transparent);

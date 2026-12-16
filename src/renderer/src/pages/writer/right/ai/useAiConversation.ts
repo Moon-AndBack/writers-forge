@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AiError, AiProviderId, AiUsage } from '../../../../../../preload/types/ai'
+import type { AiProviderId } from '../../../../../../preload/types/ai'
 import {
   appendMessage,
   buildContextSnapshot,
@@ -7,7 +7,6 @@ import {
   createActiveRequest,
   createOptimisticMessages,
   insertCompactionDivider,
-  persistAssistantPartial,
   readCompressionEnabled,
   UNKNOWN_ERROR
 } from './chatRuntime'
@@ -15,21 +14,19 @@ import type {
   ActiveRequest,
   AiContextNotice,
   AiConversationMessage,
-  AiConversationState,
-  EnsuredSession
+  AiConversationState
 } from './chatRuntime'
-import { autoTitleSession } from './aiSessionTitle'
 import { useAiHistoryLoad } from './useAiHistoryLoad'
 import { composeMessages, type AiComposeInput } from './functions'
 import { encodeSummaryRow, prepareOutgoingMessages } from './contextSummary'
 import type { SavedSummary } from './contextSummary'
-import { estimateMessages, recordCalibration } from './contextBudget'
+import { estimateMessages } from './contextBudget'
 import { resolveContextLimit } from './useContextUsage'
+import { useAiStream } from './useAiStream'
+import { useAiSession } from './useAiSession'
+import { resolveUserText, selectChatHistory, type AiSessionCallbacks } from './aiConversationUtils'
 
 export type { AiConversationMessage, AiConversationState }
-
-/** 流式增量批处理间隔（ms）：把连续 chunk 合并成一次 setMessages，避免逐 chunk 重建消息树。 */
-const DELTA_FLUSH_MS = 80
 
 /**
  * 章节右栏 AI · 会话 + 消息 + 流式状态机（统一输入区口径）。
@@ -80,7 +77,7 @@ export function useAiConversation(input: {
   const chapterIdRef = useRef<number | null>(chapterId)
   const activeRequestRef = useRef<ActiveRequest | null>(null)
   /** 会话回调走 ref：异步路径 / 流式回调里读最新值，且不拖累 effect 依赖。 */
-  const sessionCallbacksRef = useRef({ onSessionCreated, onSessionTitled })
+  const sessionCallbacksRef = useRef<AiSessionCallbacks>({ onSessionCreated, onSessionTitled })
 
   // 模型快照：发送 / 建会话都在异步路径里读，用 ref 取最新值。
   useEffect(() => {
@@ -110,195 +107,25 @@ export function useAiConversation(input: {
     [applyMessages]
   )
 
-  /* ---------- 流式增量批处理 ---------- */
-
-  /** 待提交增量的消息 id（正文真源是 `ActiveRequest.content`）+ 批处理定时器。 */
-  const pendingDeltaRef = useRef<string | null>(null)
-  const deltaTimerRef = useRef<number | null>(null)
-
-  /** 立即提交缓冲的增量（完成 / 停止 / 出错前必调，否则尾段只留在 request 上）。 */
-  const flushDelta = useCallback((): void => {
-    if (deltaTimerRef.current !== null) {
-      window.clearTimeout(deltaTimerRef.current)
-      deltaTimerRef.current = null
-    }
-    const id = pendingDeltaRef.current
-    const request = activeRequestRef.current
-    pendingDeltaRef.current = null
-    if (id !== null && request !== null && request.assistantId === id) {
-      patchMessage(id, { content: request.content })
-    }
-  }, [patchMessage])
-
   /* ---------- 配置 / 会话 ---------- */
 
-  /** 读取当前服务商（失败回退到上一次读到的值）。 */
-  const resolveProvider = useCallback(async (): Promise<AiProviderId> => {
-    const api = window.api?.ai
-    if (!api) return providerRef.current
-    try {
-      const config = await api.config.get()
-      providerRef.current = config.provider
-      return config.provider
-    } catch (error) {
-      chatLog.warn('AI 配置读取失败，沿用上次服务商', error)
-      return providerRef.current
-    }
-  }, [])
+  const { resolveProvider, ensureSession } = useAiSession({
+    bookIdRef,
+    sessionIdRef,
+    sessionBookRef,
+    loadedSessionRef,
+    providerRef,
+    modelRef,
+    sessionCallbacksRef
+  })
 
-  /** 确保当前书有会话（会话按书归属，与章无关；已有则直接复用）。 */
-  const ensureSession = useCallback(async (): Promise<EnsuredSession> => {
-    const book = bookIdRef.current
-    // 只复用「同一本书」的会话：切书后旧 id 必须丢弃，切章则不受影响。
-    if (sessionIdRef.current !== null && sessionBookRef.current === book) {
-      return { id: sessionIdRef.current, created: false }
-    }
-    const api = window.api?.ai
-    if (!api) return { id: null, created: false }
-    const provider = await resolveProvider()
-
-    try {
-      const created = await api.sessions.create({
-        bookId: book,
-        provider,
-        model: modelRef.current
-      })
-      const id = created?.id ?? null
-      sessionIdRef.current = id
-      sessionBookRef.current = book
-      // 新会话的消息列表（含本轮乐观消息）即归属该 id：避免随后的 sessionId prop 变化
-      // 被当成「切换会话」而中止刚启动的请求 / 清空消息。
-      loadedSessionRef.current = id
-      if (id !== null) sessionCallbacksRef.current.onSessionCreated?.(id)
-      return { id, created: id !== null }
-    } catch (error) {
-      chatLog.warn('AI 会话创建失败', error)
-      return { id: null, created: false }
-    }
-  }, [resolveProvider])
-
-  /* ---------- 中止 ---------- */
-
-  /**
-   * 中止在途请求并摘下它（迟到事件随之被过滤）；`finalize` 为 true 时把流式产物定稿。
-   *
-   * 无论中止原因（用户点停止 / 切会话 / 切书 / 卸载），已生成的半截回复都落库，
-   * 不再静默丢弃（`persistAssistantPartial`）。
-   *
-   * 状态语义：这里是**本地主动停止**，不是上游异常，落库状态保持 `done`——内容就是模型
-   * 已完整产出到此为止的部分，可以正常回插/续用；需要提示「未走完」的只有上游报错中断。
-   */
-  const stopActive = useCallback(
-    (finalize: boolean): void => {
-      // 先把缓冲的增量落到气泡：此请求仍在 `activeRequestRef` 上，flush 才读得到完整正文。
-      flushDelta()
-      const request = activeRequestRef.current
-      if (request === null) return
-
-      // 先摘掉在途请求：之后的迟到事件（含 aborted 错误）一律被 requestId 过滤丢弃。
-      activeRequestRef.current = null
-      setGenerating(false)
-      setCompressing(false)
-      persistAssistantPartial(request)
-
-      const api = window.api?.ai
-      if (api) void api.chat.abort(request.requestId).catch(() => undefined)
-
-      if (finalize) patchMessage(request.assistantId, { streaming: false })
-    },
-    [flushDelta, patchMessage]
-  )
-
-  /* ---------- 流式事件 ---------- */
-
-  const handleDelta = useCallback(
-    (request: ActiveRequest, delta: string): void => {
-      // 先累计到请求上（落库 / 定稿的唯一真源），界面正文按批从它整体同步。
-      request.content += delta
-      pendingDeltaRef.current = request.assistantId
-      // 已有在途批次就继续攒：任意多个 chunk 合并成一次 setMessages。
-      deltaTimerRef.current ??= window.setTimeout(() => flushDelta(), DELTA_FLUSH_MS)
-    },
-    [flushDelta]
-  )
-
-  const handleDone = useCallback(
-    (request: ActiveRequest, usage?: AiUsage): void => {
-      // 先提交缓冲的尾段（随后定稿写入同一份 `request.content`，同批渲染只生效一次）。
-      flushDelta()
-      activeRequestRef.current = null
-      setGenerating(false)
-      setCompressing(false)
-
-      // 估算校准：真实 prompt_tokens / 本次估算 → 按 provider/model 记 EMA（仅内存）。
-      const actualPromptTokens = usage?.promptTokens
-      if (
-        request.calibrationKey !== '' &&
-        request.estimatedPromptTokens > 0 &&
-        actualPromptTokens !== undefined
-      ) {
-        recordCalibration(request.calibrationKey, request.estimatedPromptTokens, actualPromptTokens)
-      }
-
-      patchMessage(request.assistantId, { streaming: false, content: request.content })
-      // 所有功能的完整回复都落库（用户消息已在发送时写入）；正常完成即默认状态 `done`。
-      persistAssistantPartial(request, { usage })
-      autoTitleSession(request, sessionCallbacksRef.current.onSessionTitled)
-    },
-    [flushDelta, patchMessage]
-  )
-
-  const handleError = useCallback(
-    (request: ActiveRequest, error: AiError): void => {
-      // 先提交缓冲的尾段：报错只改状态，不覆盖正文，不 flush 会丢最后一段显示。
-      flushDelta()
-      activeRequestRef.current = null
-      setGenerating(false)
-      setCompressing(false)
-      patchMessage(request.assistantId, { streaming: false, error, interrupted: true })
-      // 报错同样算「没走完」：已生成的半截回复仍落库，状态记为 `interrupted`，
-      // 由气泡按状态渲染结构化标记（不进正文，避免污染回插与后续上下文）。
-      persistAssistantPartial(request, { status: 'interrupted' })
-    },
-    [flushDelta, patchMessage]
-  )
-
-  // 订阅在挂载时挂一次；回调内按 requestId 过滤（onStream 是全局广播，别的面板 / 已中止
-  // 请求的事件都会进来）。清理时一并中止在途请求（卸载 / 重挂不留悬挂请求）。
-  useEffect(() => {
-    const api = window.api?.ai
-    if (!api) return undefined
-
-    const unsubscribe = api.chat.onStream((event) => {
-      const request = activeRequestRef.current
-      if (request === null || event.requestId !== request.requestId) return
-
-      if (event.type === 'delta') {
-        handleDelta(request, event.delta)
-        return
-      }
-      if (event.type === 'done') {
-        handleDone(request, event.usage)
-        return
-      }
-      handleError(request, event.error)
-    })
-
-    return () => {
-      unsubscribe()
-      // 丢弃未提交的增量（正文已累计在 `request.content` 上，随下方落库一起保存）。
-      if (deltaTimerRef.current !== null) window.clearTimeout(deltaTimerRef.current)
-      deltaTimerRef.current = null
-      pendingDeltaRef.current = null
-      const request = activeRequestRef.current
-      activeRequestRef.current = null
-      setCompressing(false)
-      if (request !== null) {
-        persistAssistantPartial(request)
-        void api.chat.abort(request.requestId).catch(() => undefined)
-      }
-    }
-  }, [handleDelta, handleDone, handleError])
+  const { stopActive, handleError } = useAiStream({
+    activeRequestRef,
+    patchMessage,
+    setGenerating,
+    setCompressing,
+    sessionCallbacksRef
+  })
 
   /* ---------- 发送 ---------- */
 
@@ -315,14 +142,9 @@ export function useAiConversation(input: {
       // 本轮上下文快照（类型 / 字数 / 前段片段）：user / assistant 各落一份，重开后仍可显示。
       const contextSnapshot = buildContextSnapshot(compose)
 
-      // 自由对话带历史（不含空内容消息；报错中断的半截回复仍带上——它是模型自己的产出，
-      // 丢掉会断掉多轮连贯性，界面已另行标注「因错误中断」，system 不落库）。
+      // 自由对话带历史（不含空内容消息；报错中断的半截回复仍带上，system 不落库）。
       const history: AiConversationMessage[] =
-        compose.action === 'chat'
-          ? messagesRef.current.filter(
-              (m) => m.content.trim() !== '' && (m.interrupted === true || m.error === undefined)
-            )
-          : []
+        compose.action === 'chat' ? selectChatHistory(messagesRef.current) : []
 
       const request = createActiveRequest({
         sessionId: sessionIdRef.current,
@@ -339,7 +161,7 @@ export function useAiConversation(input: {
       // user 气泡只在有展示文本时出现：输入为空时退回面板给的 `display`
       // （完整选中文本 / 「卷名 · 章名」），让「只勾上下文」的轮次在历史里也看得出做了什么；
       // `display` 不进模型消息。输入与上下文同时存在时，`attach` 另挂预览（不落库）。
-      const userText = compose.input.trim() || compose.display?.trim() || ''
+      const userText = resolveUserText(compose)
       applyMessages(
         createOptimisticMessages({
           base: baseMessages,
@@ -462,9 +284,8 @@ export function useAiConversation(input: {
 
   /* ---------- 章节 / 会话 / 面板切换：清空 + 载入历史 ---------- */
 
-  // 作用域切换与历史载入集中在 `useAiHistoryLoad`（本文件已到 500 行上限）。
-  // ⚠️ 必须在下方 ref 同步 effect **之前**调用：切书时要先由它读到旧 bookId 判定作用域。
-  const hydrating = useAiHistoryLoad({
+  // 历史载入集中在 `useAiHistoryLoad`；须在下方 ref 同步 effect 之前调用（先读旧 bookId 判定作用域）。
+  const { hydrating, historyError, retryHistoryLoad } = useAiHistoryLoad({
     bookId,
     active,
     sessionId,
@@ -491,6 +312,8 @@ export function useAiConversation(input: {
     generating,
     compressing,
     hydrating,
+    historyError,
+    retryHistoryLoad,
     summary,
     notice,
     send,

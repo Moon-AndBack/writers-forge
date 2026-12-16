@@ -20,12 +20,13 @@ const EMPTY_DOC: Content = { type: 'doc', content: [{ type: 'paragraph' }] }
  * 加载映射、保存载荷、快照口径经 `load` / `save` / `capture` 注入；其余保护逻辑共用：
  *
  * - 读链路 `cancelled` 守卫：切换目标 / 卸载后到达的读回包不得写编辑器；
- * - **加载窗口禁编辑**：`status === 'loading'` 由调用方映射为只读，因为编辑器此刻仍是
- *   上一个目标的内容（可编辑会把输入写进新目标）；
+ * - **加载窗口禁编辑**：`status === 'loading'` 与 `loadError` 由调用方映射为只读，因为编辑器
+ *   此刻仍是上一个目标的内容（可编辑会把输入写进新目标），读取失败时旧内容也不得保存；
+ * - **读取 / 保存错误分离**：`loadError` 与 `status === 'error'` 独立存储，互不覆盖；
  * - **保存归属守卫**：`loadedContentIdRef` 记录编辑器**实际装载**的载体 id，与 `contentIdRef`
  *   （加载开始即指向新目标）区分；二者不一致时跳过保存，避免旧内容覆盖新目标原文；
- * - **保存序号**：`saveSeqRef` 每次保存 / 重载递增，旧回包（含重试回包）只丢状态、不改
- *   快照与脏标记；
+ * - **保存 / 加载序号**：`saveSeqRef` 每次保存 / 读链路启动 / 重载递增，旧回包（含重试回包）
+ *   只丢状态、不改快照与脏标记；`reload` 回包还需目标 id 与编辑版本双重匹配才可写入；
  * - **dirty 只在回包后重新采集的快照 === 刚成功保存的快照时清除**：保存期间的新输入
  *   必须保持脏，等待下一轮保存；
  * - `flush()`：切目标 / 切模块 / 关窗前强制落库（跳过防抖）；失败静默重试一次。
@@ -71,6 +72,8 @@ export interface UseRichTextAutoSaveOptions<Payload> {
 
 export interface UseRichTextAutoSaveResult {
   status: SaveStatus
+  /** 当前目标读取失败（与保存失败 `status === 'error'` 分开表达，互不覆盖）。 */
+  loadError: boolean
   /** 是否存在尚未落盘的改动（状态栏「未保存」显示用，不参与保存机制）。 */
   dirty: boolean
   /** 最近一次成功落盘时间（ISO 字符串）。 */
@@ -101,10 +104,16 @@ export function useRichTextAutoSave<Payload>({
   label
 }: UseRichTextAutoSaveOptions<Payload>): UseRichTextAutoSaveResult {
   const autoSaveEnabled = useAutoSaveEnabled()
-  const [status, setStatus] = useState<SaveStatus>('loading')
+  // 读取与保存状态分开存储：读取失败不给保存状态置 error，避免错误互相覆盖。
+  const [loadPhase, setLoadPhase] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [savePhase, setSavePhase] = useState<'ready' | 'saving' | 'error'>('ready')
   const [dirty, setDirty] = useState(false)
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null)
   const { swapPhase, markContentSwapped } = useContentSwap()
+
+  const loadError = loadPhase === 'error'
+  // 读取中优先显示 loading；读取失败由 loadError 单独表达，status === 'error' 仅表示保存失败。
+  const status: SaveStatus = loadPhase === 'loading' ? 'loading' : savePhase
 
   // 当前目标载体 id（null = 无目标；加载开始时即指向新目标）
   const contentIdRef = useRef<number | null>(null)
@@ -117,8 +126,10 @@ export function useRichTextAutoSave<Payload>({
   // 编辑器内**实际装载**的载体 id（读链路 setContent / reload 完成后写入）。
   // 与 contentIdRef 区分：后者在加载开始即指向新目标，而编辑器此时仍是旧内容。
   const loadedContentIdRef = useRef<number | null>(null)
-  // 保存序号：每次 saveNow / reload 递增，回包只有最新序号可生效（旧回包丢弃）。
+  // 保存 / 加载序号：每次 saveNow / 读链路启动 / reload 递增，回包只有最新序号可生效（旧回包丢弃）。
   const saveSeqRef = useRef(0)
+  // 编辑版本：每次编辑器 update 递增；reload 回包时与启动时版本比对，期间有输入则丢弃回包。
+  const editVersionRef = useRef(0)
 
   const saveNow = useCallback(async (): Promise<void> => {
     const id = contentIdRef.current
@@ -149,7 +160,7 @@ export function useRichTextAutoSave<Payload>({
     const acceptSaved = (): void => {
       lastSavedRef.current = snapshot
       setLastSavedAt(new Date().toISOString())
-      setStatus('ready')
+      setSavePhase('ready')
       if (capture(editor).snapshot === snapshot) {
         dirtyRef.current = false
         setDirty(false)
@@ -157,7 +168,7 @@ export function useRichTextAutoSave<Payload>({
       onSaved?.()
     }
 
-    setStatus('saving')
+    setSavePhase('saving')
     try {
       if (await save(id, payload)) {
         if (isStale()) {
@@ -177,12 +188,12 @@ export function useRichTextAutoSave<Payload>({
       } else {
         if (isStale()) return
         log.warn(`${label}保存失败（含一次重试）`)
-        setStatus('error')
+        setSavePhase('error')
       }
     } catch (error) {
       if (isStale()) return
       log.warn(`${label}保存异常`, error)
-      setStatus('error')
+      setSavePhase('error')
     }
   }, [editor, save, capture, onSaved, label])
 
@@ -201,19 +212,39 @@ export function useRichTextAutoSave<Payload>({
   const reload = useCallback(async (): Promise<void> => {
     const id = contentIdRef.current
     if (!id || !editor || !editor.isInitialized) return
+    // 重载开始即开启新一轮：更早发起的保存 / 读取回包一律丢弃（避免旧快照回写 / 误清脏）。
+    const seq = ++saveSeqRef.current
+    const editVersion = editVersionRef.current
+    const hadUnsaved = dirtyRef.current
+    const isStale = (): boolean =>
+      saveSeqRef.current !== seq ||
+      contentIdRef.current !== id ||
+      editVersionRef.current !== editVersion ||
+      hadUnsaved
+    // 读取失败后的重试：清掉错误态并回到加载中；普通重载保持现状不闪加载。
+    setLoadPhase((prev) => (prev === 'error' ? 'loading' : prev))
+    setSavePhase((prev) => (prev === 'saving' ? 'ready' : prev))
     try {
       const { content, snapshot } = await load(id, editor)
-      // 重载即开启新一轮：更早发起的保存回包一律丢弃（避免旧快照回写 / 误清脏）。
-      saveSeqRef.current += 1
+      if (isStale()) {
+        log.info(`丢弃过期重载回包（${label}）`, { seq, contentId: id })
+        return
+      }
       loadedContentIdRef.current = id
       editor.commands.setContent(content, { emitUpdate: false })
       lastSavedRef.current = snapshot
       dirtyRef.current = false
       setDirty(false)
-      setStatus('ready')
+      setLoadPhase('ready')
+      setSavePhase('ready')
     } catch (error) {
+      if (isStale()) {
+        log.info(`丢弃过期重载失败回包（${label}）`, { seq, contentId: id })
+        return
+      }
       log.warn(`${label}重载失败`, error)
-      setStatus('error')
+      loadedContentIdRef.current = null
+      setLoadPhase('error')
     }
   }, [editor, load, label])
 
@@ -229,14 +260,18 @@ export function useRichTextAutoSave<Payload>({
     loadedContentIdRef.current = null
     lastSavedRef.current = null
     dirtyRef.current = false
+    // 新一轮读取开启：使上一目标的在途保存 / 重载回包失效。
+    saveSeqRef.current += 1
+    const loadSeq = saveSeqRef.current
 
     if (contentId === null) {
       // 延迟到微任务再读写 state，避免在 effect 内同步 setState（react-hooks/set-state-in-effect）。
       void Promise.resolve().then(() => {
-        if (cancelled || !editor.isInitialized) return
+        if (cancelled || !editor.isInitialized || saveSeqRef.current !== loadSeq) return
         editor.commands.setContent(EMPTY_DOC, { emitUpdate: false })
         setDirty(false)
-        setStatus('ready')
+        setLoadPhase('ready')
+        setSavePhase('ready')
         // 排在同批 setState 之后：flushSync 一次性提交（相位 + 状态），仅一次渲染。
         markContentSwapped()
       })
@@ -246,22 +281,27 @@ export function useRichTextAutoSave<Payload>({
     }
 
     void (async () => {
-      setStatus('loading')
+      setLoadPhase('loading')
+      setSavePhase('ready')
       setDirty(false)
       contentIdRef.current = contentId
       try {
         const { content, snapshot } = await load(contentId, editor)
-        if (cancelled) return
+        if (cancelled || saveSeqRef.current !== loadSeq) return
         editor.commands.setContent(content, { emitUpdate: false })
         // 内容已真正装入编辑器：此刻起才允许把编辑器内容保存到该目标。
         loadedContentIdRef.current = contentId
         lastSavedRef.current = snapshot
-        setStatus('ready')
+        dirtyRef.current = false
+        setDirty(false)
+        setLoadPhase('ready')
+        setSavePhase('ready')
         // 内容提交：翻转相位 → 正文区淡入（见 useContentSwap；排在同批 setState 之后）。
         markContentSwapped()
       } catch (error) {
+        if (cancelled || saveSeqRef.current !== loadSeq) return
         log.warn(`${label}读取失败`, error)
-        setStatus('error')
+        setLoadPhase('error')
       }
     })()
 
@@ -273,6 +313,7 @@ export function useRichTextAutoSave<Payload>({
 
   // 写链路：doc 变更 → 防抖 800ms 保存（`autoSave` 关闭时只置脏、不排定时器）
   const onUpdate = useCallback((): void => {
+    editVersionRef.current += 1
     dirtyRef.current = true
     setDirty(true)
     if (saveTimerRef.current !== null) {
@@ -304,5 +345,5 @@ export function useRichTextAutoSave<Payload>({
     }
   }, [saveNow])
 
-  return { status, dirty, lastSavedAt, onUpdate, flush, reload, swapPhase }
+  return { status, loadError, dirty, lastSavedAt, onUpdate, flush, reload, swapPhase }
 }

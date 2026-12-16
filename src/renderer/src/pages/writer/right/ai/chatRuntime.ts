@@ -107,6 +107,10 @@ export interface AiConversationState {
   compressing: boolean
   /** 是否正在读取会话历史（切换会话时短暂为 true，期间禁用发送）。 */
   hydrating: boolean
+  /** 当前会话历史读取是否失败（失败状态，不伪装为空对话）。 */
+  historyError: boolean
+  /** 重试读取当前会话历史（不清空已有消息 / 摘要）。 */
+  retryHistoryLoad: () => void
   /** 当前会话已存的上下文摘要（无则 null）。 */
   summary: SavedSummary | null
   /** 上次发送因超预算被拒绝的信息（下次发送时清空）。 */

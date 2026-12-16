@@ -181,7 +181,7 @@ export function createMainWindow(): BrowserWindow {
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true,
       nodeIntegration: false
     }
   })
@@ -201,14 +201,41 @@ export function createMainWindow(): BrowserWindow {
     material: initialMaterial
   })
 
+  const showMainWindow = (): void => {
+    if (!mainWindow.isDestroyed()) mainWindow.show()
+  }
+
   mainWindow.on('ready-to-show', () => {
     log.debug('窗口 ready-to-show，显示主窗口')
-    mainWindow.show()
+    showMainWindow()
   })
 
-  // 外链一律交给系统浏览器，禁止在应用内新开窗口
+  // 加载失败兜底：失败时 ready-to-show 不触发，主动显示窗口并记录错误，避免永久隐藏
+  mainWindow.webContents.on(
+    'did-fail-load',
+    (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+      if (!isMainFrame) return
+      log.error('主窗口加载失败', { errorCode, errorDescription, validatedURL })
+      showMainWindow()
+    }
+  )
+
+  // 外链仅放行 http(s) 并交给系统浏览器，其余拒绝；禁止在应用内新开窗口
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url)
+    let parsedUrl: URL
+    try {
+      parsedUrl = new URL(url)
+    } catch {
+      log.warn('已拒绝打开非法外链', { url })
+      return { action: 'deny' }
+    }
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+      log.warn('已拒绝打开非 http(s) 外链', { url })
+      return { action: 'deny' }
+    }
+    void shell.openExternal(url).catch((error: unknown) => {
+      log.error('打开外部链接失败', { url, error })
+    })
     return { action: 'deny' }
   })
 
@@ -221,11 +248,17 @@ export function createMainWindow(): BrowserWindow {
 
   if (rendererUrl) {
     registerDevToolsShortcut(mainWindow)
-    void mainWindow.loadURL(rendererUrl)
+    void mainWindow.loadURL(rendererUrl).catch((error: unknown) => {
+      log.error('主窗口加载 URL 失败', { error })
+      showMainWindow()
+    })
   } else {
     // 生产 CSP：响应头注入（仅生产，避免阻断开发态 HMR 的 ws / 内联脚本）
     installContentSecurityPolicy()
-    void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+    void mainWindow.loadFile(join(__dirname, '../renderer/index.html')).catch((error: unknown) => {
+      log.error('主窗口加载入口文件失败', { error })
+      showMainWindow()
+    })
   }
 
   return mainWindow

@@ -17,17 +17,7 @@
  * 外部搜索定位可通过 ref 的 `CanvasGraphHandle.centerOnNode` / `fit` 调用；
  * `resetLayout` 丢弃拖拽位移并清会话位置缓存（三图均可用）。
  */
-import {
-  forwardRef,
-  useCallback,
-  useEffect,
-  useId,
-  useImperativeHandle,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState
-} from 'react'
+import { forwardRef, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -35,86 +25,26 @@ import {
   computeCanvasGraphView,
   resolveCanvasGraphNodeShape
 } from './canvasGraphModel'
-import type { CanvasGraphModel } from './canvasGraphModel'
-import { clampCanvasGraphCurveOffset } from './canvasGraphGeometry'
-import type { CanvasGraphNodeVisual, CanvasGraphPoint } from './canvasGraphGeometry'
-import type { CanvasGraphLayoutMode } from './canvasGraphLayeredLayout'
+import type { CanvasGraphNodeVisual } from './canvasGraphGeometry'
 import { buildCanvasGraphPaint } from './canvasGraphPaint'
-import { CanvasGraphEdgeRouteCache } from './canvasGraphEdgeRouting'
-import { renderCanvasGraph } from './canvasGraphRender'
 import type { CanvasGraphRenderFrame } from './canvasGraphRender'
 import { CanvasGraphControls } from './CanvasGraphControls'
+import type { CanvasGraphHandle, CanvasGraphProps } from './canvasGraphTypes'
+import { useCanvasGraphActions } from './useCanvasGraphActions'
 import { useCanvasGraphCamera } from './useCanvasGraphCamera'
 import { useCanvasGraphInteraction } from './useCanvasGraphInteraction'
+import { useCanvasGraphDrawScheduler, useCanvasGraphRenderer } from './useCanvasGraphRenderer'
 import { useCanvasGraphSimulation } from './useCanvasGraphSimulation'
 import { useCanvasGraphTheme } from './useCanvasGraphTheme'
 import { useCanvasGraphUnlinkedZone } from './useCanvasGraphUnlinkedZone'
-import {
-  clearGraphNodePositions,
-  readGraphNodePositions,
-  writeGraphNodePosition
-} from './graphNodePositionCache'
+import { readGraphNodePositions } from './graphNodePositionCache'
 import '../../styles/components/graph-canvas.css'
 
-const EMPTY_POSITIONS: ReadonlyMap<number, CanvasGraphPoint> = new Map()
-const EMPTY_EDGE_ROUTE_OFFSETS: ReadonlyMap<number, number> = new Map()
-
-export interface CanvasGraphViewportInfo {
-  x: number
-  y: number
-  scale: number
-  width: number
-  height: number
-}
-
-/** 命令式接口：搜索定位 / 外部“适应画布”按钮使用。 */
-export interface CanvasGraphHandle {
-  fit: () => void
-  centerOn: (x: number, y: number, scale?: number) => void
-  /** 将指定节点移到视口中心（不改变当前缩放，可传 scale 覆盖）。 */
-  centerOnNode: (id: number, scale?: number) => void
-  /** 丢弃节点拖拽位移并清会话缓存；力导向重新种子，分层重算 tidy tree。 */
-  resetLayout: () => void
-  getViewport: () => CanvasGraphViewportInfo
-}
-
-export interface CanvasGraphProps {
-  /** 节点 / 边 / 类型 / 关系组。建议调用方用 useMemo 稳定引用。 */
-  model: CanvasGraphModel
-  /** 受控选中节点。 */
-  selectedId?: number | null
-  /** 受控折叠集合（只影响有后代的节点；节点自身保持可见）。 */
-  collapsedIds?: ReadonlySet<number>
-  onSelectNode?: (id: number) => void
-  onToggleCollapse?: (id: number) => void
-  /** 相机变化回调（含首次 fit 与每次平移 / 缩放）。 */
-  onViewportChange?: (viewport: CanvasGraphViewportInfo) => void
-  /** 缩放下限，默认 0.2。 */
-  minScale?: number
-  /** 缩放上限，默认 2.5。 */
-  maxScale?: number
-  /** 可访问名称；缺省取 graphCanvas.canvas.label。 */
-  ariaLabel?: string
-  visibleTypes?: ReadonlySet<string>
-  visibleGroups?: ReadonlySet<string>
-  /** 隐藏整个未连线托盘（主图只保留有边节点），默认 false。 */
-  hideUnlinked?: boolean
-  /** 未连线托盘标题；缺省取 `graphCanvas.unlinked.title`。 */
-  unlinkedTitle?: string
-  /** 未连线托盘说明；缺省取 `graphCanvas.unlinked.hint`。 */
-  unlinkedHint?: string
-  /** 未连线节点按类型分组；默认 true（单类型也显示组标题）。 */
-  groupUnlinkedByType?: boolean
-  /** 右下角缩放控件，默认显示。 */
-  showControls?: boolean
-  /** 边标签总开关，默认显示（低缩放下仍会自动隐藏）。 */
-  showEdgeLabels?: boolean
-  /** 布局模式：`force`（默认力导向）或 `layered`（确定性分层树）。 */
-  layoutMode?: CanvasGraphLayoutMode
-  /** 本次应用会话的拖拽位置缓存 key；省略则不缓存。 */
-  positionCacheKey?: string
-  className?: string
-}
+export type {
+  CanvasGraphHandle,
+  CanvasGraphProps,
+  CanvasGraphViewportInfo
+} from './canvasGraphTypes'
 
 export const CanvasGraph = forwardRef<CanvasGraphHandle, CanvasGraphProps>(function CanvasGraph(
   {
@@ -145,7 +75,6 @@ export const CanvasGraph = forwardRef<CanvasGraphHandle, CanvasGraphProps>(funct
   const baseId = useId()
   const viewportRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const routeCacheRef = useRef<CanvasGraphEdgeRouteCache | null>(null)
   const edgeFrameRef = useRef<CanvasGraphRenderFrame | null>(null)
   const theme = useCanvasGraphTheme()
   const camera = useCanvasGraphCamera(viewportRef, { minScale, maxScale })
@@ -200,25 +129,7 @@ export const CanvasGraph = forwardRef<CanvasGraphHandle, CanvasGraphProps>(funct
     () => (positionCacheKey === undefined ? undefined : readGraphNodePositions(positionCacheKey)),
     [positionCacheKey]
   )
-  const drawRef = useRef<() => void>(() => {})
-  const frameRef = useRef(0)
-  const scheduleDraw = useCallback((): void => {
-    if (frameRef.current !== 0) return
-    frameRef.current = requestAnimationFrame(() => {
-      frameRef.current = 0
-      drawRef.current()
-    })
-  }, [])
-
-  useEffect(() => {
-    return () => {
-      if (frameRef.current === 0) return
-      cancelAnimationFrame(frameRef.current)
-      // 取消后必须归零：StrictMode 会执行一次 effect cleanup 再重新挂载，
-      // 若保留旧 rAF id，后续 scheduleDraw 会被 `frameRef !== 0` 永久挡住。
-      frameRef.current = 0
-    }
-  }, [])
+  const { scheduleDraw, drawRef } = useCanvasGraphDrawScheduler()
 
   const simulation = useCanvasGraphSimulation({
     nodes: view.nodes,
@@ -244,65 +155,14 @@ export const CanvasGraph = forwardRef<CanvasGraphHandle, CanvasGraphProps>(funct
     groupByType: groupUnlinkedByType
   })
 
-  const cameraFit = camera.fit
   const contentBounds = unlinkedZone.contentBounds
-  const fitToContent = useCallback((): void => {
-    const bounds = contentBounds ?? simulation.simulationRef.current?.getBounds() ?? null
-    if (bounds !== null) cameraFit(bounds)
-  }, [cameraFit, contentBounds, simulation.simulationRef])
-
-  const cameraCenterOn = camera.centerOn
-  const centerOnNode = useCallback(
-    (id: number, scale?: number): void => {
-      const position = simulation.simulationRef.current?.getPositions().get(id)
-      if (position !== undefined) cameraCenterOn(position.x, position.y, scale)
-    },
-    [cameraCenterOn, simulation.simulationRef]
-  )
-
-  const simulationResetLayout = simulation.resetLayout
-  const simulationRef = simulation.simulationRef
-  const resetLayout = useCallback((): void => {
-    if (positionCacheKey !== undefined) clearGraphNodePositions(positionCacheKey)
-    simulationResetLayout()
-    const bounds = contentBounds ?? simulationRef.current?.getBounds() ?? null
-    if (bounds !== null) cameraFit(bounds)
-  }, [cameraFit, contentBounds, positionCacheKey, simulationRef, simulationResetLayout])
-
-  const simulationMoveNode = simulation.moveNode
-  const handleNodeMove = useCallback(
-    (id: number, x: number, y: number): void => {
-      simulationMoveNode(id, x, y)
-      if (positionCacheKey !== undefined) writeGraphNodePosition(positionCacheKey, id, x, y)
-    },
-    [positionCacheKey, simulationMoveNode]
-  )
-
-  useImperativeHandle(
+  const { fitToContent, resetLayout, handleNodeMove } = useCanvasGraphActions({
     ref,
-    () => ({
-      fit: fitToContent,
-      centerOn: cameraCenterOn,
-      centerOnNode,
-      resetLayout,
-      getViewport: () => ({
-        x: camera.camera.x,
-        y: camera.camera.y,
-        scale: camera.camera.scale,
-        width: camera.size.width,
-        height: camera.size.height
-      })
-    }),
-    [
-      camera.camera,
-      camera.size.height,
-      camera.size.width,
-      cameraCenterOn,
-      centerOnNode,
-      fitToContent,
-      resetLayout
-    ]
-  )
+    camera,
+    contentBounds,
+    simulation,
+    positionCacheKey
+  })
 
   const interaction = useCanvasGraphInteraction({
     viewportRef,
@@ -323,91 +183,28 @@ export const CanvasGraph = forwardRef<CanvasGraphHandle, CanvasGraphProps>(funct
     onFit: fitToContent
   })
 
-  const draw = useCallback((): void => {
-    const canvas = canvasRef.current
-    if (canvas === null) return
-    const context = canvas.getContext('2d')
-    if (context === null) return
-    const { width, height } = camera.size
-    if (width <= 0 || height <= 0) return
-    const simulationInstance = simulation.simulationRef.current
-    const positions = simulationInstance?.getPositions() ?? EMPTY_POSITIONS
-    let routeCache = routeCacheRef.current
-    if (routeCache === null) {
-      routeCache = new CanvasGraphEdgeRouteCache()
-      routeCacheRef.current = routeCache
-    }
-    const routeOffsets =
-      layoutMode === 'layered'
-        ? EMPTY_EDGE_ROUTE_OFFSETS
-        : routeCache.update({
-            edges: view.edges,
-            positions,
-            visuals,
-            baseOffsets: curveOffsets,
-            layoutVersion: simulation.layoutVersion,
-            simulationActive: simulationInstance?.isActive() ?? false
-          })
-    const routedCurveOffsets = new Map(curveOffsets)
-    for (const [edgeId, offset] of routeOffsets) {
-      const baseOffset = routedCurveOffsets.get(edgeId) ?? 0
-      routedCurveOffsets.set(edgeId, clampCanvasGraphCurveOffset(baseOffset + offset))
-    }
-    edgeFrameRef.current = renderCanvasGraph(context, {
-      width,
-      height,
-      dpr: camera.dpr,
-      camera: camera.camera,
-      view,
-      positions,
-      visuals,
-      curveOffsets: routedCurveOffsets,
-      theme,
-      paint,
-      selectedId: selectedId ?? null,
-      hoverId: interaction.hoverRef.current,
-      hoveredEdgeId: interaction.edgeHoverRef.current,
-      activeId: focused ? effectiveActiveId : null,
-      showEdgeLabels,
-      collapseEnabled: onToggleCollapse !== undefined,
-      zone: unlinkedZone.zone
-    })
-  }, [
-    camera.camera,
-    camera.dpr,
-    camera.size,
+  useCanvasGraphRenderer({
+    canvasRef,
+    edgeFrameRef,
+    drawRef,
+    scheduleDraw,
+    camera,
+    view,
+    visuals,
     curveOffsets,
+    paint,
+    theme,
+    selectedId,
     effectiveActiveId,
     focused,
-    interaction.edgeHoverRef,
-    interaction.hoverRef,
+    showEdgeLabels,
     layoutMode,
     onToggleCollapse,
-    paint,
-    selectedId,
-    showEdgeLabels,
-    simulation.layoutVersion,
-    simulation.simulationRef,
-    theme,
-    unlinkedZone.zone,
-    view,
-    visuals
-  ])
-
-  useLayoutEffect(() => {
-    drawRef.current = draw
-    scheduleDraw()
-  }, [draw, scheduleDraw])
-
-  useLayoutEffect(() => {
-    const canvas = canvasRef.current
-    if (canvas === null) return
-    const width = Math.max(1, Math.round(camera.size.width * camera.dpr))
-    const height = Math.max(1, Math.round(camera.size.height * camera.dpr))
-    if (canvas.width !== width) canvas.width = width
-    if (canvas.height !== height) canvas.height = height
-    scheduleDraw()
-  }, [camera.dpr, camera.size, scheduleDraw])
+    simulation,
+    hoverRef: interaction.hoverRef,
+    edgeHoverRef: interaction.edgeHoverRef,
+    zone: unlinkedZone.zone
+  })
 
   const hasFittedRef = useRef(false)
   useEffect(() => {

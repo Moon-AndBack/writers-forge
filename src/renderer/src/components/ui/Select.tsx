@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@renderer/lib/cn'
+import { useAnchoredPanel, type AnchoredPanelPosition } from './useAnchoredPanel'
 import '../../styles/components/form.css'
 
 export interface SelectOption {
@@ -39,11 +40,6 @@ function sizeModifier(size: SelectProps['size']): string {
   return size && size !== 'md' ? `wf-select--${size}` : ''
 }
 
-/** 面板与触发器的间距（对齐原 form-select.css 的 top: calc(100% + 6px)） */
-const PANEL_GAP = 6
-/** 面板贴视口边缘时保留的留白 */
-const PANEL_PAD = 8
-
 export function Select({
   value,
   onChange,
@@ -63,7 +59,7 @@ export function Select({
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   // 面板已 portal 到 body 并改 position:fixed，坐标为视口坐标系（null 表示尚未测量）
-  const [pos, setPos] = useState<{ left: number; top: number; width: number } | null>(null)
+  const [pos, setPos] = useState<AnchoredPanelPosition | null>(null)
 
   const rootRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -122,47 +118,7 @@ export function Select({
     [options, onChange, closePanel]
   )
 
-  // 点击组件外部关闭（面板已 portal 到 body，故需同时检查触发器与面板引用）
-  useEffect(() => {
-    if (!open) return undefined
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target as Node
-      if (rootRef.current?.contains(target) || panelRef.current?.contains(target)) return
-      closePanel()
-    }
-    document.addEventListener('mousedown', handlePointerDown)
-    return () => document.removeEventListener('mousedown', handlePointerDown)
-  }, [open, closePanel])
-
-  // 定位：面板 portal 到 body 并改 position:fixed（逃逸 overflow 裁剪），以触发器矩形
-  // 为锚——左对齐、同宽；下方空间不足时上翻；滚动 / 缩放时重算。
-  useEffect(() => {
-    if (!open) return undefined
-    const reposition = (): void => {
-      const trigger = rootRef.current
-      if (!trigger) return
-      const rect = trigger.getBoundingClientRect()
-      const panelHeight = panelRef.current?.offsetHeight ?? 0
-      const width = rect.width
-      const left = Math.min(
-        Math.max(rect.left, PANEL_PAD),
-        Math.max(PANEL_PAD, window.innerWidth - width - PANEL_PAD)
-      )
-      let top = rect.bottom + PANEL_GAP
-      if (top + panelHeight > window.innerHeight - PANEL_PAD) {
-        // 下方空间不足：上翻贴触发器上方（面板高于视口时夹取到顶部留白）。
-        top = Math.max(PANEL_PAD, rect.top - PANEL_GAP - panelHeight)
-      }
-      setPos({ left, top, width })
-    }
-    reposition()
-    window.addEventListener('scroll', reposition, true)
-    window.addEventListener('resize', reposition)
-    return () => {
-      window.removeEventListener('scroll', reposition, true)
-      window.removeEventListener('resize', reposition)
-    }
-  }, [open])
+  useAnchoredPanel({ open, rootRef, panelRef, onDismiss: closePanel, setPos })
 
   // 键盘高亮项滚动进可视区
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createLogger } from '@renderer/lib/log'
 import type { RichTextBodyValue } from '../../../components/editor/useRichTextBodyEditor'
 import {
@@ -17,6 +17,18 @@ const DEFAULT_TIMELINE_NAME = ''
 
 /** 时间线设置读写日志（转发至主进程落盘）。 */
 const log = createLogger('timeline')
+
+/** 稳定空数组（换书 / 未加载时复用，避免每次渲染新建引用）。 */
+const EMPTY_TIMELINES: TimelineEntry[] = []
+
+/** 时间线数据态（按书打标：换书后旧书数据自然失效；`bookId` 记录已加载 / 尝试加载的书）。 */
+interface TimelineState {
+  bookId: string | null
+  list: TimelineEntry[]
+  activeId: string | null
+  loaded: boolean
+  loadError: unknown | null
+}
 
 /** 起点保存补丁：字段为 `undefined` 表示不改，只提交实际变更的列（避免半保存）。 */
 export interface TimelineOriginPatch {
@@ -71,18 +83,42 @@ export interface TimelineWorkspace {
   reload: () => void
 }
 
-export function useTimelineWorkspace(bookId: string): TimelineWorkspace {
-  const [list, setList] = useState<TimelineEntry[]>([])
-  const [activeId, setActiveId] = useState<string | null>(null)
-  const [loaded, setLoaded] = useState(false)
-  const [loadError, setLoadError] = useState<unknown | null>(null)
+export function useTimelineWorkspace(bookId: string, enabled = true): TimelineWorkspace {
+  const [state, setState] = useState<TimelineState>({
+    bookId: null,
+    list: EMPTY_TIMELINES,
+    activeId: null,
+    loaded: false,
+    loadError: null
+  })
+  // 请求序号：仅最新一轮 load 可写回（换书 / 重试时丢弃旧书或过期响应）。
+  const loadSeqRef = useRef(0)
+
+  const sameBook = state.bookId === bookId
+  const list = sameBook ? state.list : EMPTY_TIMELINES
+  const activeId = sameBook ? state.activeId : null
+  const loaded = sameBook ? state.loaded : false
+  const loadError = sameBook ? state.loadError : null
 
   const listKey = timelineListKey(bookId)
   const activeKey = timelineActiveKey(bookId)
 
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current
+    const targetBookId = bookId
     // 重试入口先清掉错误：首读失败后 `loaded` 仍为 false，错误清空即回到加载态。
-    setLoadError(null)
+    // 换书后首次加载先落新书空态，避免旧书数据短暂套到新书上。
+    setState((prev) =>
+      prev.bookId === targetBookId
+        ? { ...prev, loadError: null }
+        : {
+            bookId: targetBookId,
+            list: EMPTY_TIMELINES,
+            activeId: null,
+            loaded: false,
+            loadError: null
+          }
+    )
     try {
       const [listRaw, activeRaw] = await Promise.all([
         window.api?.settings.get(listKey),
@@ -110,43 +146,52 @@ export function useTimelineWorkspace(bookId: string): TimelineWorkspace {
         await window.api?.settings.set(activeKey, active)
       }
 
-      setList(parsed)
-      setActiveId(active)
-      setLoaded(true)
+      if (seq !== loadSeqRef.current) return
+      setState({
+        bookId: targetBookId,
+        list: parsed,
+        activeId: active,
+        loaded: true,
+        loadError: null
+      })
     } catch (error) {
       // 首读失败：`loaded` 保持 false，由左栏错误态提供重试；不再产生未处理 rejection。
       log.warn('时间线加载失败', error)
-      setLoadError(error)
+      if (seq !== loadSeqRef.current) return
+      setState((prev) => ({
+        bookId: targetBookId,
+        list: prev.bookId === targetBookId ? prev.list : EMPTY_TIMELINES,
+        activeId: prev.bookId === targetBookId ? prev.activeId : null,
+        loaded: prev.bookId === targetBookId ? prev.loaded : false,
+        loadError: error
+      }))
     }
-  }, [listKey, activeKey])
+  }, [bookId, listKey, activeKey])
 
   useEffect(() => {
-    let cancelled = false
-    void (async () => {
-      await load()
-      if (cancelled) return
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [load])
+    // 首次启用时加载（含默认时间线 seeding）；已为当前书加载 / 尝试过则保活，切回不重复请求。
+    if (!enabled || state.bookId === bookId) return
+    void load()
+  }, [enabled, bookId, state.bookId, load])
 
   const selectTimeline = useCallback(
     (id: string) => {
-      setActiveId(id)
+      setState((prev) => (prev.bookId === bookId ? { ...prev, activeId: id } : prev))
       void window.api?.settings.set(activeKey, id)
       // 切换后同步刷新列表，保证 origin 由最新数据派生（避免列表过期导致 origin 卡死）。
       void (async () => {
         try {
           const listRaw = await window.api?.settings.get(listKey)
           const parsed = parseTimelineList(listRaw ?? null)
-          if (parsed.length > 0) setList(parsed)
+          if (parsed.length > 0) {
+            setState((prev) => (prev.bookId === bookId ? { ...prev, list: parsed } : prev))
+          }
         } catch {
           // 忽略读取失败，保留现有列表
         }
       })()
     },
-    [activeKey, listKey]
+    [activeKey, bookId, listKey]
   )
 
   const createTimeline = useCallback(
@@ -199,11 +244,14 @@ export function useTimelineWorkspace(bookId: string): TimelineWorkspace {
       }
 
       // 两次写入都成功后才同步内存态，避免失败时 UI 出现「已新建并切换」的假象。
-      setList(nextList)
-      setActiveId(id)
+      setState((prev) =>
+        prev.bookId === bookId
+          ? { ...prev, list: nextList, activeId: id }
+          : { bookId, list: nextList, activeId: id, loaded: true, loadError: null }
+      )
       return newEntry
     },
-    [list, listKey, activeKey]
+    [bookId, list, listKey, activeKey]
   )
 
   // 起点保存：先按磁盘最新列表做读-改-写，避免内存列表过期时覆盖其它时间线的改动；
@@ -236,13 +284,13 @@ export function useTimelineWorkspace(bookId: string): TimelineWorkspace {
             : entry
         )
         await window.api?.settings.set(listKey, serializeTimelineList(nextList))
-        setList(nextList)
+        setState((prev) => (prev.bookId === bookId ? { ...prev, list: nextList } : prev))
         return true
       } catch {
         return false
       }
     },
-    [activeId, list, listKey]
+    [activeId, bookId, list, listKey]
   )
 
   const activeEntry =
@@ -269,13 +317,13 @@ export function useTimelineWorkspace(bookId: string): TimelineWorkspace {
       const nextList = base.map((entry) => (entry.id === id ? { ...entry, name: nextName } : entry))
       try {
         await window.api?.settings.set(listKey, serializeTimelineList(nextList))
-        setList(nextList)
+        setState((prev) => (prev.bookId === bookId ? { ...prev, list: nextList } : prev))
         return true
       } catch {
         return false
       }
     },
-    [list, listKey]
+    [bookId, list, listKey]
   )
 
   // 删除：至少保留一条（删最后一条直接拒绝）；写库前兜底查询该时间线是否仍被剧情线引用
@@ -309,9 +357,10 @@ export function useTimelineWorkspace(bookId: string): TimelineWorkspace {
         await window.api?.settings.set(listKey, serializeTimelineList(nextList))
         if (nextActive !== currentActive) {
           await window.api?.settings.set(activeKey, nextActive)
-          setActiveId(nextActive)
         }
-        setList(nextList)
+        setState((prev) =>
+          prev.bookId === bookId ? { ...prev, list: nextList, activeId: nextActive } : prev
+        )
         return true
       } catch {
         return false

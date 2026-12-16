@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, useToast } from '../../../components/ui'
+import { LoadErrorState } from '../../../components/LoadErrorState'
 import { useRichTextEditor } from '../../../components/editor/richTextEditorContext'
 import { useAiConversation } from './ai/useAiConversation'
 import { useAiSessions } from './ai/useAiSessions'
 import { AiSessionBar } from './ai/AiSessionBar'
-import { readFullText, toOption } from './ai/panelUtils'
+import { toOption } from './ai/panelUtils'
 import { useApplyToEditor } from './ai/useApplyToEditor'
 import { useAiModels } from './ai/useAiModels'
 import { useBookProfile } from './ai/useBookProfile'
 import { AiChatList } from './ai/AiChatList'
 import { AiComposer } from './ai/AiComposer'
-import { useContextUsage } from './ai/useContextUsage'
 import { useEditorMetrics } from './ai/useEditorMetrics'
 import { useAiPanelComposer } from './ai/useAiPanelComposer'
 import { useProofread } from './ai/proofread/useProofread'
@@ -74,6 +74,15 @@ export function AiPanel({
     onModeChangeRef.current?.(mode)
   }, [mode, onModeChange])
   useEffect(() => () => onModeChangeRef.current?.('chat'), [])
+
+  // 跨章跳转回调引用稳定：父层重渲染不使消息气泡的 memo 失效。
+  const onOpenChapterRef = useRef(onOpenChapter)
+  useEffect(() => {
+    onOpenChapterRef.current = onOpenChapter
+  }, [onOpenChapter])
+  const handleOpenChapter = useCallback((id: number): void => {
+    onOpenChapterRef.current(id)
+  }, [])
   /* ---------- 模型（写回全局配置） ---------- */
 
   const modelsState = useAiModels(active)
@@ -112,7 +121,7 @@ export function AiPanel({
     refresh: refreshSessions,
     rename: renameSession,
     remove: removeSession
-  } = useAiSessions({ bookId, chapterId, active })
+  } = useAiSessions({ bookId, active })
 
   const handleNewSession = useCallback((): void => {
     selectSession(null)
@@ -123,16 +132,26 @@ export function AiPanel({
     void refreshSessions()
   }, [refreshSessions])
 
-  const { messages, generating, compressing, hydrating, summary, notice, send, abort } =
-    useAiConversation({
-      bookId,
-      chapterId,
-      active,
-      model,
-      sessionId: activeSessionId,
-      onSessionCreated: notifySessionCreated,
-      onSessionTitled: handleSessionTitled
-    })
+  const {
+    messages,
+    generating,
+    compressing,
+    hydrating,
+    historyError,
+    retryHistoryLoad,
+    summary,
+    notice,
+    send,
+    abort
+  } = useAiConversation({
+    bookId,
+    chapterId,
+    active,
+    model,
+    sessionId: activeSessionId,
+    onSessionCreated: notifySessionCreated,
+    onSessionTitled: handleSessionTitled
+  })
 
   /** 本章校对：状态机挂在这里，切视图只卸载视图、结果保留（切章 / 切书由 hook 清空）。 */
   const proofread = useProofread({
@@ -188,25 +207,6 @@ export function AiPanel({
     t
   })
 
-  /**
-   * 上下文占用估算：未压缩历史 + 已存摘要 + 输入框草稿 + 携带正文。
-   * 窗口值按「服务商 + 模型」缓存；模型 / 服务商不变不重复 IPC，列表刷新后自动失效重取。
-   */
-  const usage = useContextUsage({
-    model,
-    provider: modelsState.provider ?? undefined,
-    messages,
-    covered: summary?.covered ?? 0,
-    summaryText: summary?.content ?? '',
-    draft: composer.input,
-    carryContext: composer.carryFull
-      ? readFullText(editor)
-      : composer.carrySelection
-        ? metrics.selectionText
-        : '',
-    active
-  })
-
   /* ---------- 渲染 ---------- */
 
   if (!active) return null
@@ -234,12 +234,13 @@ export function AiPanel({
       ? t('panel.model.empty')
       : null
 
-  const emptyText =
-    sessionsLoadError && sessionList.length === 0
+  const chatLoading = hydrating || (sessionsLoading && sessionList.length === 0)
+  const historyLoadFailed = !chatLoading && historyError && messages.length === 0
+  const emptyText = chatLoading
+    ? t('panel.sessions.loading')
+    : historyLoadFailed || (sessionsLoadError && sessionList.length === 0)
       ? tCommon('loadFailedTitle')
-      : hydrating || (sessionsLoading && sessionList.length === 0)
-        ? t('panel.sessions.loading')
-        : t('panel.empty.chat')
+      : t('panel.empty.chat')
 
   return (
     <div className="rp-panel">
@@ -266,19 +267,31 @@ export function AiPanel({
       )}
 
       {/* 主体：对话记录（占满剩余高度，自身滚动；自动贴底见 `AiChatList`） */}
-      <AiChatList
-        messages={messages}
-        chapterId={chapterId}
-        chapterPlaces={chapterPlaces}
-        onOpenChapter={onOpenChapter}
-        onApplyReplace={handleApplyReplace}
-        onApplyInsert={handleApplyInsert}
-        emptyText={emptyText}
-      />
+      {historyLoadFailed ? (
+        <div className="rp-card rp-card--list ai-chat">
+          <LoadErrorState compact onRetry={retryHistoryLoad} />
+        </div>
+      ) : (
+        <AiChatList
+          messages={messages}
+          chapterId={chapterId}
+          chapterPlaces={chapterPlaces}
+          onOpenChapter={handleOpenChapter}
+          onApplyReplace={handleApplyReplace}
+          onApplyInsert={handleApplyInsert}
+          emptyText={emptyText}
+        />
+      )}
 
       {/* 统一输入区：作品设定开关 + 第一行输入，第二行模型 / 功能 / 上下文 / 发送 */}
       <AiComposer
         composer={composer}
+        editor={editor}
+        active={active}
+        messages={messages}
+        summaryCovered={summary?.covered ?? 0}
+        summaryText={summary?.content ?? ''}
+        selectionText={metrics.selectionText}
         profile={profile}
         models={modelsState}
         modelOptions={modelOptions}
@@ -286,7 +299,6 @@ export function AiPanel({
         modelHint={modelHint}
         generating={generating}
         onAbort={abort}
-        usage={usage}
         compressing={compressing}
         notice={notice}
       />

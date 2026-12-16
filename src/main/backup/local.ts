@@ -5,6 +5,7 @@ import { logger } from '../logger'
 import { safeError } from '../onedrive/logSafe'
 import {
   buildBackupFolderName,
+  buildFolderSuffix,
   getBackupDir,
   parseFolderTimestamp,
   readBackupMeta,
@@ -28,18 +29,45 @@ import type { BackupCreateResult, BackupItem, BackupRenameResult } from './types
 
 const log = logger.scope('backup:local')
 
+/** 文件夹名冲突时最多尝试次数。 */
+const MAX_FOLDER_ATTEMPTS = 8
+
 export async function createLocalBackup(): Promise<BackupCreateResult> {
-  const timestamp = formatTimestamp(new Date())
-  const folder = buildBackupFolderName({ timestamp, name: '' })
-  const folderPath = join(getBackupDir(), folder)
-  const snapshotPath = join(folderPath, SNAPSHOT_FILE_NAME)
-  const createdAt = new Date().toISOString()
+  const now = new Date()
+  const timestamp = formatTimestamp(now)
+  const createdAt = now.toISOString()
+
+  let folder = ''
+  let folderPath = ''
+  let snapshotPath = ''
+  let created = false
 
   try {
-    mkdirSync(folderPath, { recursive: true })
+    const backupDir = getBackupDir()
+    for (let attempt = 1; attempt <= MAX_FOLDER_ATTEMPTS; attempt += 1) {
+      const candidate = buildBackupFolderName({
+        timestamp,
+        name: '',
+        suffix: buildFolderSuffix(now)
+      })
+      const candidatePath = join(backupDir, candidate)
+      try {
+        // 非递归 mkdir 为排他创建：已存在同名目录时抛 EEXIST，绝不覆盖已有备份。
+        mkdirSync(candidatePath)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') continue
+        throw error
+      }
+      folder = candidate
+      folderPath = candidatePath
+      snapshotPath = join(folderPath, SNAPSHOT_FILE_NAME)
+      created = true
+      break
+    }
+    if (!created) throw new Error('No unique backup folder name available')
     await getDb().backup(snapshotPath)
   } catch (error) {
-    await removeDirectoryQuietly(folderPath)
+    if (created) await removeDirectoryQuietly(folderPath)
     log.error('本地备份快照失败', { folder, error: safeError(error) })
     return { ok: false, code: 'snapshot_failed' }
   }

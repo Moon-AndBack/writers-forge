@@ -16,6 +16,7 @@ import { relinkGuidePlotSceneEntities } from './worldEntityPlotSeed'
 import { clearWorldEntitySeedMarker, seedDemoWorldEntities } from './worldEntitySeed'
 import { getSetting, setSetting } from './settings'
 import { saveParagraphs } from './paragraphs'
+import { invalidateChapterSearchCache } from './chapterSearch'
 import { markChapterContentChanged } from './chapterContentVersion'
 import { CHAPTER_SEED_VERSION } from './chapterSeedLog'
 import { clearGuideThreadSeedMarker, seedGuideThreads } from './guideThreadSeed'
@@ -167,13 +168,18 @@ function clearChapterDomain(db: ReturnType<typeof getDb>, bookId: string): void 
   db.prepare('DELETE FROM inspirations WHERE book_id = ?').run(bookId)
 }
 
-/** 灌入教学书：书籍行（幂等：按 id 存在即跳过）+ 卷章 + 大纲 + 剧情。 */
+/** 灌入教学书：书籍行（幂等；冲突时刷新种子元信息）+ 卷章 + 大纲 + 剧情。 */
 function seedGuideBook(): void {
   const db = getDb()
   db.prepare(
     `INSERT INTO books (id, title, intro, categories, status, coverColor)
      VALUES (@id, @title, @intro, @categories, @status, @coverColor)
-     ON CONFLICT(id) DO NOTHING`
+     ON CONFLICT(id) DO UPDATE SET
+       title = excluded.title,
+       intro = excluded.intro,
+       categories = excluded.categories,
+       status = excluded.status,
+       coverColor = excluded.coverColor`
   ).run({
     id: GUIDE_BOOK.id,
     title: GUIDE_BOOK.title,
@@ -223,6 +229,8 @@ function rebuildGuideContent(): void {
   // 伏笔 / 灵感：删按书标记后由 `seedGuideThreads` 先物理清空再重播（幂等）。
   clearGuideThreadSeedMarker(GUIDE_BOOK.id)
   seedGuideThreads(GUIDE_BOOK.id)
+  // 重建过程清理 / 重写了教学书章节与段落：失效章节搜索缓存，避免恢复后命中旧缓存。
+  invalidateChapterSearchCache()
 }
 
 /**
@@ -252,7 +260,7 @@ export function restoreGuideBookIfMissing(): GuideBookRestoreResult {
 
 /**
  * 一次性重建章节数据（幂等，见文件头注释）。
- * 调用点：`database/index.ts` 的 `getDb()`，在建表与 `seedBooksIfEmpty` 之后。
+ * 调用点：`database/index.ts` 的 `getDb()`，在全部建表 / 迁移与 `seedCategoriesOnce` 之后、`migrateChapterWordCounts` 之前。
  *
  * 时序（同一事务，任一步失败整体回滚、守卫键不置位 → 下次启动自动重试）：
  * 1. `clearChapterDomain`：清教学书章节域 / 大纲域 / 剧情线 / 伏笔 / 灵感；

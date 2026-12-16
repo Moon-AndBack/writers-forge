@@ -13,7 +13,6 @@
   --doc-line: 2;
   --doc-zoom: 1;
   --doc-letter: 0.01em;
-
   /* 界面字号：5 档语义令牌（AGENTS §8.3）。界面组件只引用令牌，不写字面量。 */
   --fs-micro: 10px; /* 微字：Badge / 徽标 / 关闭图标 / 元信息提示 */
   --fs-body: 12px; /* 界面基准：输入 / 按钮 / 紧凑正文 */
@@ -29,7 +28,6 @@
      （min(宽,高)/2，详见 docs/ui/design-language.md §9 #20）。 */
   --r-lg: 8px;
   --r-pill: 999px;
-
   /* 控件高度统一为单档 32（AGENTS §8.4）：Button / IconButton / Input / Select /
      Combobox / SearchInput / ChipInput / Segmented 共用 32px；三档变量名保留仅为
      兼容既有引用，新增代码直接用 --control-h-md；同类控件同行必须等高。 */
@@ -50,13 +48,11 @@
      --dur-slow 用于位置移动、尺寸变化、展开收起与进场。 */
   --dur-fast: 120ms;
   --dur-slow: 240ms;
-
   /* 主题切换覆盖层专用时长（400ms）：仅 `theme/themeReveal.ts` 消费。三处按
      1× / 0.5× / 1× 使用（模糊 / 不透明遮罩 / tint 交叉），合计 1.0s，另含
      IPC 等待与图标独立时长。与 --dur-slow（240ms，通用位移 / 进场）区分；
      放慢 / 加快只改此值，三处等比缩放。 */
   --dur-theme-reveal: 400ms;
-
   /* 主题切换图标的独立时长：入场 300 + 完全可见停留 700 + 淡出 250 =
      1250ms。仅主题切换图标的入场 / 停留 / 淡出消费，不与
      --dur-theme-reveal 共用；停留偏长 / 偏短时只改 hold 一个值。 */
@@ -88,10 +84,8 @@
   /* 主题切换全屏覆盖层：仅动画期间存在（位于 Toast 1100 / Modal 1000 之上，
      动画结束即移除），不得当作常规浮层层级复用。 */
   --z-theme-reveal: 1105;
-
   /* 行内拖拽抬升（非浮层）：仅在同一列表内压过让位行，不参与上面的浮层档位。 */
   --z-row-raised: 1;
-
   /* 桌面光斑尺寸（.shell 三层 radial 的椭圆大小）。仅 light / sage / honey 生效：dark 由
      shell.css 的 [data-theme='dark'] .shell 整体替换为无光斑的斜切色带，四主题块均不覆写本组令牌。 */
   --desk-spot-1: 1000px 640px;
@@ -116,7 +110,6 @@
   /* 非材质态回退：--surface-pane 默认等于不透明面板底；材质态由 material.css 按
      --pane-surface-alpha 覆写为半透明。非材质态不会解析失败，外观不变。 */
   --surface-pane: var(--pane);
-
   /* 面板之上浮卡的材质态令牌：material.css 覆写为 `--text` 10% 薄雾 +
      1px 文字色环；默认回退 `--pane` / `none`，非材质态与改前一致。
      `--surface-pane-card` 只留给直接叠在页面底上的卡（书架卡 / 欢迎页引导卡）、
@@ -125,7 +118,6 @@
      58% 面板同色叠加变实。 */
   --surface-pane-float: var(--pane);
   --surface-pane-float-ring: none;
-
   /* 文本选区底色（::selection，见 base.css）：由品牌色派生，四主题自动跟随。
      data-theme 与 :root 同挂在 <html> 上，故此处 var(--brand) 解析到当前主题的
      --brand 值（深色 / 浅黄另有覆写，见各 [data-theme='...'] 块）。
@@ -133,6 +125,11 @@
      且不设 color、正文文字保持原色时仍有充足对比。 */
   --selection-bg: color-mix(in srgb, var(--brand) 22%, transparent);
 
+  /* 固定前景 / 固定高光（四主题同值）：品牌 / 危险实底白前景（--on-brand / --on-danger）；开关滑块固定白 --switch-thumb-bg（关 / 开同色，不取 --pane，dark 为 #202020）；封面顶部固定白高光 --book-cover-highlight。 */
+  --on-brand: #ffffff;
+  --on-danger: #ffffff;
+  --switch-thumb-bg: #ffffff;
+  --book-cover-highlight: rgba(255, 255, 255, 0.28);
   /* chrome 控件令牌族：标题栏（.tb-action / .tb-pane-toggle / .tb-theme-icon /
      .tb-view-switch 段控）与状态栏（.st-side-btn / .st-pill-btn / .st-zoom /
      .st-meta）专用。**材质态 chrome 控件专用；关闭材质时回退不透明值。**
@@ -151,7 +148,6 @@
   --chrome-active: color-mix(in srgb, var(--brand) 18%, var(--pane));
   --chrome-active-soft: color-mix(in srgb, var(--brand) 12%, var(--pane));
   --chrome-ring: none;
-
   /* CanvasGraph 共享画布（B1）：
      几何 / LOD 为图形尺寸令牌，JS 模拟与 Canvas 绘制读取；颜色相关令牌
      （--graph-dot-color / --graph-glow-strength）在四套主题块各自声明。

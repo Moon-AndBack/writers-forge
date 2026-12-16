@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { WebContents } from 'electron'
 import { ipcMain } from 'electron'
 import { getAiConfig, streamChat } from '../ai'
 import type { AiError, AiUsage } from '../ai/types'
@@ -24,6 +25,45 @@ const log = logger.scope('ai:complete')
 /** 摘要补全超时（毫秒）：摘要可能较慢，给到 60 秒。 */
 const COMPLETE_TIMEOUT_MS = 60_000
 
+/** 在途摘要请求表：键为 `${senderWebContentsId}:${requestId}`，按 sender 归属清理。 */
+const activeCompletes = new Map<string, AbortController>()
+
+/** 已挂过 `destroyed` 清理的 sender（每个 sender 只注册一次）。 */
+const watchedSenders = new WeakSet<WebContents>()
+
+function completeKey(senderId: number, requestId: string): string {
+  return `${senderId}:${requestId}`
+}
+
+/** 仅当表内仍是本人（同一 controller）时才删除，防止误删同键的新请求。 */
+function releaseComplete(key: string, controller: AbortController): void {
+  if (activeCompletes.get(key) === controller) activeCompletes.delete(key)
+}
+
+/** 中止某 webContents 名下的全部在途摘要请求（窗口关闭 / 页面卸载时调用）。 */
+function abortCompletesOfSender(senderId: number): void {
+  const prefix = `${senderId}:`
+  let aborted = 0
+  for (const [key, controller] of activeCompletes) {
+    if (!key.startsWith(prefix)) continue
+    activeCompletes.delete(key)
+    controller.abort()
+    aborted += 1
+  }
+  if (aborted > 0) log.debug('已中止窗口名下在途摘要请求', { senderId, aborted })
+}
+
+/** 为 sender 注册一次性销毁清理（幂等；`senderId` 必须在注册时先取好）。 */
+function watchSenderLifecycle(sender: WebContents): void {
+  if (watchedSenders.has(sender)) return
+  watchedSenders.add(sender)
+  const senderId = sender.id
+  sender.once('destroyed', () => {
+    watchedSenders.delete(sender)
+    abortCompletesOfSender(senderId)
+  })
+}
+
 /** 补全结果：失败以 `ok=false` + 脱敏错误表达，不抛异常。 */
 interface CompleteResult {
   ok: boolean
@@ -34,7 +74,7 @@ interface CompleteResult {
 
 /** 注册摘要补全 IPC。 */
 export function registerAiCompleteIpc(): void {
-  ipcMain.handle('ai:chat:complete', async (_event, input: unknown): Promise<CompleteResult> => {
+  ipcMain.handle('ai:chat:complete', async (event, input: unknown): Promise<CompleteResult> => {
     const parsed = readCompleteInput(input)
     if (!parsed) {
       log.warn('ai:chat:complete 入参非法')
@@ -48,6 +88,10 @@ export function registerAiCompleteIpc(): void {
     // 独立 requestId：不占用面板的流式请求表，也不会被面板的 abort 命中。
     const requestId = randomUUID()
     const controller = new AbortController()
+    const sender = event.sender
+    const key = completeKey(sender.id, requestId)
+    activeCompletes.set(key, controller)
+    watchSenderLifecycle(sender)
     let timedOut = false
     const timer = setTimeout(() => {
       timedOut = true
@@ -85,6 +129,7 @@ export function registerAiCompleteIpc(): void {
       )
     } finally {
       clearTimeout(timer)
+      releaseComplete(key, controller)
     }
 
     if (failure !== null) {

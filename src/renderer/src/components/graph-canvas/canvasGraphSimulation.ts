@@ -14,137 +14,28 @@
  * - 之后由 `useCanvasGraphSimulation` 用 rAF 逐步冷却，alpha 低于阈值即停止，
  *   避免持续满载；拖拽结束可 `reheat()` 让周围节点收敛。
  */
-import type { CanvasGraphEdge, CanvasGraphNodeShape } from './canvasGraphModel'
+import type { CanvasGraphEdge } from './canvasGraphModel'
 import { computeCanvasGraphSeedPositions } from './canvasGraphLayoutSeed'
 import {
   computeCanvasGraphNodeBounds,
   separateCanvasGraphNodePairs
 } from './canvasGraphSimulationCollision'
+import { applyCanvasGraphSimulationForces } from './canvasGraphSimulationForces'
+import type { CanvasGraphBounds, CanvasGraphPoint } from './canvasGraphGeometry'
 import type {
-  CanvasGraphNodeVisual,
-  CanvasGraphPoint,
-  CanvasGraphBounds
-} from './canvasGraphGeometry'
+  CanvasGraphSimulationNode,
+  CanvasGraphSimulationOptions,
+  ResolvedSimulationOptions,
+  SimNode,
+  SimEdge
+} from './canvasGraphSimulationTypes'
+import { nodeRadius, parentSpringTarget, resolveOptions } from './canvasGraphSimulationTypes'
 
-export interface CanvasGraphSimulationNode {
-  id: number
-  type: string
-  parentId?: number | null
-  shape: CanvasGraphNodeShape
-  width: number
-  height: number
-}
-
-export interface CanvasGraphSimulationOptions {
-  /** 斥力强度（加速度系数）。 */
-  repulsion?: number
-  /** 弹簧强度。 */
-  springStrength?: number
-  /** 边的基础目标长度（世界坐标）。 */
-  springLength?: number
-  /** 向心系数。 */
-  gravity?: number
-  /** 速度阻尼（0–1）。 */
-  damping?: number
-  /** 防重叠额外间距。 */
-  collisionPadding?: number
-  /** 单步速度上限。 */
-  velocityLimit?: number
-  /** alpha 冷却系数。 */
-  alphaDecay?: number
-  /** 停止阈值。 */
-  alphaMin?: number
-  /** `sync()` 后的同步预热步数。 */
-  warmupSteps?: number
-  /** 固定节点 id：不参与力 / 积分 / 碰撞，坐标由托盘布局写入。 */
-  fixedIds?: ReadonlySet<number>
-}
-
-interface ResolvedSimulationOptions {
-  repulsion: number
-  springStrength: number
-  springLength: number
-  gravity: number
-  damping: number
-  collisionPadding: number
-  velocityLimit: number
-  alphaDecay: number
-  alphaMin: number
-  warmupSteps: number
-}
-
-interface SimNode {
-  id: number
-  type: string
-  parentId: number | null
-  shape: CanvasGraphNodeShape
-  width: number
-  height: number
-  radius: number
-  x: number
-  y: number
-  vx: number
-  vy: number
-  fx: number
-  fy: number
-  fixed: boolean
-  pinned: boolean
-}
-
-interface SimEdge {
-  from: number
-  to: number
-  /** 父子边的中心目标距离；null 表示普通关系边。 */
-  parentTarget: number | null
-}
-
-const DEFAULT_OPTIONS: ResolvedSimulationOptions = {
-  // 三图共用：斥力 / 碰撞间距 / 弹簧目标分别上调约 19% / 23% / 7%，让节点与边
-  // 更疏朗，减少密集图上的连线交叉、边-节点穿越与标签争位。
-  repulsion: 10000,
-  springStrength: 0.018,
-  springLength: 210,
-  gravity: 0.0011,
-  damping: 0.82,
-  collisionPadding: 32,
-  velocityLimit: 24,
-  alphaDecay: 0.94,
-  alphaMin: 0.018,
-  warmupSteps: 36
-}
-
-const PARENT_SPRING_STRENGTH = 0.03
-const PARENT_SPRING_BASE = 120
-const PARENT_SPRING_STEP = 10
-const PARENT_SPRING_MAX = 170
-
-function resolveOptions(options: CanvasGraphSimulationOptions): ResolvedSimulationOptions {
-  return {
-    repulsion: options.repulsion ?? DEFAULT_OPTIONS.repulsion,
-    springStrength: options.springStrength ?? DEFAULT_OPTIONS.springStrength,
-    springLength: options.springLength ?? DEFAULT_OPTIONS.springLength,
-    gravity: options.gravity ?? DEFAULT_OPTIONS.gravity,
-    damping: options.damping ?? DEFAULT_OPTIONS.damping,
-    collisionPadding: options.collisionPadding ?? DEFAULT_OPTIONS.collisionPadding,
-    velocityLimit: options.velocityLimit ?? DEFAULT_OPTIONS.velocityLimit,
-    alphaDecay: options.alphaDecay ?? DEFAULT_OPTIONS.alphaDecay,
-    alphaMin: options.alphaMin ?? DEFAULT_OPTIONS.alphaMin,
-    warmupSteps: options.warmupSteps ?? DEFAULT_OPTIONS.warmupSteps
-  }
-}
-
-function nodeRadius(width: number, height: number): number {
-  return Math.max(width, height) / 2
-}
-
-/** 父子边目标随直接子节点数量微调：120 → 170。 */
-function parentSpringTarget(childCount: number): number {
-  const steps = Math.min(
-    (PARENT_SPRING_MAX - PARENT_SPRING_BASE) / PARENT_SPRING_STEP,
-    Math.max(0, childCount - 1)
-  )
-  return PARENT_SPRING_BASE + steps * PARENT_SPRING_STEP
-}
+export type {
+  CanvasGraphSimulationNode,
+  CanvasGraphSimulationOptions
+} from './canvasGraphSimulationTypes'
+export { toSimulationNodes } from './canvasGraphSimulationInput'
 
 /**
  * 力导向模拟器（非 React）。节点位置以世界坐标中心点表示；画布相机 / DPR 由
@@ -276,7 +167,13 @@ export class CanvasGraphForceSimulation {
     }
     for (let index = 0; index < steps; index += 1) {
       if (this.alpha <= this.options.alphaMin) break
-      this.applyForces()
+      applyCanvasGraphSimulationForces(
+        this.nodes,
+        this.edges,
+        this.nodeMap,
+        this.options,
+        this.alpha
+      )
       this.alpha *= this.options.alphaDecay
     }
     this.syncPositions()
@@ -361,7 +258,7 @@ export class CanvasGraphForceSimulation {
 
   /** 重跑一次节点碰撞分离（供布局后避让复用），并同步位置表。 */
   separateOverlaps(): void {
-    this.separateCollisions()
+    separateCanvasGraphNodePairs(this.nodes, this.options.collisionPadding)
     this.syncPositions()
   }
 
@@ -375,92 +272,6 @@ export class CanvasGraphForceSimulation {
     return this.alpha > this.options.alphaMin
   }
 
-  private applyForces(): void {
-    const { nodes, edges, options } = this
-    for (const node of nodes) {
-      node.fx = 0
-      node.fy = 0
-    }
-
-    for (let first = 0; first < nodes.length; first += 1) {
-      const a = nodes[first]
-      if (a.fixed) continue
-      for (let second = first + 1; second < nodes.length; second += 1) {
-        const b = nodes[second]
-        if (b.fixed || (a.pinned && b.pinned)) continue
-        let dx = b.x - a.x
-        let dy = b.y - a.y
-        if (Math.abs(dx) + Math.abs(dy) < 0.0001) {
-          const angle = ((a.id * 31 + b.id * 17) % 360) * (Math.PI / 180)
-          dx = Math.cos(angle) * 0.5
-          dy = Math.sin(angle) * 0.5
-        }
-        const distance = Math.hypot(dx, dy)
-        if (distance < 0.0001) continue
-        const magnitude = Math.min(3, options.repulsion / Math.max(distance * distance, 2500))
-        const forceX = (dx / distance) * magnitude
-        const forceY = (dy / distance) * magnitude
-        if (!a.pinned) {
-          a.fx -= forceX
-          a.fy -= forceY
-        }
-        if (!b.pinned) {
-          b.fx += forceX
-          b.fy += forceY
-        }
-      }
-    }
-
-    for (const edge of edges) {
-      const a = this.nodeMap.get(edge.from)
-      const b = this.nodeMap.get(edge.to)
-      if (a === undefined || b === undefined) continue
-      if (a.fixed || b.fixed || (a.pinned && b.pinned)) continue
-      const dx = b.x - a.x
-      const dy = b.y - a.y
-      const distance = Math.hypot(dx, dy)
-      if (distance < 0.0001) continue
-      const target =
-        edge.parentTarget !== null
-          ? edge.parentTarget
-          : options.springLength + (a.radius + b.radius) * 0.2
-      const strength = edge.parentTarget !== null ? PARENT_SPRING_STRENGTH : options.springStrength
-      const spring = (distance - target) * strength
-      const forceX = (dx / distance) * spring
-      const forceY = (dy / distance) * spring
-      if (!a.pinned) {
-        a.fx += forceX
-        a.fy += forceY
-      }
-      if (!b.pinned) {
-        b.fx -= forceX
-        b.fy -= forceY
-      }
-    }
-
-    for (const node of nodes) {
-      if (node.fixed || node.pinned) continue
-      node.fx -= node.x * options.gravity
-      node.fy -= node.y * options.gravity
-      node.vx = (node.vx + node.fx * this.alpha) * options.damping
-      node.vy = (node.vy + node.fy * this.alpha) * options.damping
-      const speed = Math.hypot(node.vx, node.vy)
-      if (speed > options.velocityLimit) {
-        node.vx = (node.vx / speed) * options.velocityLimit
-        node.vy = (node.vy / speed) * options.velocityLimit
-      }
-      node.x += node.vx
-      node.y += node.vy
-    }
-
-    this.separateCollisions()
-  }
-
-  /** 防重叠：位置修正放在积分之后，避免斥力与碰撞力互相放大。 */
-  private separateCollisions(): void {
-    separateCanvasGraphNodePairs(this.nodes, this.options.collisionPadding)
-  }
-
   private syncPositions(): void {
     for (const node of this.nodes) {
       const point = this.positions.get(node.id)
@@ -471,29 +282,4 @@ export class CanvasGraphForceSimulation {
       }
     }
   }
-}
-
-/** 由节点定义与主题尺寸构建模拟输入（供 hook 复用）。 */
-export function toSimulationNodes(
-  nodes: readonly {
-    id: number
-    type: string
-    parentId?: number | null
-  }[],
-  visuals: ReadonlyMap<number, CanvasGraphNodeVisual | undefined>
-): CanvasGraphSimulationNode[] {
-  const result: CanvasGraphSimulationNode[] = []
-  for (const node of nodes) {
-    const visual = visuals.get(node.id)
-    if (visual === undefined) continue
-    result.push({
-      id: node.id,
-      type: node.type,
-      parentId: node.parentId,
-      shape: visual.shape,
-      width: visual.width,
-      height: visual.height
-    })
-  }
-  return result
 }

@@ -21,7 +21,8 @@ import { restoreGuideBookIfMissing } from '../database/chapterSeed'
 import { listCategories } from '../database/categories'
 import { deleteCover, getCover, getCoverDisplay, setCover, setCoverThumb } from '../database/covers'
 import type { CoverThumbInput } from '../database/covers'
-import { isThumbMime, MAX_THUMB_BYTES } from '../database/images'
+import { isImageMime, isThumbMime, MAX_IMAGE_BYTES, MAX_THUMB_BYTES } from '../database/images'
+import { createSanitizedIpcError } from './sanitizedError'
 
 /** 书籍域日志 scope。 */
 const log = logger.scope('books')
@@ -30,9 +31,45 @@ const log = logger.scope('books')
 const STRING_KEYS = ['title', 'intro', 'coverChar', 'coverColor'] as const
 const NUMERIC_KEYS = ['words', 'chapters', 'progress'] as const
 
+/** 书籍 id 允许字符集与长度上限（兼容 UUID / 旧版 slug，长度与 `ipc/aiValidate.ts` 对齐）。 */
+const BOOK_ID_PATTERN = /^[A-Za-z0-9._:-]+$/
+const MAX_BOOK_ID_CHARS = 200
+
+/** 创建入参文本长度上限（字符数）：书名 / 简介超限整包拒绝。 */
+const MAX_TITLE_CHARS = 200
+const MAX_INTRO_CHARS = 5_000
+
 /** 判断是否为普通对象（用于校验 IPC 入参）。 */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** 是否为非负安全整数（words / chapters / progress 等历史数值字段）。 */
+function isNonNegativeInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+/** 入参脱敏摘要：仅记录字段名 / 类型 / 长度，绝不记录字段值内容（对照 `ipc/settings.ts`）。 */
+function summarizeCreateInput(input: unknown): Record<string, unknown> {
+  if (!isRecord(input)) {
+    return {
+      inputType: typeof input,
+      inputLength: typeof input === 'string' ? input.length : null
+    }
+  }
+  const keys = Object.keys(input)
+  const fields = keys.slice(0, 20).map((key) => {
+    const value = input[key]
+    const type = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value
+    const length =
+      typeof value === 'string' || Array.isArray(value)
+        ? value.length
+        : value instanceof ArrayBuffer || ArrayBuffer.isView(value)
+          ? value.byteLength
+          : null
+    return { name: key, type, length }
+  })
+  return { fieldCount: keys.length, fields }
 }
 
 /**
@@ -97,10 +134,16 @@ function readEnum<T extends string>(
   return { ok: false, provided: true, value: null }
 }
 
-/** 解析创建入参；标题缺失 / 字段类型非法时返回 null。 */
+/** 解析创建入参；标题缺失 / 字段类型或取值非法时返回 null。 */
 function parseCreateInput(input: unknown): CreateBookInput | null {
   if (!isRecord(input)) return null
-  if (typeof input.title !== 'string' || input.title.trim() === '') return null
+  if (
+    typeof input.title !== 'string' ||
+    input.title.length > MAX_TITLE_CHARS ||
+    input.title.trim() === ''
+  ) {
+    return null
+  }
 
   const categories = readCategories(input.categories)
   if (categories === null) return null
@@ -111,8 +154,20 @@ function parseCreateInput(input: unknown): CreateBookInput | null {
   if (!lengthType.ok) return null
 
   const patch: CreateBookInput = { title: input.title }
-  if (typeof input.id === 'string') patch.id = input.id
-  if (typeof input.intro === 'string') patch.intro = input.intro
+  if (input.id !== undefined) {
+    if (
+      typeof input.id !== 'string' ||
+      input.id.length > MAX_BOOK_ID_CHARS ||
+      !BOOK_ID_PATTERN.test(input.id)
+    ) {
+      return null
+    }
+    patch.id = input.id
+  }
+  if (typeof input.intro === 'string') {
+    if (input.intro.length > MAX_INTRO_CHARS) return null
+    patch.intro = input.intro
+  }
   if (categories !== undefined) patch.categories = categories
   if (input.status !== undefined) {
     if (!isBookStatus(input.status)) return null
@@ -126,7 +181,7 @@ function parseCreateInput(input: unknown): CreateBookInput | null {
   for (const key of NUMERIC_KEYS) {
     const value = input[key]
     if (value === undefined) continue
-    if (typeof value !== 'number' || !Number.isFinite(value)) return null
+    if (!isNonNegativeInt(value)) return null
     patch[key] = value
   }
   return patch
@@ -197,7 +252,7 @@ export function registerBooksIpc(): void {
   ipcMain.handle('books:create', (_event, input: unknown) => {
     const parsed = parseCreateInput(input)
     if (!parsed) {
-      log.warn('books:create 入参非法', { input })
+      log.warn('books:create 入参非法', summarizeCreateInput(input))
       return null
     }
     try {
@@ -206,7 +261,7 @@ export function registerBooksIpc(): void {
       return created
     } catch (error) {
       log.error('books:create 失败', { title: parsed.title, error })
-      throw error
+      throw createSanitizedIpcError()
     }
   })
 
@@ -224,7 +279,7 @@ export function registerBooksIpc(): void {
       return updated
     } catch (error) {
       log.error('books:update 失败', { id, error })
-      throw error
+      throw createSanitizedIpcError()
     }
   })
 
@@ -237,7 +292,7 @@ export function registerBooksIpc(): void {
       return ok
     } catch (error) {
       log.error('books:delete 失败', { id, error })
-      throw error
+      throw createSanitizedIpcError()
     }
   })
 
@@ -249,7 +304,7 @@ export function registerBooksIpc(): void {
       return result
     } catch (error) {
       log.error('books:restoreGuide 失败', { error })
-      throw error
+      throw createSanitizedIpcError()
     }
   })
 
@@ -272,15 +327,32 @@ export function registerBooksIpc(): void {
   ipcMain.handle(
     'books:cover:set',
     (_event, bookId: unknown, mime: unknown, data: unknown, thumb: unknown) => {
-      if (typeof bookId !== 'string' || typeof mime !== 'string') return false
+      if (typeof bookId !== 'string' || bookId === '') return false
+      if (!isImageMime(mime)) {
+        log.warn('books:cover:set mime 不在白名单内', { bookId, mime })
+        return false
+      }
       const buffer = toBuffer(data)
-      if (!buffer) {
+      if (!buffer || buffer.byteLength === 0) {
         log.warn('books:cover:set 封面数据非法', { bookId, mime })
+        return false
+      }
+      if (buffer.byteLength > MAX_IMAGE_BYTES) {
+        log.warn('books:cover:set 封面超过体积上限', {
+          bookId,
+          mime,
+          bytes: buffer.byteLength,
+          limit: MAX_IMAGE_BYTES
+        })
         return false
       }
       const thumbInput = thumb === undefined ? undefined : readCoverThumb(thumb)
       if (thumbInput === null) {
         log.warn('books:cover:set 缩略图非法', { bookId, mime })
+        return false
+      }
+      if (!getBook(bookId)) {
+        log.warn('books:cover:set 目标书籍不存在', { bookId })
         return false
       }
       try {
@@ -295,7 +367,7 @@ export function registerBooksIpc(): void {
         return true
       } catch (error) {
         log.error('books:cover:set 失败', { bookId, mime, bytes: buffer.byteLength, error })
-        throw error
+        throw createSanitizedIpcError()
       }
     }
   )
@@ -314,7 +386,7 @@ export function registerBooksIpc(): void {
       return ok
     } catch (error) {
       log.error('books:cover:setThumb 失败', { bookId, bytes: parsed.data.byteLength, error })
-      throw error
+      throw createSanitizedIpcError()
     }
   })
 
@@ -327,7 +399,7 @@ export function registerBooksIpc(): void {
       return ok
     } catch (error) {
       log.error('books:cover:delete 失败', { bookId, error })
-      throw error
+      throw createSanitizedIpcError()
     }
   })
 }

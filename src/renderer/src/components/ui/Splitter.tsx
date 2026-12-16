@@ -75,7 +75,7 @@ export function Splitter({
     return extent > 0 ? extent / 100 : 1
   }, [percent, targetRef, axis])
 
-  const { onPointerDown, onPointerMove, onPointerUp } = useSplitter({
+  const { onPointerDown, onPointerMove, onPointerUp, onPointerCancel } = useSplitter({
     targetRef,
     axis,
     dir,
@@ -123,7 +123,7 @@ export function Splitter({
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
+      onPointerCancel={onPointerCancel}
       onDoubleClick={onDoubleClick}
       onKeyDown={onKeyDown}
     />

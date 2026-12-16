@@ -44,11 +44,6 @@ export const RELATION_SEMANTIC_LABELS: Readonly<Record<string, string>> = {
   lover_of: '恋人'
 }
 
-/** 取语义码中文兜底名；未知 / 空码返回空串（调用方按自身兜底）。 */
-export function relationSemanticLabel(code: string): string {
-  return RELATION_SEMANTIC_LABELS[code] ?? ''
-}
-
 /** 人物关系分组键（下拉按组排序；`Select` 不支持分组标题，靠码序表达）。 */
 export type CharacterRelationGroup = 'kin' | 'mentorship' | 'rank' | 'friendly' | 'hostile'
 
@@ -107,19 +102,4 @@ export const SYMMETRIC_RELATION_CODES: ReadonlySet<string> = new Set([
 /** 是否对称人物码（无向语义）。 */
 export function isSymmetricRelationCode(code: string): boolean {
   return SYMMETRIC_RELATION_CODES.has(code)
-}
-
-/** 有向人物码的反向码映射（父母 ↔ 子女 / 师父 ↔ 徒弟 / 上司 ↔ 下属）。 */
-export const RELATION_INVERSE_CODES: Readonly<Record<string, string>> = {
-  parent_of: 'child_of',
-  child_of: 'parent_of',
-  mentor_of: 'apprentice_of',
-  apprentice_of: 'mentor_of',
-  leader_of: 'reports_to',
-  reports_to: 'leader_of'
-}
-
-/** 取有向人物码的反向码；对称码 / 非人物码返回 `null`。 */
-export function inverseRelationCode(code: string): string | null {
-  return RELATION_INVERSE_CODES[code] ?? null
 }

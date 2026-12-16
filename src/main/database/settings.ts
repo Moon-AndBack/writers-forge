@@ -20,6 +20,26 @@ export function setSetting(key: string, value: string): void {
     .run(key, value)
 }
 
+/**
+ * 读取指定键的设置项：每个请求键都出现在结果中，未设置 / 不存在的键值为 null。
+ * 空数组不查库，直接返回空对象。
+ */
+export function getSettings(keys: readonly string[]): Record<string, string | null> {
+  const result: Record<string, string | null> = {}
+  if (keys.length === 0) return result
+  for (const key of keys) result[key] = null
+
+  const placeholders = keys.map(() => '?').join(', ')
+  const statement: Database.Statement<string[], { key: string; value: string }> = getDb().prepare(
+    `SELECT key, value FROM settings WHERE key IN (${placeholders})`
+  )
+  const rows = statement.all(...keys)
+  for (const row of rows) {
+    if (Object.prototype.hasOwnProperty.call(result, row.key)) result[row.key] = row.value
+  }
+  return result
+}
+
 /** 读取全部设置项为普通对象。 */
 export function getAllSettings(): Record<string, string> {
   const statement: Database.Statement<[], { key: string; value: string }> = getDb().prepare(

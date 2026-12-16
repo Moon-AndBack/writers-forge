@@ -5,7 +5,7 @@
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "types": ["node"],
+    "types": ["node", "electron-vite/node"],
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,

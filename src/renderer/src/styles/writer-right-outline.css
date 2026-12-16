@@ -324,5 +324,8 @@
 /* 高亮 mark：底色为文档内固定浅色板，暗色主题下叠半透明黑压深以保可读性
    （口径与 writer-editor-doc.css 的 `.doc-body .ProseMirror mark` 一致）。 */
 [data-theme='dark'] .rp-read .ProseMirror mark {
-  background-image: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.6));
+  background-image: linear-gradient(
+    rgb(from var(--overlay-mask) r g b / 60%),
+    rgb(from var(--overlay-mask) r g b / 60%)
+  );
 }

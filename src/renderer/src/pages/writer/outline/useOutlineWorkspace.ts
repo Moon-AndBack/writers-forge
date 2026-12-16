@@ -20,7 +20,7 @@ export interface OutlineWorkspace {
   outlineVolumes: VolumeRow[]
   /** 大纲条目树 / 大纲卷源是否仍在首次加载（左栏三态判定）。 */
   outlineLoading: boolean
-  /** 大纲条目树读取失败信息（`null` = 正常）。 */
+  /** 大纲条目树 / 大纲卷源读取失败信息（`null` = 正常）。 */
   outlineLoadError: unknown | null
   /** 各承载卷纲的卷（正文卷 / 分组）的卷纲载体行（供 EditorPane 解析 contentId）。 */
   outlineVolumeRows: OutlineVolumeContentRef[]
@@ -64,27 +64,29 @@ export function useOutlineWorkspace(
   bookId: string,
   renameVolume: (id: number, title: string) => Promise<void>,
   deleteVolume: (id: number) => Promise<void>,
-  reloadVolumeList: () => Promise<void>
+  reloadVolumeList: () => Promise<void>,
+  enabled = true
 ): OutlineWorkspace {
   // 大纲树接库：条目 CRUD（卷读写见 `useVolumes` / `useOutlineVolumes`）。
   const {
     chapters: outlineItems,
     loading: outlineTreeLoading,
-    loadError: outlineLoadError,
+    loadError: outlineTreeLoadError,
     reload: reloadOutline,
     createChapter: createOutlineChapter,
     createGroup: createOutlineGroup,
     renameChapter: renameOutlineItem,
     deleteChapter: deleteOutlineChapter,
     reorderChapter: reorderOutlineChapter
-  } = useOutlineTree(bookId)
+  } = useOutlineTree(bookId, enabled)
   // 大纲卷源：大纲页可见卷（`normal`+`group`）+ 各承载卷纲的卷（正文卷 / 分组）的卷纲载体行（供 EditorPane 解析 contentId）。
   const {
     volumes: outlineVolumes,
     outlineVolumeRows,
     loading: outlineVolumesLoading,
+    loadError: outlineVolumesLoadError,
     reload: reloadOutlineVolumes
-  } = useOutlineVolumes(bookId)
+  } = useOutlineVolumes(bookId, enabled)
   // 用户显式选中的大纲编辑目标（null = 尚未选择）；与章节选中互不干扰（切模块各自独立）。
   const [selectedOutlineTarget, setSelectedOutlineTarget] = useState<OutlineSelection | null>(null)
   // 大纲默认编辑目标：首个**置顶独立条目**（`volumeId === null`）。**默认回退仅 `kind='entry'` 参与**：
@@ -224,7 +226,7 @@ export function useOutlineWorkspace(
     outlineVolumes,
     outlineVolumeRows,
     outlineLoading: outlineTreeLoading || outlineVolumesLoading,
-    outlineLoadError,
+    outlineLoadError: outlineTreeLoadError ?? outlineVolumesLoadError,
     activeOutlineSelection,
     reloadOutlineVolumes,
     reloadOutline,

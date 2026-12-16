@@ -46,6 +46,7 @@ export interface FormatPaletteEntry {
 }
 
 /** 固定色板（10 色，顺序即两套下拉的展示顺序）。 */
+/* 例外：10 色固定 hex 内容格式化数据色板（高亮 / 字色），属内容数据色而非界面主题色（登记见 docs/ui/design-language.md §9 #49）。 */
 export const FORMAT_PALETTE: readonly FormatPaletteEntry[] = [
   { key: 'red', labelKey: 'format.colorRed', background: '#f5c9c9', foreground: '#c94a4a' },
   { key: 'orange', labelKey: 'format.colorOrange', background: '#f6d2ac', foreground: '#c9741f' },

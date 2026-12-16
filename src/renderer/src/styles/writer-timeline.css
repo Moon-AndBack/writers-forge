@@ -242,7 +242,7 @@
 }
 
 .timeline-item.is-active .timeline-item-actions {
-  background: color-mix(in srgb, var(--brand) 12%, var(--pane));
+  background: color-mix(in srgb, var(--brand) var(--select-tint), var(--pane));
 }
 
 .timeline-item:hover .timeline-item-actions,

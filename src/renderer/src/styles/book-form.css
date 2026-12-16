@@ -85,7 +85,7 @@
   font-size: 34px;
   font-weight: 700;
   line-height: 1;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  text-shadow: 0 2px 8px rgb(from var(--overlay-mask) r g b / 18%);
   user-select: none;
 }
 

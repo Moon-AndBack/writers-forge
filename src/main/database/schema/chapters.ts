@@ -117,6 +117,16 @@ export function createChapterSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_chapters_live
       ON chapters(book_id, status) WHERE deleted_at IS NULL
   `)
+  // 取号（`nextVolumeSortOrder` / `nextChapterSortOrder`）含软删行，无法命中仅索引活跃行的
+  // 部分索引，故补不带部分谓词的全量排序索引，避免建章 / 移章 / 还原时全表扫描。
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_volumes_sort_all
+      ON volumes(book_id, kind, sort_order)
+  `)
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_chapters_sort_all
+      ON chapters(book_id, volume_id, sort_order)
+  `)
 }
 
 /** 检测表是否已有某列，缺失才 `ADD COLUMN`（幂等补列，不破坏既有数据；对齐 `schema/plot.ts`）。 */

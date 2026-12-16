@@ -1,29 +1,22 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useToast } from '../../components/ui'
 import type { WriterModule } from '../../shell/activityBar'
+import { useRightPaneVisibility } from '../../shell/rightPaneVisibility'
+import { useAiAssistantEnabled } from '@renderer/shell/settings/useAiAssistantEnabled'
 import type { ChapterRow, VolumeRow } from './chapters/chapterTree'
-import { useChapterLabels } from './chapters/useChapterLabels'
-import { formatChapterPlace } from '../../../../shared/place'
-import ConfirmDialog from '@renderer/components/ui/ConfirmDialog'
-import DossierDetail from './dossier/DossierDetail'
 import type { DossierBundle } from './dossier/dossierTree'
-import ForeshadowPanel from './foreshadow/ForeshadowPanel'
 import type { ForeshadowBundle } from './foreshadow/foreshadowTree'
-import InspirationPanel from './inspiration/InspirationPanel'
 import type { InspirationBundle } from './inspiration/inspirationTree'
 import type { OutlineItemRow } from './outline/outlineTree'
-import PlotEditor from './plot/PlotEditor'
 import type { PlotLineRow, PlotSceneRow, UpdatePlotScenePatch } from './plot/plotTree'
-import { AiPanel } from './right/AiPanel'
-import { EntitiesOverviewPanel } from './right/EntitiesOverviewPanel'
-import { ForeshadowOverviewPanel } from './right/ForeshadowOverviewPanel'
-import { InspirationOverviewPanel } from './right/InspirationOverviewPanel'
-import { OutlineRightPanel } from './right/OutlineRightPanel'
-import { PlotFilterPanel } from './right/PlotFilterPanel'
-import { RightPaneTabs } from './right/RightPaneTabs'
-import { TimelineRightPanel } from './right/TimelineRightPanel'
+import ChapterOutlineTabPane from './right/ChapterOutlineTabPane'
+import ModuleDetailPane from './right/ModuleDetailPane'
+import {
+  demandForRightPaneTab,
+  NO_RIGHT_PANE_DEMAND,
+  type RightPaneDemand
+} from './right/rightPaneDemand'
 import {
   CHAPTER_RIGHT_PANE_TABS,
   OUTLINE_RIGHT_PANE_TABS,
@@ -31,32 +24,14 @@ import {
 } from './right/rightPaneTabSets'
 import type { TimelineEntry } from './timeline/timelineOrigin'
 import type { TimelineOriginPatch } from './timeline/useTimelineWorkspace'
-import { useAiAssistantEnabled } from '@renderer/shell/settings/useAiAssistantEnabled'
-
-/** 调用方未传保存入口时的占位 ref（仅保证必填契约，编辑器写入无副作用）。 */
-const EMPTY_SAVE_REF: RefObject<(() => void | Promise<boolean>) | null> = { current: null }
 
 /**
- * 写作页右栏：按模块渲染对应 `.rp-view`（内容统一为 `.rp-body`；各模块均不设面板头，
+ * 写作页右栏外壳：按模块渲染对应 `.rp-view`（内容统一为 `.rp-body`；各模块均不设面板头，
  * 模块标题由中栏承载，首块直接从栏级内衬起排）。
  *
- * - **章节模块 / 大纲模块**：共用同一套右栏页签容器与面板实例（只切换页签子集，不重复挂载）。
- *   章节六页签「大纲 / 剧情 / 伏笔 / 灵感 / 实体 / AI」，大纲四页签「剧情 / 伏笔 / 灵感 / 实体」；
- *   页签状态分别由 `chapterTab` / `outlineTab` 持有，六面板始终挂载，只用 `hidden` 切换显隐，
- *   列表滚动位置不因页签切换丢失。AI 总开关关闭时剔除 AI 页签并卸载面板（在途中止）。
- *   剧情页签走 `PlotFilterPanel`（双下拉筛选 + 只读时间轴卡片 + 悬停正文浮窗）；
- *   伏笔 / 灵感 / 实体页签分别挂载对应总览面板（只读卡片，点卡片在右栏内展开详情）；
- *   三者均惰性加载，切离章节 / 大纲模块时不拉数据。AI 页签挂载 `AiPanel`（对话 / 校对），
- *   结果可回插正文；进入校对视图时页签文案随内部视图显示「校对」（不新增页签）。
- * - **剧情模块**：右栏为节点正文富文本编辑器（`PlotEditor`：正文 + 底部保存条；
- *   未保存切换由 `ConfirmDialog` 两态确认）。
- * - **伏笔模块**：右栏为详情表单（名称 / 描述 / 状态 + 只读锚点 + 底部保存条；
- *   不设面板头，可编辑块吸收剩余高度；未保存切换同样两态确认）。
- * - **灵感模块**：右栏为详情表单（标题 / 富文本正文 / 标签 + 底部保存条与删除入口；
- *   不设面板头，富文本正文区吸收剩余高度；未保存切换同样两态确认）。
- * - 面板常驻，`is-active` 控制显示；宽度由 `WorkspaceLayout` 经 `--wf-right-width`
- *   下发（本栏内联 `style.width` 消费，拖拽改宽不触发本栏重渲染）；
- *   显隐由标题栏「隐藏/显示右栏」按钮的偏好驱动（`hidden` → `.is-hidden`）。
+ * 章节 / 大纲页签容器与六个面板拆至 `right/ChapterOutlineTabPane.tsx`；剧情 / 时间线 /
+ * 设定档案 / 伏笔 / 灵感详情视图与确认框拆至 `right/ModuleDetailPane.tsx`。本文件只保留
+ * 外壳、页签状态与回退、模块分发、props 转发，以及右栏实际可见时的数据需求回报。
  */
 export function RightPane({
   module,
@@ -92,7 +67,15 @@ export function RightPane({
   timelineFlushRef,
   dossier = null,
   foreshadow = null,
-  inspiration = null
+  inspiration = null,
+  isModuleVisited,
+  onDemandChange,
+  outlineLoading = false,
+  outlineLoadError = null,
+  onRetryOutline,
+  plotLoading = false,
+  plotLoadError = null,
+  onRetryPlotTimeline
 }: {
   module: WriterModule
   paneRef: RefObject<HTMLElement | null>
@@ -163,54 +146,27 @@ export function RightPane({
   foreshadow?: ForeshadowBundle | null
   /** 灵感装配包（仅活动模块为灵感时非空；详情面板消费）。 */
   inspiration?: InspirationBundle | null
+  /** 模块本会话是否已访问（时间线右栏首次访问后懒挂载并保活依据）。 */
+  isModuleVisited: (module: WriterModule) => boolean
+  /** 右栏数据需求回报（仅实际可见且模块为章节 / 大纲时按当前页签上报）。 */
+  onDemandChange?: (demand: RightPaneDemand) => void
+  /** 大纲域加载态 / 错误 / 重试（右栏「大纲」页签三态）。 */
+  outlineLoading?: boolean
+  outlineLoadError?: unknown | null
+  onRetryOutline: () => void
+  /** 剧情 + 时间线加载态 / 错误 / 重试（右栏「剧情」页签三态）。 */
+  plotLoading?: boolean
+  plotLoadError?: unknown | null
+  onRetryPlotTimeline: () => void
 }) {
-  // 面板标题 / aria / 分段按钮为固定标签（i18n）；面板内容为演示数据或子组件（不译）。
+  // 面板标题 / aria 为固定标签（i18n）；面板内容为演示数据或子组件（不译）。
   const { t } = useTranslation('writer')
-  const { t: tCommon } = useTranslation('common')
-  const { t: tAi } = useTranslation('ai')
-  const { t: tPlot } = useTranslation('plot')
-  const { t: tDossier } = useTranslation('dossier')
-  const { t: tForeshadow } = useTranslation('foreshadow')
-  const { t: tInspiration } = useTranslation('inspiration')
-
-  // 域内切条目的「保存」失败提示：不切换、脏态保留，可直接再点一次重试。
-  const { show: showSaveFailed, node: saveFailedToast } = useToast()
 
   // 页签状态按模块隔离：章节默认「大纲」，大纲默认「剧情」；两模块共用同一套面板实例。
   const [chapterTab, setChapterTab] = useState<RightPaneTab>('outline')
   const [outlineTab, setOutlineTab] = useState<RightPaneTab>('plot')
   // AI 面板内部视图（对话 / 校对）：只影响 AI 页签文案，不新增页签、不改页签值。
   const [aiMode, setAiMode] = useState<'chat' | 'proofread'>('chat')
-
-  // AI 气泡的「卷名 · 章名」：与正文编辑头 / 伏笔关联串同源（见 EditorPane 的拼法）。
-  const chapterLabels = useChapterLabels()
-  const aiChapterPath = useMemo(() => {
-    if (chapterId === null) return undefined
-    const chapter = chapters.find((row) => row.id === chapterId)
-    if (chapter === undefined) return undefined
-    const volume = volumes.find((row) => row.id === chapter.volumeId)
-    return volume !== undefined
-      ? `${chapterLabels.volumeLabel(volume)} · ${chapterLabels.chapterLabel(chapter)}`
-      : chapterLabels.chapterLabel(chapter)
-  }, [chapterId, chapters, volumes, chapterLabels])
-
-  // 当前章状态（定稿只读）：AI 校对前置检查用；章不在列表（加载 / 已删）时为 null。
-  const aiChapterStatus = useMemo(() => {
-    if (chapterId === null) return null
-    return chapters.find((row) => row.id === chapterId)?.status ?? null
-  }, [chapterId, chapters])
-
-  // 跨章 AI 回复的来源位置：只传「章 id → 位置串」映射，面板不持有整棵章节树。
-  // 依赖只在章节 / 卷 / 语言变化时更新（`useChapterLabels` 返回按语言记忆化的稳定对象）。
-  const aiChapterPlaces = useMemo(() => {
-    const volumeById = new Map(volumes.map((volume) => [volume.id, volume]))
-    const places = new Map<number, string>()
-    for (const chapter of chapters) {
-      const volume = volumeById.get(chapter.volumeId) ?? null
-      places.set(chapter.id, formatChapterPlace(volume, chapter, chapterLabels))
-    }
-    return places
-  }, [chapters, volumes, chapterLabels])
 
   const isChapterView = module === 'chapters'
   const isOutlineView = module === 'outline'
@@ -229,6 +185,21 @@ export function RightPane({
     else setChapterTab(next)
   }
 
+  // 实际可见性：用户偏好隐藏 OR 窄窗（CSS 媒体查询强制隐藏）均视为不可见，不触发页签数据需求。
+  const { effectiveHidden } = useRightPaneVisibility()
+  const rightPaneVisible = !hidden && !effectiveHidden
+
+  // 按当前页签上报数据需求：仅右栏实际可见且模块为章节 / 大纲时按 activeTab 计算；
+  // 隐藏 / 窄窗 / 其它模块一律上报零需求（已有数据由数据 hooks 保活）。
+  useEffect(() => {
+    if (!onDemandChange) return
+    if ((!isChapterView && !isOutlineView) || !rightPaneVisible) {
+      onDemandChange(NO_RIGHT_PANE_DEMAND)
+      return
+    }
+    onDemandChange(demandForRightPaneTab(activeTab, isChapterView))
+  }, [onDemandChange, isChapterView, isOutlineView, rightPaneVisible, activeTab])
+
   return (
     <aside
       ref={paneRef}
@@ -237,253 +208,64 @@ export function RightPane({
       aria-label={t('rightPaneAria')}
       aria-hidden={hidden || undefined}
     >
-      {/* 章节 / 大纲模块：共用同一套页签容器与面板实例（只切页签子集，不重复挂载面板）。
-          章节六页签「大纲 | 剧情 | 伏笔 | 灵感 | 实体 | AI」、大纲四页签
-          「剧情 | 伏笔 | 灵感 | 实体」；六面板常驻，切页签不卸载。 */}
-      <div
-        className={`rp-view${isChapterView || isOutlineView ? ' is-active' : ''}`}
-        data-view={isOutlineView ? 'outline' : 'chapters'}
-      >
-        <RightPaneTabs
-          value={activeTab}
-          onChange={handleTabChange}
-          tabs={paneTabs}
-          labelOverrides={
-            isChapterView && activeTab === 'ai' && aiMode === 'proofread'
-              ? { ai: tAi('panel.proofread.entry') }
-              : undefined
-          }
-        />
-        {/* 大纲页签：仅章节模块可见（大纲模块页签集不含 outline，此处恒 hidden，但保持挂载）。 */}
-        <div className="rp-tabpanel" hidden={!isChapterView || activeTab !== 'outline'}>
-          <OutlineRightPanel
-            bookId={bookId ?? ''}
-            volumes={outlineVolumes}
-            items={outlineItems}
-            activeVolumeId={activeVolumeId}
-          />
-        </div>
-        {/* 剧情页签：两模块同款面板（双下拉筛选 + 只读时间轴卡片 + 悬停正文浮窗）。 */}
-        <div className="rp-tabpanel" hidden={activeTab !== 'plot'}>
-          <PlotFilterPanel
-            lines={plotAllLines}
-            scenes={plotScenes}
-            timelines={timelines}
-            activeTimelineId={activeTimelineId}
-            activeLineId={activePlotLineId}
-            bookId={bookId ?? ''}
-          />
-        </div>
-        {/* 伏笔页签：全书伏笔按派生状态排序后平铺的只读卡片总览（章节 / 大纲两模块同款）。
-            `active` 仅在「章节或大纲模块 + 伏笔页签可见」时为真（惰性加载，切离即停拉）；
-            面板常驻，切页签不丢滚动位置。数据由面板自行拉取（不启用 `useForeshadowBundle`，
-            避免顺带挂载伏笔详情面板）。 */}
-        <div className="rp-tabpanel" hidden={activeTab !== 'foreshadow'}>
-          <ForeshadowOverviewPanel
-            bookId={bookId ?? ''}
-            active={(isChapterView || isOutlineView) && activeTab === 'foreshadow'}
-            chapters={chapters}
-            volumes={volumes}
-            outlineItems={outlineItems}
-          />
-        </div>
-        {/* 灵感页签：全书灵感平铺的只读卡片总览，点卡片在右栏内展开只读详情（两模块同款）。
-            `active` 仅在「章节或大纲模块 + 灵感页签可见」时为真（惰性加载，切离即停拉）；
-            面板常驻，切页签不丢滚动位置。数据由面板自行拉取（不启用 `useInspirationBundle`，
-            后者仅在灵感模块激活时返回值）。 */}
-        <div className="rp-tabpanel" hidden={activeTab !== 'inspiration'}>
-          <InspirationOverviewPanel
-            bookId={bookId ?? ''}
-            active={(isChapterView || isOutlineView) && activeTab === 'inspiration'}
-          />
-        </div>
-        {/* 实体页签：全书五域实体按设定域分组的只读卡片总览，点卡片在右栏内展开富文本只读详情
-            （两模块同款）。`active` 仅在「章节或大纲模块 + 实体页签可见」时为真（惰性加载，
-            切离即停拉）；面板常驻，切页签不丢滚动位置。数据由面板自行拉取（`useBookEntities`
-            一次拉全五域），不启用 `useDossierBundle`——后者按当前活动模块门控，在章节模块下为空。 */}
-        <div className="rp-tabpanel" hidden={activeTab !== 'entities'}>
-          <EntitiesOverviewPanel
-            bookId={bookId ?? ''}
-            active={(isChapterView || isOutlineView) && activeTab === 'entities'}
-          />
-        </div>
-        {/* AI 页签：模型 / 功能下拉 + 快捷结果或对话列表，结果可回插正文。
-            `active` 仅在「章节模块 + 页签可见」时为真（惰性加载）；大纲模块页签集不含 AI，
-            必须为假，否则会话与流式状态会一直挂着。总开关关闭时整块不渲染（条件卸载）：
-            面板的流式订阅在卸载时退订并 abort 在途请求，配置与会话历史保留。
-            开关开启时面板常驻：切页签只中止在途请求（半截回复落库），消息保留，回来直接复用。 */}
-        {aiEnabled ? (
-          <div className="rp-tabpanel" hidden={!isChapterView || activeTab !== 'ai'}>
-            <AiPanel
-              bookId={bookId ?? ''}
-              chapterId={chapterId}
-              chapterPath={aiChapterPath}
-              chapterStatus={aiChapterStatus}
-              chapterPlaces={aiChapterPlaces}
-              onOpenChapter={onOpenChapter}
-              active={isChapterView && activeTab === 'ai'}
-              onModeChange={setAiMode}
-            />
-          </div>
-        ) : null}
-      </div>
+      {/* 章节 / 大纲模块：共用同一套页签容器与面板实例（截取于 ChapterOutlineTabPane）。 */}
+      <ChapterOutlineTabPane
+        module={module}
+        rightPaneVisible={rightPaneVisible}
+        activeTab={activeTab}
+        paneTabs={paneTabs}
+        onTabChange={handleTabChange}
+        aiMode={aiMode}
+        onAiModeChange={setAiMode}
+        aiEnabled={aiEnabled}
+        bookId={bookId}
+        chapterId={chapterId}
+        onOpenChapter={onOpenChapter}
+        chapters={chapters}
+        volumes={volumes}
+        outlineVolumes={outlineVolumes}
+        outlineItems={outlineItems}
+        activeVolumeId={activeVolumeId}
+        plotAllLines={plotAllLines}
+        plotScenes={plotScenes}
+        activePlotLineId={activePlotLineId}
+        timelines={timelines}
+        activeTimelineId={activeTimelineId}
+        outlineLoading={outlineLoading}
+        outlineLoadError={outlineLoadError}
+        onRetryOutline={onRetryOutline}
+        plotLoading={plotLoading}
+        plotLoadError={plotLoadError}
+        onRetryPlotTimeline={onRetryPlotTimeline}
+      />
 
-      {/* 剧情模块：右栏为选中节点的正文富文本编辑器（底部手动保存）。 */}
-      <div className={`rp-view${module === 'plot' ? ' is-active' : ''}`} data-view="plot">
-        <div className="rp-body">
-          <PlotEditor
-            key={`${plotScene?.id}-${plotDraftResetKey}`}
-            line={plotLine}
-            scene={plotScene}
-            active={module === 'plot'}
-            dirty={plotDirty}
-            onUpdateScene={onUpdatePlotScene ?? (() => undefined)}
-            onDirtyChange={onPlotDirtyChange ?? (() => undefined)}
-            saveRef={plotSaveRef ?? EMPTY_SAVE_REF}
-          />
-        </div>
-        {/* 切换守卫（两态：保存 / 不保存）；Esc / 遮罩视为「不保存」，与取消同义。 */}
-        <ConfirmDialog
-          open={plotSwitchPending}
-          title={tPlot('dialog.unsavedSwitch.title')}
-          message={tPlot('dialog.unsavedSwitch.message')}
-          confirmText={tCommon('save')}
-          cancelText={tPlot('dialog.unsavedSwitch.discard')}
-          tone="default"
-          confirming={plotConfirming}
-          onConfirm={() => {
-            void Promise.resolve(onResolvePlotSwitch?.(true)).then((switched) => {
-              if (switched === false) showSaveFailed(tCommon('saveFailed'))
-            })
-          }}
-          onClose={() => {
-            void onResolvePlotSwitch?.(false)
-          }}
-        />
-      </div>
-
-      {/* 独立时间线：不设面板头（模块标题由中栏承载）——`.rp-body--no-head` 补顶部内衬。
-          按选中项只显示一张卡：选中起点 →「起点」编辑卡；选中场景 → 该场景只读详情；
-          都没选 → 现有空态（样式见 writer-timeline.css）。 */}
-      <div className={`rp-view${module === 'timeline' ? ' is-active' : ''}`} data-view="timeline">
-        <TimelineRightPanel
-          bookId={bookId}
-          activeTimelineId={activeTimelineId}
-          active={module === 'timeline'}
-          onUpdateOrigin={onUpdateTimelineOrigin}
-          flushRef={timelineFlushRef}
-          scene={timelineScene}
-          originSelected={timelineOriginSelected}
-        />
-      </div>
-
-      {/* 设定档案五域详情面板：五域（含境界体系）统一按 module 参数化复用 `DossierDetail`
-          （上段子类字段 + 下段富文本正文 + 底部保存条）。 */}
-      {dossier ? (
-        <div className="rp-view is-active" data-view={dossier.module}>
-          {/* 设定档案视图不设面板头（模块标题由中栏承载）：`.rp-body--no-head`
-              把顶部内衬由 8px 补到 12px，避免详情卡贴栏顶。 */}
-          <div className="rp-body rp-body--no-head">
-            <DossierDetail
-              module={dossier.module}
-              detail={dossier.detail}
-              detailPending={dossier.detailPending}
-              dirty={dossier.dirty}
-              onUpdate={dossier.onUpdate}
-              onDirtyChange={dossier.onDirtyChange}
-              saveRef={dossier.saveRef}
-            />
-          </div>
-          {/* 未保存确认（两态：保存并切换 / 不保存）；Esc / 遮罩视为「不保存」。
-              与设定库条目一致，文案走 dossier 专属 key（条目口径）。
-              「保存」等落库结果：失败则不切换、脏态保留，关框后 toast 提示可重试。 */}
-          <ConfirmDialog
-            open={dossier.switchPending}
-            title={tDossier('dialog.unsavedSwitch.title')}
-            message={tDossier('dialog.unsavedSwitch.message')}
-            confirmText={tCommon('save')}
-            cancelText={tDossier('dialog.unsavedSwitch.discard')}
-            tone="default"
-            confirming={dossier.confirming}
-            onConfirm={() => {
-              void dossier.onResolveSwitch(true).then((switched) => {
-                if (!switched) showSaveFailed(tCommon('saveFailed'))
-              })
-            }}
-            onClose={() => {
-              void dossier.onResolveSwitch(false)
-            }}
-          />
-        </div>
-      ) : null}
-
-      {/* 伏笔详情面板：名称 / 描述 / 状态（草稿态 + 底部保存条）+ 只读锚点信息 + 删除确认。
-          条件挂载（活动模块为伏笔时），选中项 / 草稿真源在页面层装配包。 */}
-      {foreshadow ? (
-        <div className="rp-view is-active" data-view="foreshadow">
-          {/* 不设面板头（模块标题由中栏承载）：`.rp-body--no-head` 补顶部内衬，
-              删掉标题栏让出的高度由可编辑块吸收（见 writer-foreshadow.css）。 */}
-          <div className="rp-body rp-body--no-head">
-            <ForeshadowPanel
-              bundle={foreshadow}
-              chapters={chapters}
-              volumes={volumes}
-              outlineItems={outlineItems}
-            />
-          </div>
-          {/* 域内切换未保存确认（两态：保存并切换 / 不保存）；Esc / 遮罩视为「不保存」。 */}
-          <ConfirmDialog
-            open={foreshadow.switchPending}
-            title={tForeshadow('dialog.unsavedSwitch.title')}
-            message={tForeshadow('dialog.unsavedSwitch.message')}
-            confirmText={tCommon('save')}
-            cancelText={tForeshadow('dialog.unsavedSwitch.discard')}
-            tone="default"
-            confirming={foreshadow.confirming}
-            onConfirm={() => {
-              void foreshadow.onResolveSwitch(true).then((switched) => {
-                if (!switched) showSaveFailed(tCommon('saveFailed'))
-              })
-            }}
-            onClose={() => {
-              void foreshadow.onResolveSwitch(false)
-            }}
-          />
-        </div>
-      ) : null}
-
-      {/* 灵感详情面板：标题 / 正文 / 标签（草稿态 + 底部保存条与删除） + 删除 / 切换确认。
-          条件挂载（活动模块为灵感时），选中项 / 草稿真源在页面层装配包。 */}
-      {inspiration ? (
-        <div className="rp-view is-active" data-view="inspiration">
-          {/* 不设面板头（模块标题由中栏承载）：`.rp-body--no-head` 补顶部内衬，
-              富文本正文区吸收剩余高度（见 writer-inspiration.css 的 `.inspiration-body`）。 */}
-          <div className="rp-body rp-body--no-head">
-            <InspirationPanel bundle={inspiration} />
-          </div>
-          {/* 域内切换未保存确认（两态：保存并切换 / 不保存）；Esc / 遮罩视为「不保存」。 */}
-          <ConfirmDialog
-            open={inspiration.switchPending}
-            title={tInspiration('dialog.unsavedSwitch.title')}
-            message={tInspiration('dialog.unsavedSwitch.message')}
-            confirmText={tCommon('save')}
-            cancelText={tInspiration('dialog.unsavedSwitch.discard')}
-            tone="default"
-            confirming={inspiration.confirming}
-            onConfirm={() => {
-              void inspiration.onResolveSwitch(true).then((switched) => {
-                if (!switched) showSaveFailed(tCommon('saveFailed'))
-              })
-            }}
-            onClose={() => {
-              void inspiration.onResolveSwitch(false)
-            }}
-          />
-        </div>
-      ) : null}
-
-      {/* 域内切换「保存」失败提示：剧情 / 设定档案 / 伏笔 / 灵感共用，toast 走 portal，位置不影响视觉。 */}
-      {saveFailedToast}
+      {/* 剧情 / 时间线 / 设定档案 / 伏笔 / 灵感模块详情与确认框（拆至 ModuleDetailPane）。 */}
+      <ModuleDetailPane
+        module={module}
+        bookId={bookId}
+        isModuleVisited={isModuleVisited}
+        chapters={chapters}
+        volumes={volumes}
+        outlineItems={outlineItems}
+        plotLine={plotLine}
+        plotScene={plotScene}
+        onUpdatePlotScene={onUpdatePlotScene}
+        plotDirty={plotDirty}
+        onPlotDirtyChange={onPlotDirtyChange}
+        plotSaveRef={plotSaveRef}
+        plotSwitchPending={plotSwitchPending}
+        plotConfirming={plotConfirming}
+        plotDraftResetKey={plotDraftResetKey}
+        onResolvePlotSwitch={onResolvePlotSwitch}
+        timelineScene={timelineScene}
+        timelineOriginSelected={timelineOriginSelected}
+        activeTimelineId={activeTimelineId}
+        onUpdateTimelineOrigin={onUpdateTimelineOrigin}
+        timelineFlushRef={timelineFlushRef}
+        dossier={dossier}
+        foreshadow={foreshadow}
+        inspiration={inspiration}
+      />
 
       <div ref={mapSlotRef} className="wf-map-slot wf-map-slot--details rp-body" />
     </aside>

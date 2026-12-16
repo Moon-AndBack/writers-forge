@@ -223,14 +223,6 @@ export function createCssColorResolver(
   }
 }
 
-/** 单次解析（内部每次都会创建新缓存；批量解析请用 `createCssColorResolver`）。 */
-export function resolveCssColor(
-  raw: string | null | undefined,
-  root: HTMLElement = document.documentElement
-): RGBA {
-  return createCssColorResolver(root)(raw)
-}
-
 /**
  * 创建一个「chip 配色类 → 类型色」解析器：把 `.chip-p-*` / `.chip-m-*` 挂到隐藏
  * 探针上，读取 `--chip-base`（缺省回退 `--chip-bg`）并转 RGBA。业务可为节点 /

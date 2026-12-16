@@ -7,6 +7,9 @@ import type { VolumeRow } from '../chapters/chapterTree'
 /** 大纲树加载 / 写操作日志（转发至主进程落盘）。 */
 const log = createLogger('outline')
 
+/** 稳定空数组（换书 / 未加载时复用，避免每次渲染新建引用）。 */
+const EMPTY_ITEMS: OutlineItemRow[] = []
+
 /**
  * 大纲树数据态（条目 CRUD；卷读写见 `useVolumes` / `useOutlineVolumes`）。
  *
@@ -45,59 +48,73 @@ export interface OutlineTree {
  * 写：`renameChapter` 就地更新行（走写链串行化）；增删 / 重排 / 跨卷移动等
  *     结构写成功后 reload 刷新（`createChapter` 返回新行供选中）。
  */
-export function useOutlineTree(bookId: string): OutlineTree {
-  const [chapters, setChapters] = useState<OutlineItemRow[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<unknown | null>(null)
+export function useOutlineTree(bookId: string, enabled = true): OutlineTree {
+  // 按书打标的数据态：换书后旧书数据自然失效；`bookId` 记录已加载 / 尝试加载的书，供保活跳过重复请求。
+  const [state, setState] = useState<{
+    bookId: string | null
+    chapters: OutlineItemRow[]
+    loading: boolean
+    loadError: unknown | null
+  }>({ bookId: null, chapters: EMPTY_ITEMS, loading: true, loadError: null })
+
+  const sameBook = state.bookId === bookId
+  const chapters = sameBook ? state.chapters : EMPTY_ITEMS
+  const loading = sameBook ? state.loading : true
+  const loadError = sameBook ? state.loadError : null
 
   const reload = useCallback(async (): Promise<void> => {
     const api = window.api?.outline
     if (!api || bookId === '') {
-      setChapters([])
-      setLoadError(null)
-      setLoading(false)
+      setState({ bookId, chapters: EMPTY_ITEMS, loading: false, loadError: null })
       return
     }
     try {
-      setChapters(await api.list(bookId))
-      setLoadError(null)
+      const next = await api.list(bookId)
+      setState({ bookId, chapters: next, loading: false, loadError: null })
     } catch (error) {
       log.warn('大纲树加载失败', error)
-      setLoadError(error)
-    } finally {
-      setLoading(false)
+      setState((prev) => ({
+        bookId,
+        chapters: prev.bookId === bookId ? prev.chapters : EMPTY_ITEMS,
+        loading: false,
+        loadError: error
+      }))
     }
   }, [bookId])
 
   useEffect(() => {
+    // 未启用且当前书从未加载：不发请求（loading 派生为 true）；已为当前书加载过则保活。
+    if (!enabled || state.bookId === bookId) return undefined
     let active = true
     void (async () => {
       const api = window.api?.outline
       if (!api || bookId === '') {
         if (active) {
-          setChapters([])
-          setLoadError(null)
-          setLoading(false)
+          setState({ bookId, chapters: EMPTY_ITEMS, loading: false, loadError: null })
         }
         return
       }
       try {
         const next = await api.list(bookId)
         if (active) {
-          setChapters(next)
-          setLoadError(null)
+          setState({ bookId, chapters: next, loading: false, loadError: null })
         }
       } catch (error) {
         log.warn('大纲树加载失败', error)
-        if (active) setLoadError(error)
-      } finally {
-        if (active) setLoading(false)
+        if (active) {
+          setState((prev) => ({
+            bookId,
+            chapters: prev.bookId === bookId ? prev.chapters : EMPTY_ITEMS,
+            loading: false,
+            loadError: error
+          }))
+        }
       }
     })()
     return () => {
       active = false
     }
-  }, [bookId])
+  }, [bookId, enabled, state.bookId])
 
   // 写操作串行化：编辑头「失焦提交」等可能先后触发，
   // 用 promise 链保证 rename 落库顺序，防止后发的旧名覆盖先发的新名。
@@ -136,21 +153,31 @@ export function useOutlineTree(bookId: string): OutlineTree {
     [bookId, reload]
   )
 
-  const renameChapter = useCallback(async (id: number, title: string): Promise<void> => {
-    const api = window.api?.outline
-    if (!api) return
-    writeChainRef.current = writeChainRef.current.then(async () => {
-      try {
-        const updated = await api.rename(id, title)
-        if (updated) {
-          setChapters((prev) => prev.map((row) => (row.id === id ? updated : row)))
+  const renameChapter = useCallback(
+    async (id: number, title: string): Promise<void> => {
+      const api = window.api?.outline
+      if (!api) return
+      writeChainRef.current = writeChainRef.current.then(async () => {
+        try {
+          const updated = await api.rename(id, title)
+          if (updated) {
+            setState((prev) =>
+              prev.bookId === bookId
+                ? {
+                    ...prev,
+                    chapters: prev.chapters.map((row) => (row.id === id ? updated : row))
+                  }
+                : prev
+            )
+          }
+        } catch (error) {
+          log.warn('大纲条目重命名失败', error)
         }
-      } catch (error) {
-        log.warn('大纲条目重命名失败', error)
-      }
-    })
-    return writeChainRef.current
-  }, [])
+      })
+      return writeChainRef.current
+    },
+    [bookId]
+  )
 
   const deleteChapter = useCallback(
     async (id: number): Promise<void> => {

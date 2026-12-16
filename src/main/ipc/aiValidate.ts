@@ -28,6 +28,23 @@ const MAX_PROOFREAD_MESSAGES = 4
 /** 单条消息正文上限（`ai:messages:append` 复用）。 */
 export const MAX_MESSAGE_CHARS = 100_000
 
+/**
+ * 对话请求全部消息正文的总字符上限（`ai:chat:start` / `ai:proofread:run` 共用）。
+ *
+ * 单条上限 10 万字符，若仅限条数（200 条）理论总量可达 2000 万字符（UTF-16 约
+ * 40MB），序列化与上游传输会被异常入参拖垮。100 万字符约可容纳 10 条满额长文本，
+ * 或 200 条平均 5000 字的消息，覆盖整章粘贴等正常长文本，同时把单次请求压在可控量级。
+ */
+const MAX_TOTAL_MESSAGE_CHARS = 1_000_000
+
+/**
+ * 摘要压缩请求的总字符上限（`ai:chat:complete` 专用）。
+ *
+ * 摘要输入本就是超限历史，条数放宽到 400；总字符取 200 万（400 条平均 5000 字，
+ * 或 20 条满额长文本），仍远低于 400 × 10 万字符的理论值，兼顾长历史与内存安全。
+ */
+const MAX_COMPLETE_TOTAL_CHARS = 2_000_000
+
 /** `requestId` / `sessionId` 允许字符集与长度上限（兼容 UUID 与数字 id）。 */
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]+$/
 const MAX_REQUEST_ID_CHARS = 128
@@ -86,18 +103,35 @@ export function readModelsListInput(input: unknown): ModelsListInput | null {
   return { provider: input.provider, mode }
 }
 
-/** 解析消息数组（逐条校验角色与正文长度）。 */
-function readMessages(value: unknown, maxMessages = MAX_MESSAGES): AiChatMessage[] | null {
+/** 解析消息数组（逐条校验角色与正文长度，并累计总字符数超限即早退）。 */
+function readMessages(
+  value: unknown,
+  maxMessages = MAX_MESSAGES,
+  maxTotalChars = MAX_TOTAL_MESSAGE_CHARS
+): AiChatMessage[] | null {
   if (!Array.isArray(value) || value.length === 0 || value.length > maxMessages) return null
   const messages: AiChatMessage[] = []
+  let totalChars = 0
   for (const item of value) {
     if (!isRecord(item)) return null
     const role = item.role
     if (role !== 'system' && role !== 'user' && role !== 'assistant') return null
     if (!isTextWithin(item.content, MAX_MESSAGE_CHARS)) return null
+    totalChars += item.content.length
+    if (totalChars > maxTotalChars) return null
     messages.push({ role, content: item.content })
   }
   return messages
+}
+
+/** Base URL 必须为合法 URL 且协议仅限 http / https。 */
+function isHttpUrl(value: string): boolean {
+  try {
+    const protocol = new URL(value).protocol
+    return protocol === 'http:' || protocol === 'https:'
+  } catch {
+    return false
+  }
 }
 
 /** 解析配置补丁；任一字段类型非法返回 null（整体拒绝，不做部分写入）。 */
@@ -111,6 +145,9 @@ export function readConfigPatch(input: unknown): AiConfigPatch | null {
   }
   if (input.baseUrl !== undefined) {
     if (!isTextWithin(input.baseUrl, MAX_BASE_URL_CHARS)) return null
+    const trimmed = input.baseUrl.trim()
+    // 空串 / 纯空白等价于清除该项（回退默认地址），非空则必须是合法 http(s) URL。
+    if (trimmed && !isHttpUrl(trimmed)) return null
     patch.baseUrl = input.baseUrl
   }
   if (input.model !== undefined) {
@@ -191,7 +228,7 @@ export interface ChatCompleteInput {
  */
 export function readCompleteInput(input: unknown): ChatCompleteInput | null {
   if (!isRecord(input)) return null
-  const messages = readMessages(input.messages, MAX_COMPLETE_MESSAGES)
+  const messages = readMessages(input.messages, MAX_COMPLETE_MESSAGES, MAX_COMPLETE_TOTAL_CHARS)
   if (!messages) return null
 
   const parsed: ChatCompleteInput = { messages }

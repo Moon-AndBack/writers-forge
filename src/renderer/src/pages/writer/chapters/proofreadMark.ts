@@ -201,24 +201,6 @@ export function buildProofreadDecorations(doc: PMNode, hits: ProofreadHit[]): De
  */
 export { useProofreadHitCount, useProofreadHitGroups } from './proofreadHits'
 
-/* ---------- 写入 / 清除（meta 直写） ---------- */
-
-/**
- * 写入命中装饰（`hits` 须为**当前文档**的绝对 pos；位置已漂移时请改用扫描链路）。
- * 只发 meta 事务，不改文档、不动选区，不抢焦点（IME 安全）。
- */
-export function applyProofreadMarks(editor: Editor, hits: ProofreadHit[]): void {
-  if (editor.isDestroyed || !editor.isInitialized) return
-  const decorations = buildProofreadDecorations(editor.state.doc, hits)
-  editor.view.dispatch(editor.state.tr.setMeta(proofreadKey, decorations))
-}
-
-/** 清除全部命中装饰（切换 / 清空正文时用，无残留）。 */
-export function clearProofreadMarks(editor: Editor): void {
-  if (editor.isDestroyed || !editor.isInitialized) return
-  editor.view.dispatch(editor.state.tr.setMeta(proofreadKey, DecorationSet.empty))
-}
-
 /* ---------- 扫描调度（按编辑器隔离） ---------- */
 
 interface ProofreadController {

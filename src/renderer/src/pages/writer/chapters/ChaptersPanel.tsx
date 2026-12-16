@@ -173,12 +173,12 @@ export default function ChaptersPanel({
     return chapter ? `v${chapter.volumeId}` : null
   }, [activeChapterId, chapters])
 
-  // 首次数据就绪时播种：只展开当前编辑章所属卷（空书 / 未选中 → 全收起）。
-  // 仅在 `volumes` 与 `chapters` 都不为空时播种，避免数据分批到达时提前锁定空集。
+  // 数据源与上次选中恢复就绪（`loading` 含卷 / 章首读与选中恢复）后再播种：
+  // 只展开当前编辑章所属卷（空书 / 未选中 → 全收起），避免异步未齐时提前锁定空集。
   useEffect(() => {
-    if (volumes.length === 0 || chapters.length === 0) return
+    if (loading) return
     seedOnce(activeVolumeKey === null ? [] : [activeVolumeKey])
-  }, [volumes.length, chapters.length, activeVolumeKey, seedOnce])
+  }, [loading, activeVolumeKey, seedOnce])
 
   // 未分卷卡首次出现（从回收站还原章后懒创建 / 首次检测到其下有章）时自动展开一次：
   // 默认全收起的左栏若把该卡收起，用户会误以为还原的章没有回来。

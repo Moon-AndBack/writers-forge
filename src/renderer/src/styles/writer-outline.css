@@ -122,7 +122,7 @@
 }
 
 .outline-chapter.is-active .outline-chapter-actions {
-  background: color-mix(in srgb, var(--brand) 12%, var(--pane));
+  background: color-mix(in srgb, var(--brand) var(--select-tint), var(--pane));
 }
 
 .outline-chapter:hover .outline-chapter-actions,
@@ -252,7 +252,7 @@
    此处只定底色，不改变显隐。 */
 .vol.is-active .vol-actions,
 .nonvol-group.is-active .vol-actions {
-  background: color-mix(in srgb, var(--brand) 12%, var(--pane));
+  background: color-mix(in srgb, var(--brand) var(--select-tint), var(--pane));
 }
 
 .vol.is-active:hover .vol-actions,

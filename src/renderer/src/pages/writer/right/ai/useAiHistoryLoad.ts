@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { chatLog, loadSessionMessages } from './chatRuntime'
 import type { ActiveRequest, AiConversationMessage } from './chatRuntime'
@@ -37,9 +37,18 @@ export interface AiHistoryLoadInput {
  * - 发送路径新建会话时已由 `ensureSession` 写入 `loadedSessionRef`，该次 prop 变化
  *   不会被误判成切换会话（避免中止刚启动的请求）。
  *
- * 返回值 = 历史加载中（已按面板可见性与会话有效性收口）。
+ * 返回值：历史加载中 / 历史读取失败 / 重试入口（均按面板可见性与会话有效性收口）。
  */
-export function useAiHistoryLoad(input: AiHistoryLoadInput): boolean {
+export interface AiHistoryLoadState {
+  /** 是否正在读取会话历史。 */
+  hydrating: boolean
+  /** 当前会话历史读取是否失败（失败状态，不伪装为空对话）。 */
+  historyError: boolean
+  /** 重试读取当前会话历史（不清空已有消息 / 摘要）。 */
+  retryHistoryLoad: () => void
+}
+
+export function useAiHistoryLoad(input: AiHistoryLoadInput): AiHistoryLoadState {
   const {
     bookId,
     active,
@@ -55,6 +64,51 @@ export function useAiHistoryLoad(input: AiHistoryLoadInput): boolean {
     stopActive
   } = input
   const [loading, setLoading] = useState(false)
+  const [historyError, setHistoryError] = useState(false)
+  /** 历史读取请求序号：新请求 / 作用域切换 / 卸载都会作废在途读取。 */
+  const requestSeqRef = useRef(0)
+
+  const fetchHistory = useCallback(
+    async (targetSessionId: number): Promise<void> => {
+      const seq = requestSeqRef.current + 1
+      requestSeqRef.current = seq
+      const isCancelled = (): boolean => requestSeqRef.current !== seq
+      setLoading(true)
+      setHistoryError(false)
+      const api = window.api?.ai
+      if (!api) {
+        if (!isCancelled()) setLoading(false)
+        return
+      }
+
+      try {
+        const loaded = await loadSessionMessages({
+          api,
+          sessionId: targetSessionId,
+          isCancelled
+        })
+        if (isCancelled() || loaded === null) return
+        // 载入期间用户已发起新请求（乐观消息已在界面上）：不用历史覆盖，避免丢失流式占位。
+        if (activeRequestRef.current !== null) return
+        loadedSessionRef.current = targetSessionId
+        applySummary(loaded.summary)
+        applyMessages(loaded.messages)
+      } catch (error) {
+        if (!isCancelled()) {
+          chatLog.warn('AI 会话载入失败', error)
+          setHistoryError(true)
+        }
+      } finally {
+        if (!isCancelled()) setLoading(false)
+      }
+    },
+    [activeRequestRef, loadedSessionRef, applyMessages, applySummary]
+  )
+
+  const retryHistoryLoad = useCallback((): void => {
+    if (!active || sessionId === null) return
+    void fetchHistory(sessionId)
+  }, [active, fetchHistory, sessionId])
 
   useEffect(() => {
     // 只按「书」判断作用域：切章不重置（消息保留、在途请求不中止、会话不变）。
@@ -86,41 +140,19 @@ export function useAiHistoryLoad(input: AiHistoryLoadInput): boolean {
     applyMessages([])
     applySummary(null)
     setNotice(null)
+    setHistoryError(false)
 
     // 会话与章解耦：无选中章节时仍可载入当前会话历史。
     if (!active || sessionId === null) return undefined
 
-    let cancelled = false
-
+    // 异步 IIFE 包裹：加载态 setState 不放在 effect 同步段（避免级联渲染告警）。
     void (async () => {
-      setLoading(true)
-      const api = window.api?.ai
-      if (!api) {
-        if (!cancelled) setLoading(false)
-        return
-      }
-
-      try {
-        const loaded = await loadSessionMessages({
-          api,
-          sessionId,
-          isCancelled: () => cancelled
-        })
-        if (cancelled || loaded === null) return
-        // 载入期间用户已发起新请求（乐观消息已在界面上）：不用历史覆盖，避免丢失流式占位。
-        if (activeRequestRef.current !== null) return
-        loadedSessionRef.current = sessionId
-        applySummary(loaded.summary)
-        applyMessages(loaded.messages)
-      } catch (error) {
-        if (!cancelled) chatLog.warn('AI 会话载入失败', error)
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
+      await fetchHistory(sessionId)
     })()
 
     return () => {
-      cancelled = true
+      // 作用域切换 / 卸载：作废在途读取（迟到结果不写回）。
+      requestSeqRef.current += 1
     }
   }, [
     active,
@@ -134,8 +166,13 @@ export function useAiHistoryLoad(input: AiHistoryLoadInput): boolean {
     applyMessages,
     applySummary,
     setNotice,
-    stopActive
+    stopActive,
+    fetchHistory
   ])
 
-  return active && sessionId !== null && loading
+  return {
+    hydrating: active && sessionId !== null && loading,
+    historyError: active && sessionId !== null && historyError,
+    retryHistoryLoad
+  }
 }

@@ -115,11 +115,16 @@ function backfillSubtypeIds(instance: Database.Database): number {
        (book_id, entity_type, name, is_custom, preset_key, sort_order)
      VALUES (?, ?, ?, 1, '', ?)`
   )
-  // 唯一键不区分软删：万一同名行已软删，`INSERT OR IGNORE` 不生效，按原名回查兜底。
-  const findAnySubtype = instance.prepare(
+  // 唯一键不区分软删：万一同名行已软删，`INSERT OR IGNORE` 不生效，复活该行后复用。
+  const findSoftDeleted = instance.prepare(
     `SELECT id FROM world_subtypes
-     WHERE book_id = ? AND entity_type = ? AND name = ?
+     WHERE book_id = ? AND entity_type = ? AND name = ? AND deleted_at IS NOT NULL
      ORDER BY id LIMIT 1`
+  )
+  const reviveSubtype = instance.prepare(
+    `UPDATE world_subtypes
+     SET deleted_at = NULL, sort_order = ?, updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now')
+     WHERE id = ?`
   )
   const updateEntity = instance.prepare('UPDATE world_entities SET subtype_id = ? WHERE id = ?')
 
@@ -135,9 +140,12 @@ function backfillSubtypeIds(instance: Database.Database): number {
         subtypeId = Number(result.lastInsertRowid)
         createdCount += 1
       } else {
-        const existing = findAnySubtype.get(row.bookId, row.entityType, row.subType) as
+        const existing = findSoftDeleted.get(row.bookId, row.entityType, row.subType) as
           { id: number } | undefined
-        subtypeId = existing?.id
+        if (existing) {
+          reviveSubtype.run(next.next, existing.id)
+          subtypeId = existing.id
+        }
       }
     }
     if (subtypeId !== undefined) updateEntity.run(subtypeId, row.id)
@@ -188,13 +196,12 @@ function rebuildWithoutLegacyColumn(instance: Database.Database): void {
   }
   instance.exec('DROP TABLE IF EXISTS world_entities_new')
   instance.exec(worldEntitiesTableDdl('world_entities_new'))
-  // 注：简介列 `summary` 已下线（见 `worldEntitiesDropSummary.ts`），
-  // 本迁移为已执行历史逻辑，保持原列清单不变，不追改。
+  // 简介列 `summary` 已下线（见 `worldEntitiesDropSummary.ts`），不复制，历史数据丢弃。
   instance.exec(`
     INSERT INTO world_entities_new
-      (id, uuid, book_id, entity_type, subtype_id, name, summary, revision,
+      (id, uuid, book_id, entity_type, subtype_id, name, revision,
        created_at, updated_at, deleted_at)
-    SELECT id, uuid, book_id, entity_type, subtype_id, name, summary, revision,
+    SELECT id, uuid, book_id, entity_type, subtype_id, name, revision,
            created_at, updated_at, deleted_at
     FROM world_entities
   `)

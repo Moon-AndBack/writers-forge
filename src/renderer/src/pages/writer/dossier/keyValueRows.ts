@@ -13,13 +13,6 @@ export interface KeyValueRow {
   value: string
 }
 
-/** 已保存行（读取时已按 `sortOrder` 排序）。 */
-export interface KeyValueField {
-  key: string
-  value: string
-  sortOrder: number
-}
-
 /** 写入用的键值行入参：`sortOrder` 缺省时由数据层按数组下标补齐。 */
 export interface KeyValueFieldInput {
   key: string

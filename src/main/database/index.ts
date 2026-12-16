@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { logger } from '../logger'
-import { seedBooksIfEmpty } from './books'
+import { shutdownChapterSearchWorker } from './chapterSearchWorkerClient'
 import { seedCategoriesOnce } from './categories'
 import { resetChapterDataOnce } from './chapterSeed'
 import { migrateChapterWordCounts } from './chapterWordCountMigration'
@@ -84,6 +84,8 @@ const log = logger.scope('db')
 
 // 惰性单例：首次访问时打开数据库并建表
 let db: Database.Database | null = null
+/** 初始化中的临时连接：初始化期间嵌套调用 `getDb()` 复用它，全部成功后才转正为 `db`。 */
+let initializing: Database.Database | null = null
 
 /** 数据库文件绝对路径（备份 / 恢复域复用的单一真源）。 */
 export function getDatabasePath(): string {
@@ -92,6 +94,7 @@ export function getDatabasePath(): string {
 
 export function getDb(): Database.Database {
   if (db) return db
+  if (initializing) return initializing
 
   const dbPath = getDatabasePath()
   let instance: Database.Database
@@ -154,12 +157,10 @@ export function getDb(): Database.Database {
     )
   `)
 
-  // books 为空时灌入样例数据（幂等，且使用固定 id 便于与原型对齐）
-  db = instance
+  initializing = instance
   try {
     // 一次性结构迁移：老库删除 books 的 `author` / `targetWords`（幂等、事务、失败回滚）。
     migrateBooksDropColumns(instance)
-    seedBooksIfEmpty()
     // 章节域：volumes（卷）+ chapters（章），幂等建表（引用 books，须在其后）。
     createChapterSchema(instance)
     // 卷表删列：老库残留的 `volumes.has_outline` 镜像列已废弃（卷纲以卷纲行是否存在
@@ -404,9 +405,19 @@ export function getDb(): Database.Database {
     // 须在 `migrateAllTimelines`（时间线列表已物化，可能携带老 origin 键的中文值）
     // 与全部种子之后，确保清理覆盖种子写入的行。
     migrateI18nChineseDefaults(instance)
+    // 全部初始化成功后才发布为模块级单例，避免失败后复用半初始化连接。
+    db = instance
   } catch (error) {
     log.error('数据库建表 / 种子 / 迁移失败', { dbPath, error })
+    // 失败时关闭半初始化连接并保持 `db = null`，供后续重试 / 恢复回滚重新打开。
+    try {
+      if (instance.open) instance.close()
+    } catch (closeError) {
+      log.error('关闭半初始化数据库连接失败', { dbPath, error: closeError })
+    }
     throw error
+  } finally {
+    initializing = null
   }
   log.info('数据库已就绪', { dbPath, journalMode: 'WAL' })
   return db
@@ -417,5 +428,17 @@ export function closeDb(): void {
     db.close()
     db = null
     log.debug('数据库已关闭')
+  }
+}
+
+/**
+ * 异步关闭：先停止章节搜索 worker（持有只读连接，Windows 下会占用库文件）并等待退出，
+ * 再关闭主连接。`closeDb()` 保持同步签名；恢复库 / 应用退出前必须走本入口。
+ */
+export async function shutdownDatabase(): Promise<void> {
+  try {
+    await shutdownChapterSearchWorker()
+  } finally {
+    closeDb()
   }
 }

@@ -1,5 +1,5 @@
 import { useSortableDrag } from '../useSortableDrag'
-import type { DragContext, SortableDragResult } from '../useSortableDrag'
+import type { SortableDragResult } from '../useSortableDrag'
 import type { OutlineItemRow } from './outlineTree'
 
 /**
@@ -16,9 +16,6 @@ import type { OutlineItemRow } from './outlineTree'
  * - **视觉反馈**：被拖行半透明（`.outline-chapter.is-dragging`），目标缝显示占位线（`.drop-line`）；
  * - **松手**：回传 `{ id, targetIndex }` 交调用方落库 + reload；失败由调用方 reload 回滚；Esc / 指针异常取消。
  */
-
-/** 单次拖拽命中判定所需的组内上下文（`items` = 本组全部条目行）。 */
-export type OutlineDragContext = DragContext<OutlineItemRow>
 
 export interface UseOutlineDragOptions {
   /** 拖拽落库：松手时调用（调用方负责 reorder + reload + 失败回滚）。 */

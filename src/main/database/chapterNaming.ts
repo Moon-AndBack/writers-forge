@@ -41,17 +41,6 @@ export function nextChapterDefaultTitle(bookId: string, volumeId: number): strin
   return `第${toChineseNumber(row.count + 1)}章`
 }
 
-/**
- * 单个特殊章的显示名：`specialPrefix`（前段，可空）+ 空格 + `title`（名段），
- * 缺段省略。普通章不适用（其显示名为名段，名空时回退「第X章」，见 `chapterLabel` 口径）。
- */
-export function composeSpecialChapterLabel(specialPrefix: string | null, title: string): string {
-  const parts: string[] = []
-  if (specialPrefix !== null && specialPrefix !== '') parts.push(specialPrefix)
-  if (title !== '') parts.push(title)
-  return parts.join(' ')
-}
-
 /** 卷名归一化：非字符串 / 纯空白 → `''`（`title` 为 NOT NULL DEFAULT ''，不存 null）。 */
 export function normalizeVolumeTitle(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''

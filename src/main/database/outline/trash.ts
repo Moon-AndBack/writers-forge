@@ -1,19 +1,17 @@
 import { getDb } from '../index'
 import { coerceVolumeKind, toVolume } from '../chapterMappers'
+import { invalidateChapterSearchCache } from '../chapterSearch'
+import { purgeVolume, restoreVolume } from '../chapterTrash'
 import { VOLUME_COLUMNS } from '../chapterTypes'
 import type { VolumeDbRow } from '../chapterTypes'
-import { OUTLINE_ITEM_COLUMNS, toOutlineItem } from './types'
+import { OUTLINE_ITEM_COLUMNS, isOutlineVisibleVolumeKind, toOutlineItem } from './types'
 import type {
   DeletedOutlineContent,
   DeletedOutlineItemRow,
   OutlineItemDbRow,
   OutlinePurgeCounts
 } from './types'
-import {
-  nextOutlineItemSortOrder,
-  nextVolumeSortOrder,
-  renumberOutlineItemsInGroup
-} from './shared'
+import { nextOutlineItemSortOrder, renumberOutlineItemsInGroup } from './shared'
 
 /**
  * 大纲域：回收站（查询 / 还原 / 彻底删除），自 `outline.ts` 拆出（对齐 `chapterTrash.ts`，§3）。
@@ -30,6 +28,17 @@ import {
  * 正文卷次之，再按 `sort_order, id`。
  */
 const TRASH_VOLUME_ORDER_SQL = `(deleted_at IS NULL), CASE kind WHEN 'group' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, sort_order, id`
+
+/**
+ * 校验卷在回收站且属大纲页可见 kind（`normal` / `group`）。还原 / 彻底删除卷前统一守卫，
+ * 防止误操作章节域自定义卷（`custom`）及其章节。
+ */
+function isDeletedVisibleOutlineVolume(id: number): boolean {
+  const row = getDb()
+    .prepare('SELECT kind FROM volumes WHERE id = ? AND deleted_at IS NOT NULL')
+    .get(id) as { kind: string } | undefined
+  return row !== undefined && isOutlineVisibleVolumeKind(coerceVolumeKind(row.kind))
+}
 
 /* ---------- 回收站：查询 ---------- */
 
@@ -131,27 +140,19 @@ export function listDeletedOutline(bookId: string): DeletedOutlineContent {
 /* ---------- 回收站：还原 ---------- */
 
 /**
- * 还原卷：置回未删除、追加到**同 kind** 卷空间末尾，并还原其下软删条目（重排该卷分组）。
- * 其下 `scope='volume'` 卷纲行亦随之还原（卷纲排序恒 0，不参与条目重排）。
+ * 还原卷：置回未删除、追加到**同 kind** 卷空间末尾，并还原其下软删的章节与大纲条目
+ * （重排该卷章节组与条目组）。其下 `scope='volume'` 卷纲行亦随之还原（卷纲排序恒 0，
+ * 不参与条目重排）。
+ *
+ * 仅对回收站中的大纲可见卷（`normal` / `group`）生效；委托章节域共用卷池服务
+ * （`volumes` 为两域共用卷池），与 `chapterTrash.restoreVolume` 同口径。
  */
 export function restoreOutlineVolume(id: number): boolean {
-  const db = getDb()
-  return db.transaction((): boolean => {
-    const row = db
-      .prepare('SELECT book_id AS bookId, kind, deleted_at AS deletedAt FROM volumes WHERE id = ?')
-      .get(id) as { bookId: string; kind: string; deletedAt: string | null } | undefined
-    if (!row || row.deletedAt === null) return false
-
-    db.prepare('UPDATE volumes SET deleted_at = NULL, sort_order = ? WHERE id = ?').run(
-      nextVolumeSortOrder(row.bookId, row.kind),
-      id
-    )
-    db.prepare(
-      'UPDATE outline_items SET deleted_at = NULL WHERE volume_id = ? AND deleted_at IS NOT NULL'
-    ).run(id)
-    renumberOutlineItemsInGroup(row.bookId, id)
-    return true
-  })()
+  if (!isDeletedVisibleOutlineVolume(id)) return false
+  const restored = restoreVolume(id)
+  // 随卷软删的章节同步恢复为可搜索：成功后失效章节搜索缓存。
+  if (restored) invalidateChapterSearchCache()
+  return restored
 }
 
 /**
@@ -206,19 +207,15 @@ export function restoreOutlineItem(id: number): boolean {
 
 /**
  * 彻底删除卷：物理删其下全部大纲行（`kind='entry'` 条目与 `scope='volume'` 卷纲行，
- * 正文内联随行删除），再删卷。仅对回收站中的卷生效。
+ * 正文内联随行删除）与其下章节（段落随外键 `ON DELETE CASCADE` 清理），再删卷。
+ * 仅对回收站中的大纲可见卷（`normal` / `group`）生效；委托章节域共用卷池服务。
  */
 export function purgeOutlineVolume(id: number): boolean {
-  const db = getDb()
-  return db.transaction((): boolean => {
-    const row = db.prepare('SELECT deleted_at AS deletedAt FROM volumes WHERE id = ?').get(id) as
-      { deletedAt: string | null } | undefined
-    if (!row || row.deletedAt === null) return false
-
-    db.prepare('DELETE FROM outline_items WHERE volume_id = ?').run(id)
-    db.prepare('DELETE FROM volumes WHERE id = ?').run(id)
-    return true
-  })()
+  if (!isDeletedVisibleOutlineVolume(id)) return false
+  const purged = purgeVolume(id)
+  // 章节及其段落已随卷物理删除：成功后失效章节搜索缓存。
+  if (purged) invalidateChapterSearchCache()
+  return purged
 }
 
 /**
@@ -242,13 +239,14 @@ export function purgeOutlineItem(id: number): boolean {
 }
 
 /**
- * 清空某书大纲回收站：彻底删除软删的 `normal` / `group` 卷（含其下大纲行），
- * 再删除残留软删条目——仅限独立条目（`volume_id IS NULL`）或父卷为 `normal` / `group`
- * 的条目。`custom` 卷及其下条目属章节域，不在此清除。
+ * 清空某书大纲回收站：彻底删除软删的 `normal` / `group` 卷（复用共用卷池删除服务，
+ * 同步物理删除其下大纲行、章节及段落），再删除残留软删条目——仅限独立条目
+ * （`volume_id IS NULL`）或父卷为 `normal` / `group` 的条目。`custom` 卷及其下条目属
+ * 章节域，不在此清除。
  */
 export function purgeAllDeletedOutline(bookId: string): OutlinePurgeCounts {
   const db = getDb()
-  return db.transaction((): OutlinePurgeCounts => {
+  const counts = db.transaction((): OutlinePurgeCounts => {
     const volumeIds = (
       db
         .prepare(
@@ -257,9 +255,9 @@ export function purgeAllDeletedOutline(bookId: string): OutlinePurgeCounts {
         )
         .all(bookId) as Array<{ id: number }>
     ).map((item) => item.id)
+    let volumes = 0
     for (const volumeId of volumeIds) {
-      db.prepare('DELETE FROM outline_items WHERE volume_id = ?').run(volumeId)
-      db.prepare('DELETE FROM volumes WHERE id = ?').run(volumeId)
+      if (purgeVolume(volumeId)) volumes += 1
     }
 
     // 残留：不掉卷的独立条目，或其卷仍在的软删条目（挂软删卷的条目已随卷级联删除）。
@@ -275,6 +273,9 @@ export function purgeAllDeletedOutline(bookId: string): OutlinePurgeCounts {
     for (const item of items) {
       db.prepare('DELETE FROM outline_items WHERE id = ?').run(item.id)
     }
-    return { volumes: volumeIds.length, items: items.length }
+    return { volumes, items: items.length }
   })()
+  // 随卷物理删除章节及其段落：成功后失效章节搜索缓存。
+  if (counts.volumes > 0) invalidateChapterSearchCache()
+  return counts
 }

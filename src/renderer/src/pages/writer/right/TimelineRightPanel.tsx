@@ -126,7 +126,7 @@ export function TimelineRightPanel({
       onMouseOver={entityHover.onMouseOver}
       onMouseLeave={entityHover.onMouseLeave}
     >
-      {originSelected ? (
+      {active && originSelected ? (
         <TimelineOriginPanel
           key={`${bookId ?? ''}:${activeTimelineId ?? ''}`}
           bookId={bookId}

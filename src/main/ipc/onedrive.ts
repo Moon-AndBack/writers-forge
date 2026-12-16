@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
 import type { WebContents } from 'electron'
+import { finishBackupJob, tryStartBackupJob } from '../backup'
 import type { BackupRestoreResult } from '../backup'
 import { scheduleRelaunch } from '../backup/relaunch'
 import { logger } from '../logger'
@@ -17,6 +18,7 @@ import {
   signOut
 } from '../onedrive'
 import { safeError } from '../onedrive/logSafe'
+import { createSanitizedIpcError } from './sanitizedError'
 import type {
   OneDriveAuthStatus,
   OneDriveBackupProgress,
@@ -48,7 +50,7 @@ import type {
  * ⚠️ 错误跨进程契约：`OneDriveError` 经 IPC 序列化后只剩 `name` / `message`，
  * `code` / `status` 会丢失，渲染层便无法走 i18n 映射。因此本文件对**可预期的域内错误**
  * 一律**不抛异常**，改为返回结构化对象 `{ ok: false, code, status? }`（code 原样透传）；
- * 只有**非 OneDriveError 的意外异常**（编程错误 / 数据库故障）才 `log.error` 后重抛。
+ * 只有**非 OneDriveError 的意外异常**（编程错误 / 数据库故障）才 `log.error` 后抛固定脱敏异常。
  * `message` 为英文技术描述，不得作为 UI 文案。
  *
  * 备份 / 授权均为长任务：`ipcMain.handle` 会挂到流程结束；取消走独立通道，
@@ -138,7 +140,7 @@ export function registerOneDriveIpc(): void {
         return toFailure(error)
       }
       log.error('onedrive:signIn 意外异常', { error: safeError(error) })
-      throw error
+      throw createSanitizedIpcError()
     }
   })
 
@@ -155,7 +157,7 @@ export function registerOneDriveIpc(): void {
       return currentStatus()
     } catch (error) {
       log.error('onedrive:signOut 失败', { error: safeError(error) })
-      throw error
+      throw createSanitizedIpcError()
     }
   })
 
@@ -165,7 +167,8 @@ export function registerOneDriveIpc(): void {
       if (
         isBackupRunning() ||
         activeBackupController !== null ||
-        activeRestoreController !== null
+        activeRestoreController !== null ||
+        !tryStartBackupJob('onedrive')
       ) {
         log.warn('onedrive:backup 重复调用（已有任务进行中）')
         return { ok: false, code: 'backup_in_progress' }
@@ -191,9 +194,10 @@ export function registerOneDriveIpc(): void {
           return toFailure(error)
         }
         log.error('onedrive:backup 意外异常', { error: safeError(error) })
-        throw error
+        throw createSanitizedIpcError()
       } finally {
         if (activeBackupController === controller) activeBackupController = null
+        finishBackupJob()
       }
     }
   )
@@ -217,7 +221,7 @@ export function registerOneDriveIpc(): void {
         return toFailure(error)
       }
       log.error('onedrive:listBackups 意外异常', { error: safeError(error) })
-      throw error
+      throw createSanitizedIpcError()
     }
   })
 
@@ -248,7 +252,7 @@ export function registerOneDriveIpc(): void {
           return toFailure(error)
         }
         log.error('onedrive:deleteBackup 意外异常', { error: safeError(error) })
-        throw error
+        throw createSanitizedIpcError()
       }
     }
   )
@@ -293,7 +297,7 @@ export function registerOneDriveIpc(): void {
           return toFailure(error)
         }
         log.error('onedrive:restoreBackup 意外异常', { error: safeError(error) })
-        throw error
+        throw createSanitizedIpcError()
       } finally {
         if (activeRestoreController === controller) activeRestoreController = null
       }

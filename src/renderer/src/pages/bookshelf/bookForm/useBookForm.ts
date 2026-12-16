@@ -153,10 +153,12 @@ export function useBookForm({
     if (!api) return undefined
 
     let active = true
+    const token = pickToken.current
     api
       .get(bookId)
       .then((payload) => {
-        if (!active || !payload) return
+        // 用户在旧封面返回前已重选 / 移除封面：丢弃旧结果，避免覆盖新预览。
+        if (!active || !payload || pickToken.current !== token) return
         const blob = new Blob([new Uint8Array(payload.data)], { type: payload.mime })
         setCoverUrl(URL.createObjectURL(blob))
       })

@@ -81,3 +81,35 @@ export function saveParagraphs(chapterId: number, paragraphs: readonly Paragraph
 
   return write(paragraphs)
 }
+
+/**
+ * 增量更新某章有变化的段落：按 `(chapter_id, idx)` 只 UPDATE 变化段落（保持段落 id 稳定，
+ * 不整章 DELETE + INSERT），未变化段落与 JSON 原样保留。
+ *
+ * `paragraphs` 为整章段落（与 `getParagraphs` 同序，数组下标即 `idx`，写路径保证 idx 连续
+ * 0..n-1）；`changedIndexes` 为其中发生变化的下标。同一事务内按 `saveParagraphs` 同口径
+ * 重算并写回 `chapters.word_count`。
+ */
+export function updateChangedParagraphs(
+  chapterId: number,
+  paragraphs: readonly ParagraphInput[],
+  changedIndexes: readonly number[]
+): number {
+  const db = getDb()
+  const update = db.prepare(
+    'UPDATE paragraphs SET text = ?, content_json = ? WHERE chapter_id = ? AND idx = ?'
+  )
+  const updateWordCount = db.prepare('UPDATE chapters SET word_count = ? WHERE id = ?')
+
+  const write = db.transaction((list: readonly ParagraphInput[]): number => {
+    for (const index of changedIndexes) {
+      const item = list[index]
+      update.run(item.text, item.contentJson ?? null, chapterId, index)
+    }
+    // 与段落写入同事务：任一步失败整体回滚，列值不会偏离实际正文。
+    updateWordCount.run(countEffectiveChars(list.map((item) => item.text)), chapterId)
+    return changedIndexes.length
+  })
+
+  return write(paragraphs)
+}

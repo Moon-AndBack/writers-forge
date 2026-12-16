@@ -59,6 +59,8 @@ export function useOutlineSearch({
   const replacementRef = useRef(replacement)
   const matchesRef = useRef<OutlineSearchMatch[]>([])
   const activeRef = useRef(-1)
+  // 记录当前是否已向编辑器写入非空高亮，用于关闭 / 空查询时只清除一次。
+  const highlightAppliedRef = useRef(false)
 
   useEffect(() => {
     queryRef.current = query
@@ -67,48 +69,74 @@ export function useOutlineSearch({
     replacementRef.current = replacement
   }, [replacement])
 
-  /** 重新匹配当前文档；同步更新引用与展示态。 */
+  /** 重新匹配当前文档；同步更新引用与展示态。空查询不扫描，仅清空已有命中。 */
   const recompute = useCallback(
     (rawQuery: string): void => {
       const trimmed = rawQuery.trim()
-      let list: OutlineSearchMatch[] = []
       if (editor && !editor.isDestroyed && trimmed !== '') {
-        list = findOutlineMatches(editor.state.doc, trimmed)
+        const list = findOutlineMatches(editor.state.doc, trimmed)
+        const prev = activeRef.current
+        const nextIdx = list.length === 0 ? -1 : prev < 0 ? 0 : Math.min(prev, list.length - 1)
+        matchesRef.current = list
+        activeRef.current = nextIdx
+        setMatches(list)
+        setActiveIndex(nextIdx)
+        return
       }
-      const prev = activeRef.current
-      const nextIdx = list.length === 0 ? -1 : prev < 0 ? 0 : Math.min(prev, list.length - 1)
-      matchesRef.current = list
-      activeRef.current = nextIdx
-      setMatches(list)
-      setActiveIndex(nextIdx)
+      if (matchesRef.current.length !== 0 || activeRef.current !== -1) {
+        matchesRef.current = []
+        activeRef.current = -1
+        setMatches([])
+        setActiveIndex(-1)
+      }
     },
     [editor]
   )
 
-  // 查询词变化：重置到首个命中后重算（延迟到微任务，避免在 effect 内同步 setState）。
+  // 查询词变化：仅浮窗打开时重置到首个命中后重算（延迟到微任务，避免在 effect 内同步 setState）。
   useEffect(() => {
+    if (!open) return
     void Promise.resolve().then(() => {
       activeRef.current = -1
       recompute(query)
     })
-  }, [query, recompute])
+  }, [query, recompute, open])
 
-  // 文档变更（输入 / 切换条目 setContent）：重算命中。
+  // 浮窗关闭：清空查询与命中（延迟到微任务，避免在 effect 内同步 setState）。
   useEffect(() => {
-    if (!editor) return undefined
+    if (open) return
+    void Promise.resolve().then(() => {
+      if (query !== '') setQuery('')
+      if (matchesRef.current.length !== 0 || activeRef.current !== -1) {
+        matchesRef.current = []
+        activeRef.current = -1
+        setMatches([])
+        setActiveIndex(-1)
+      }
+    })
+  }, [open, query])
+
+  // 文档变更（输入 / 切换条目 setContent）：仅浮窗打开且查询非空时重算命中。
+  useEffect(() => {
+    if (!editor || !open) return undefined
     const onTransaction = ({ transaction }: { transaction: { docChanged: boolean } }): void => {
-      if (transaction.docChanged) recompute(queryRef.current)
+      if (!transaction.docChanged || queryRef.current.trim() === '') return
+      recompute(queryRef.current)
     }
     editor.on('transaction', onTransaction)
     return () => {
       editor.off('transaction', onTransaction)
     }
-  }, [editor, recompute])
+  }, [editor, recompute, open])
 
-  // 高亮同步：命中集合 / 开关变化时写回 DecorationSet（关闭 → 空集合清除高亮）。
+  // 高亮同步：打开且查询非空时写回 DecorationSet；关闭 / 空查询仅清除一次已写入的高亮，
+  // 避免常驻编辑器在隐藏或空查询时反复派发事务。
   useEffect(() => {
     if (!editor || editor.isDestroyed || !editor.isInitialized) return
-    const decorations = buildOutlineSearchDecorations(editor.state.doc, open ? matches : [])
+    const active = open && queryRef.current.trim() !== ''
+    if (!active && !highlightAppliedRef.current) return
+    const decorations = buildOutlineSearchDecorations(editor.state.doc, active ? matches : [])
+    highlightAppliedRef.current = active && matches.length > 0
     editor.view.dispatch(editor.state.tr.setMeta(outlineSearchKey, decorations))
   }, [editor, matches, open])
 

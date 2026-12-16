@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '../components/ui'
 import { RichTextEditorProvider } from '../components/editor/richTextEditorProvider'
@@ -10,27 +10,22 @@ import { useRightPaneVisibility } from '../shell/rightPaneVisibility'
 import { useWorldMapRoute } from '../shell/worldMap'
 import WorldMapLayer from './writer/worldMap/WorldMapLayer'
 import { useWorldMapSlots } from './writer/worldMap/worldMapSlots'
-import EditorPane from './writer/EditorPane'
 import { ConfirmDialog } from '@renderer/components/ui/ConfirmDialog'
-import RightPane from './writer/RightPane'
-import SidePane from './writer/SidePane'
-import WorkspaceLayout from './writer/WorkspaceLayout'
+import WriterColumns from './writer/WriterColumns'
 import { hasSidePane } from './writer/data'
 import type { ChapterStatus, CreateVolumeInput } from './writer/chapters/chapterTree'
 import { useChapterStatusBar } from './writer/chapters/useChapterStatusBar'
-import { useChapterWorkspace } from './writer/chapters/useChapterWorkspace'
-import { useVolumes } from './writer/volumes/useVolumes'
-import { useOutlineWorkspace } from './writer/outline/useOutlineWorkspace'
-import { usePlotWorkspace } from './writer/plot/usePlotWorkspace'
 import { usePlotStatusBar } from './writer/plot/usePlotStatusBar'
-import { useTimelineWorkspace } from './writer/timeline/useTimelineWorkspace'
 import { useTimelinePageActions } from './writer/timeline/useTimelinePageActions'
 import { useDossierBundle } from './writer/dossier/useDossierBundle'
 import { useForeshadowBundle } from './writer/foreshadow/useForeshadowBundle'
 import { useInspirationBundle } from './writer/inspiration/useInspirationBundle'
 import { usePlotTimelineBundle } from './writer/usePlotTimelineBundle'
 import { useFlushAllModules } from './writer/useFlushAllModules'
+import { useWriterModuleActivation } from './writer/useWriterModuleActivation'
+import { useWriterModuleData } from './writer/useWriterModuleData'
 import { useWriterModuleSwitch } from './writer/useWriterModuleSwitch'
+import { NO_RIGHT_PANE_DEMAND, type RightPaneDemand } from './writer/right/rightPaneDemand'
 import { useWriterRichTextSlots } from './writer/useWriterRichTextSlots'
 import { useWriterShortcuts } from './writer/useWriterShortcuts'
 import '../styles/writer.css'
@@ -58,16 +53,13 @@ export interface WriterProps {
 export default function Writer({ bookId, initialModule }: WriterProps) {
   // 声明本页需要外壳活动栏（挂载注册、卸载注销）
   useRegisterActivityBar(true)
-  const { active, setActive } = useActivityBar()
-
-  // 启动首屏模块：消费一次后清空 ref，避免后续重渲染 / 模块切换被改回。
-  const initialModuleRef = useRef(initialModule)
-  useEffect(() => {
-    const target = initialModuleRef.current
-    if (!target) return
-    initialModuleRef.current = undefined
-    setActive(target)
-  }, [setActive])
+  const { active: shellActive, setActive } = useActivityBar()
+  // 启动首屏模块结算（首帧即按目标模块计算）+ 本会话已访问模块集合（中栏懒挂载依据）。
+  const { module: active, isModuleVisited } = useWriterModuleActivation(
+    shellActive,
+    setActive,
+    initialModule
+  )
 
   // 宽度 state 在 `WorkspaceLayout`；本页只持有两栏引用供分隔条实测起始宽。
   const sideRef = useRef<HTMLElement | null>(null)
@@ -75,70 +67,25 @@ export default function Writer({ bookId, initialModule }: WriterProps) {
   // 三栏插槽 ref 稳定，避免页面重渲染击穿 `memo(EditorPane)`。
   const mapSlots = useWorldMapSlots()
 
-  // 共享卷源：章节 / 大纲两域唯一卷读写入口（章节取 normal+custom；大纲另经 useOutlineVolumes）。
-  const {
-    volumes,
-    loading: volumesLoading,
-    loadError: volumesLoadError,
-    createVolume,
-    renameVolume,
-    deleteVolume,
-    reload: reloadVolumes
-  } = useVolumes(bookId ?? '')
+  // 右栏页签数据需求（由 RightPane 仅在右栏实际可见且模块为章节 / 大纲时按当前页签回报）。
+  const [rightPaneDemand, setRightPaneDemand] = useState<RightPaneDemand>(NO_RIGHT_PANE_DEMAND)
 
-  // 大纲域装配（条目树 + 大纲卷源 + 选中派生 + 大纲动作）：集中于 useOutlineWorkspace；
-  // 卷写入口沿用页面层共享卷源；回收站操作另刷新共享卷列表（`reloadVolumes`）。
+  // 数据域需求编排（活动模块 + 可见右栏页签需求 → 各域 enabled；首次启用后保活、换书按书失效）。
+  // 卷池 / 大纲 / 章节 / 剧情 / 时间线数据 hooks 与重试回调集中于此，页面层只消费结果。
   const {
-    outlineItems,
-    outlineVolumes,
-    outlineVolumeRows,
-    outlineLoading,
-    outlineLoadError,
-    activeOutlineSelection,
-    reloadOutline,
-    reloadOutlineVolumes,
-    handleOpenOutlineTarget,
-    handleOutlineTrashChanged,
-    handleRenameOutlineVolume,
-    handleDeleteVolume,
-    handleCreateOutlineChapter,
-    handleCreateOutlineNonVolumeChapter,
-    handleCreateOutlineGroup,
-    handleCreateOutlineEntryInGroup,
-    handleRenameOutlineItem,
-    handleDeleteOutlineChapter,
-    handleReorderOutlineChapter
-  } = useOutlineWorkspace(bookId ?? '', renameVolume, deleteVolume, reloadVolumes)
-
-  // 章节域装配（章树 + 选中 / 回收站态 + 章节动作）：集中于 useChapterWorkspace；回收站回调另同步卷池。
-  const {
-    chapters,
-    chaptersLoading,
-    chaptersLoadError,
-    reloadChapters,
-    setStatus,
-    trashOpen,
-    activeChapterId,
-    activeChapter,
-    isVolumeFull,
-    handleSelectChapter,
-    handleCreateChapter,
-    handleDeleteChapter,
-    handleSetChapterPin,
-    handleReorderChapter,
-    handleMoveChapter,
-    handleToggleTrash,
-    handleRenameChapter,
-    handleTrashChanged,
-    handleContentChanged
-  } = useChapterWorkspace(bookId ?? '', handleOutlineTrashChanged)
-
-  // 剧情树接库：剧情线 / 场景节点 + 增删改（仅 CRUD，无拖拽）。
-  // 装配态（数据 + 选中 + 回调）集中于 usePlotWorkspace，避免页面层堆积。
-  // 时间线域装配（多时间线列表 + 选中 + origin）：集中于 useTimelineWorkspace。
-  // 必须先于剧情装配，以便把当前选中时间线 id 透传给剧情装配做过滤。
-  const timeline = useTimelineWorkspace(bookId ?? '')
-  const plot = usePlotWorkspace(bookId ?? '', timeline.activeId)
+    volumesStore,
+    chapterWorkspace,
+    outlineWorkspace,
+    plot,
+    timeline,
+    handleRetryChapters,
+    handleRetryOutline,
+    handleRetryPlotTimeline
+  } = useWriterModuleData(active, bookId ?? '', rightPaneDemand)
+  const { volumes, createVolume, renameVolume } = volumesStore
+  const { activeOutlineSelection } = outlineWorkspace
+  const { chapters, setStatus, activeChapterId, activeChapter, handleSelectChapter } =
+    chapterWorkspace
   // 剧情正文聚焦编辑 → 状态栏右下角排版组（无页宽）；未编辑时不注册，外壳回退全局组。
   usePlotStatusBar(plot.editing)
 
@@ -194,28 +141,6 @@ export default function Writer({ bookId, initialModule }: WriterProps) {
     [setStatus]
   )
 
-  /* ---------- 左栏读取失败重试（仅装配依赖：章节树 + 共享卷池 / 大纲树 + 大纲卷源） ---------- */
-  const handleRetryChapters = useCallback((): void => {
-    void reloadChapters()
-    void reloadVolumes()
-  }, [reloadChapters, reloadVolumes])
-  const handleRetryOutline = useCallback((): void => {
-    void reloadOutline()
-    void reloadOutlineVolumes()
-  }, [reloadOutline, reloadOutlineVolumes])
-
-  /* ---------- 剧情页动作（左栏剧情线 / 中栏时间轴 / 右栏编辑器共享） ----------
-     剧情装配见 usePlotWorkspace；剧情 / 时间线两处选中回调（更新选中 + 右栏隐藏时
-     自动展开）收进 usePlotTimelineBundle，与 dossier 的 useDossierBundle 同款透传包。 ---------- */
-  const {
-    timelineSelection,
-    timelineOriginSelected,
-    timelineScene,
-    onSelectPlotScene: handleSelectPlotScene,
-    onSelectTimelineOrigin: handleSelectTimelineOrigin,
-    onSelectTimelineScene: handleSelectTimelineScene
-  } = usePlotTimelineBundle(plot, timeline.activeId, rightPaneHidden, showRightPane)
-
   // 设定档案四域透传包（仅活动模块为四域之一时非空；选中 + 右栏隐藏时自动展开已收进 hook）。
   const dossierBundle = useDossierBundle(active, bookId ?? '', rightPaneHidden, showRightPane)
 
@@ -247,16 +172,27 @@ export default function Writer({ bookId, initialModule }: WriterProps) {
   })
   useRegisterBeforeCloseFlush(flushAll)
 
+  /* ---------- 剧情页动作（左栏剧情线 / 中栏时间轴 / 右栏编辑器共享） ----------
+     剧情装配见 usePlotWorkspace；剧情 / 时间线两处选中回调（更新选中 + 右栏隐藏时
+     自动展开）收进 usePlotTimelineBundle，与 dossier 的 useDossierBundle 同款透传包；
+     传入 flushModule 供切离起点编辑卡前补存时间线草稿。 ---------- */
+  const plotTimeline = usePlotTimelineBundle(
+    plot,
+    timeline.activeId,
+    rightPaneHidden,
+    showRightPane,
+    flushModule
+  )
+
   /* 时间线切换 / 新建 / 删除会重建右栏起点卡：先补存（flushModule('timeline')）再过剧情守卫，
      补存必须先于 setActiveId；动作实现集中在 useTimelinePageActions。 */
-  const { handleSelectTimeline, handleCreateTimeline, handleRenameTimeline, handleDeleteTimeline } =
-    useTimelinePageActions(
-      timeline,
-      plot.guardSwitch,
-      flushModule,
-      showSaveFailed,
-      tCommon('saveFailed')
-    )
+  const timelineActions = useTimelinePageActions(
+    timeline,
+    plot.guardSwitch,
+    flushModule,
+    showSaveFailed,
+    tCommon('saveFailed')
+  )
 
   // 富文本编辑器槽位表：编辑器实例由各域右栏自行注册，此处只提供聚焦态真源与上报入口。
   // 剧情取 `usePlotWorkspace`（状态栏 / 切换守卫同源）；设定库的聚焦态 state 收在 hook 内；
@@ -310,162 +246,38 @@ export default function Writer({ bookId, initialModule }: WriterProps) {
           （`PlotActivityActions` / `DossierActivityActions`）按槽位读取，供聚焦编辑时
           在标题栏左侧渲染富文本工具栏。 */}
       <RichTextEditorProvider bookId={bookId} slots={richTextEditorSlots}>
-        <WorkspaceLayout
-          left={
-            <SidePane
-              bookId={bookId}
-              module={active}
-              paneRef={sideRef}
-              mapSlotRef={mapSlots.filters}
-              autoHidden={leftAutoHidden}
-              volumes={volumes}
-              chapters={chapters}
-              chaptersLoading={chaptersLoading || volumesLoading}
-              chaptersLoadError={chaptersLoadError ?? volumesLoadError}
-              onRetryChapters={handleRetryChapters}
-              activeChapterId={activeChapterId}
-              onSelectChapter={handleSelectChapter}
-              onCreateChapter={handleCreateChapter}
-              onRenameVolume={handleRenameVolume}
-              onDeleteVolume={handleDeleteVolume}
-              onDeleteChapter={handleDeleteChapter}
-              onSetChapterPin={handleSetChapterPin}
-              onReorderChapter={handleReorderChapter}
-              onMoveChapter={handleMoveChapter}
-              isVolumeFull={isVolumeFull}
-              outlineVolumes={outlineVolumes}
-              outlineItems={outlineItems}
-              outlineLoading={outlineLoading}
-              outlineLoadError={outlineLoadError}
-              onRetryOutline={handleRetryOutline}
-              activeOutlineSelection={activeOutlineSelection}
-              onOpenOutlineTarget={handleOpenOutlineTarget}
-              onRenameOutlineVolume={handleRenameOutlineVolume}
-              onDeleteOutlineVolume={handleDeleteVolume}
-              onCreateOutlineChapter={handleCreateOutlineChapter}
-              onRenameOutlineItem={handleRenameOutlineItem}
-              onDeleteOutlineChapter={handleDeleteOutlineChapter}
-              onReorderOutlineChapter={handleReorderOutlineChapter}
-              onCreateOutlineEntryInGroup={handleCreateOutlineEntryInGroup}
-              plotLines={plot.lines}
-              allPlotLines={plot.allLines}
-              plotScenes={plot.scenes}
-              plotLoading={plot.loading}
-              plotError={plot.error}
-              onRetryPlot={plot.reload}
-              activePlotLineId={plot.activeLineId}
-              onSelectPlotLine={plot.selectLine}
-              onUpdatePlotLine={plot.updateLine}
-              onDeletePlotLine={plot.deleteLine}
-              timelineEntries={timeline.list}
-              timelineLoading={!timeline.loaded && timeline.loadError === null}
-              timelineLoadError={timeline.loadError}
-              onRetryTimeline={timeline.reload}
-              activeTimelineId={timeline.activeId}
-              onSelectTimeline={handleSelectTimeline}
-              onRenameTimeline={handleRenameTimeline}
-              onDeleteTimeline={handleDeleteTimeline}
-            />
-          }
-          center={
-            <EditorPane
-              module={active}
-              mapSlotRef={mapSlots.canvas}
-              bookId={bookId}
-              chapter={activeChapter}
-              chapters={chapters}
-              volumes={volumes}
-              onStatusChange={handleStatusChange}
-              onRenameChapter={handleRenameChapter}
-              onSelectChapter={handleSelectChapter}
-              onContentChanged={handleContentChanged}
-              onCreateVolume={handleCreateVolume}
-              onToggleTrash={handleToggleTrash}
-              trashOpen={trashOpen}
-              onTrashChanged={handleTrashChanged}
-              outlineSelection={activeOutlineSelection}
-              outlineVolumes={outlineVolumes}
-              outlineVolumeRows={outlineVolumeRows}
-              outlineItems={outlineItems}
-              onRenameOutlineChapter={handleRenameOutlineItem}
-              onRenameOutlineVolume={handleRenameOutlineVolume}
-              onOutlineTrashChanged={handleOutlineTrashChanged}
-              onOutlineVolumesRefresh={reloadOutlineVolumes}
-              onCreateOutlineNonVolumeChapter={handleCreateOutlineNonVolumeChapter}
-              onCreateOutlineGroup={handleCreateOutlineGroup}
-              plotLine={plot.activeLine}
-              plotScenes={plot.activeScenes}
-              activePlotSceneId={plot.activeSceneId}
-              onSelectPlotScene={handleSelectPlotScene}
-              onAddPlotScene={plot.addScene}
-              onUpdatePlotScene={plot.updateScene}
-              onDeletePlotScene={plot.deleteScene}
-              onCreatePlotLine={plot.createLine}
-              timelineOriginSelected={timelineOriginSelected}
-              timelineSelection={timelineSelection}
-              onSelectTimelineOrigin={handleSelectTimelineOrigin}
-              onSelectTimelineScene={handleSelectTimelineScene}
-              timelineOrigin={timeline.origin}
-              timelineDescriptionJson={timeline.descriptionJson}
-              timelineOriginName={timeline.originName}
-              activeTimelineName={timeline.activeEntry?.name}
-              activeTimelineId={timeline.activeId}
-              timelinePlotLines={plot.allLines}
-              timelinePlotScenes={plot.scenes}
-              timelinePlotLoading={plot.loading}
-              timelinePlotError={plot.error}
-              onReloadTimelinePlot={plot.reload}
-              onCreateTimeline={handleCreateTimeline}
-              dossier={dossierBundle}
-              foreshadow={foreshadowBundle}
-              inspiration={inspirationBundle}
-              chapterFlushRef={chapterFlushRef}
-              outlineFlushRef={outlineFlushRef}
-            />
-          }
-          right={
-            <RightPane
-              module={active}
-              paneRef={rightRef}
-              mapSlotRef={mapSlots.details}
-              hidden={rightPaneHidden}
-              bookId={bookId}
-              chapterId={activeChapterId}
-              onOpenChapter={handleOpenChapter}
-              chapters={chapters}
-              volumes={volumes}
-              plotLine={plot.activeLine}
-              plotScene={plot.activeScene}
-              onUpdatePlotScene={plot.updateScene}
-              plotDirty={plot.dirty}
-              onPlotDirtyChange={plot.reportDirty}
-              plotSaveRef={plot.saveRef}
-              plotSwitchPending={plot.switchPending}
-              plotConfirming={plot.confirming}
-              plotDraftResetKey={plot.draftResetKey}
-              onResolvePlotSwitch={plot.resolveSwitch}
-              outlineVolumes={outlineVolumes}
-              outlineItems={outlineItems}
-              activeVolumeId={activeOutlineVolumeId}
-              plotAllLines={plot.allLines}
-              plotScenes={plot.scenes}
-              activePlotLineId={plot.activeLineId}
-              timelines={timeline.list}
-              timelineScene={timelineScene}
-              timelineOriginSelected={timelineOriginSelected}
-              activeTimelineId={timeline.activeId}
-              onUpdateTimelineOrigin={timeline.updateOrigin}
-              timelineFlushRef={timelineFlushRef}
-              dossier={dossierBundle}
-              foreshadow={foreshadowBundle}
-              inspiration={inspirationBundle}
-            />
-          }
-          leftHidden={leftAutoHidden}
-          rightHidden={rightPaneHidden}
+        <WriterColumns
+          module={active}
+          bookId={bookId}
           sideRef={sideRef}
           rightRef={rightRef}
+          mapSlots={mapSlots}
+          leftAutoHidden={leftAutoHidden}
+          rightPaneHidden={rightPaneHidden}
           mapOpen={worldMap.open}
+          activeOutlineVolumeId={activeOutlineVolumeId}
+          isModuleVisited={isModuleVisited}
+          volumesStore={volumesStore}
+          chapterWorkspace={chapterWorkspace}
+          outlineWorkspace={outlineWorkspace}
+          plot={plot}
+          timeline={timeline}
+          plotTimeline={plotTimeline}
+          timelineActions={timelineActions}
+          dossier={dossierBundle}
+          foreshadow={foreshadowBundle}
+          inspiration={inspirationBundle}
+          chapterFlushRef={chapterFlushRef}
+          outlineFlushRef={outlineFlushRef}
+          timelineFlushRef={timelineFlushRef}
+          handleCreateVolume={handleCreateVolume}
+          handleRenameVolume={handleRenameVolume}
+          handleStatusChange={handleStatusChange}
+          handleRetryChapters={handleRetryChapters}
+          handleRetryOutline={handleRetryOutline}
+          handleRetryPlotTimeline={handleRetryPlotTimeline}
+          handleOpenChapter={handleOpenChapter}
+          onRightPaneDemandChange={setRightPaneDemand}
         />
       </RichTextEditorProvider>
 

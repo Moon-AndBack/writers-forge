@@ -6,6 +6,9 @@ import type { ChapterPin, ChapterRow, ChapterStatus, RenameChapterPatch } from '
 /** 章节树加载 / 状态变更日志（转发至主进程落盘）。 */
 const log = createLogger('useChapterTree')
 
+/** 稳定空数组（换书 / 未加载时复用，避免每次渲染新建引用）。 */
+const EMPTY_CHAPTERS: ChapterRow[] = []
+
 /**
  * 创建章入参（`volumeId` 必填；特殊章须 `specialPrefix` + 名段）。
  * `isSpecial` 为 **IPC 过渡入参**：`chapters:create` 内部将其映射为数据层 `kind`，
@@ -62,72 +65,96 @@ export interface ChapterTree {
  * 写：`setStatus` / `renameChapter` / `setChapterPin` 就地更新行；
  *     增删 / 重排 / 跨卷移动等结构写成功后 reload 刷新（`createChapter` 返回新行供选中）。
  */
-export function useChapterTree(bookId: string): ChapterTree {
-  const [chapters, setChapters] = useState<ChapterRow[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<unknown | null>(null)
+export function useChapterTree(bookId: string, enabled = true): ChapterTree {
+  // 按书打标的数据态：换书后旧书数据自然失效；`bookId` 记录已加载 / 尝试加载的书，供保活跳过重复请求。
+  const [state, setState] = useState<{
+    bookId: string | null
+    chapters: ChapterRow[]
+    loading: boolean
+    loadError: unknown | null
+  }>({ bookId: null, chapters: EMPTY_CHAPTERS, loading: true, loadError: null })
+
+  const sameBook = state.bookId === bookId
+  const chapters = sameBook ? state.chapters : EMPTY_CHAPTERS
+  const loading = sameBook ? state.loading : true
+  const loadError = sameBook ? state.loadError : null
 
   const reload = useCallback(async (): Promise<void> => {
     const api = window.api?.chapters
     if (!api || bookId === '') {
-      setChapters([])
-      setLoadError(null)
-      setLoading(false)
+      setState({ bookId, chapters: EMPTY_CHAPTERS, loading: false, loadError: null })
       return
     }
     try {
-      setChapters(await api.list(bookId))
-      setLoadError(null)
+      const next = await api.list(bookId)
+      setState({ bookId, chapters: next, loading: false, loadError: null })
     } catch (error) {
       log.warn('章节树加载失败', error)
-      setLoadError(error)
-    } finally {
-      setLoading(false)
+      setState((prev) => ({
+        bookId,
+        chapters: prev.bookId === bookId ? prev.chapters : EMPTY_CHAPTERS,
+        loading: false,
+        loadError: error
+      }))
     }
   }, [bookId])
 
   useEffect(() => {
+    // 未启用且当前书从未加载：不发请求（loading 派生为 true）；已为当前书加载过则保活。
+    if (!enabled || state.bookId === bookId) return undefined
     let active = true
     void (async () => {
       const api = window.api?.chapters
       if (!api || bookId === '') {
         if (active) {
-          setChapters([])
-          setLoadError(null)
-          setLoading(false)
+          setState({ bookId, chapters: EMPTY_CHAPTERS, loading: false, loadError: null })
         }
         return
       }
       try {
         const next = await api.list(bookId)
         if (active) {
-          setChapters(next)
-          setLoadError(null)
+          setState({ bookId, chapters: next, loading: false, loadError: null })
         }
       } catch (error) {
         log.warn('章节树加载失败', error)
-        if (active) setLoadError(error)
-      } finally {
-        if (active) setLoading(false)
+        if (active) {
+          setState((prev) => ({
+            bookId,
+            chapters: prev.bookId === bookId ? prev.chapters : EMPTY_CHAPTERS,
+            loading: false,
+            loadError: error
+          }))
+        }
       }
     })()
     return () => {
       active = false
     }
-  }, [bookId])
+  }, [bookId, enabled, state.bookId])
 
-  const setStatus = useCallback(async (id: number, status: ChapterStatus): Promise<void> => {
-    const api = window.api?.chapters
-    if (!api) return
-    try {
-      const updated = await api.setStatus(id, status)
-      if (updated) {
-        setChapters((prev) => prev.map((row) => (row.id === id ? updated : row)))
+  const setStatus = useCallback(
+    async (id: number, status: ChapterStatus): Promise<void> => {
+      const api = window.api?.chapters
+      if (!api) return
+      try {
+        const updated = await api.setStatus(id, status)
+        if (updated) {
+          setState((prev) =>
+            prev.bookId === bookId
+              ? {
+                  ...prev,
+                  chapters: prev.chapters.map((row) => (row.id === id ? updated : row))
+                }
+              : prev
+          )
+        }
+      } catch (error) {
+        log.warn('章节状态更新失败', error)
       }
-    } catch (error) {
-      log.warn('章节状态更新失败', error)
-    }
-  }, [])
+    },
+    [bookId]
+  )
 
   // 写操作串行化：编辑头「失焦提交」等可能先后触发，
   // 用 promise 链保证 rename 落库顺序，防止后发的旧名覆盖先发的新名。
@@ -141,7 +168,14 @@ export function useChapterTree(bookId: string): ChapterTree {
         try {
           const updated = await api.rename(id, patch)
           if (updated) {
-            setChapters((prev) => prev.map((row) => (row.id === id ? updated : row)))
+            setState((prev) =>
+              prev.bookId === bookId
+                ? {
+                    ...prev,
+                    chapters: prev.chapters.map((row) => (row.id === id ? updated : row))
+                  }
+                : prev
+            )
           }
         } catch (error) {
           log.warn('章节重命名失败', error)
@@ -149,7 +183,7 @@ export function useChapterTree(bookId: string): ChapterTree {
       })
       return writeChainRef.current
     },
-    []
+    [bookId]
   )
 
   const createChapter = useCallback(
@@ -193,14 +227,21 @@ export function useChapterTree(bookId: string): ChapterTree {
         const updated = await api.setPin(id, pin)
         if (updated) {
           // pin 变化会改变组内展示顺序（pin 段位移），就地替换后仍需 reload 校正排序。
-          setChapters((prev) => prev.map((row) => (row.id === id ? updated : row)))
+          setState((prev) =>
+            prev.bookId === bookId
+              ? {
+                  ...prev,
+                  chapters: prev.chapters.map((row) => (row.id === id ? updated : row))
+                }
+              : prev
+          )
           await reload()
         }
       } catch (error) {
         log.warn('设置章节置顶/置底失败', error)
       }
     },
-    [reload]
+    [bookId, reload]
   )
 
   const reorderChapter = useCallback(

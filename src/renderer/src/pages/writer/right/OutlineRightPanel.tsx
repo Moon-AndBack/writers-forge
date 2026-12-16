@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { CSSProperties, ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { SelectOption } from '../../../components/ui'
+import { LoadErrorState } from '../../../components/LoadErrorState'
+import { Select, type SelectOption } from '../../../components/ui'
 import { useStableMeasure } from '../../../components/useStableMeasure'
 import type { VolumeRow } from '../chapters/chapterTree'
 import { useChapterLabels } from '../chapters/useChapterLabels'
@@ -47,6 +48,41 @@ const PANEL_PADDING_Y = 8 * 2
 /** 上下两栏默认比例：各占一半。 */
 const DEFAULT_SPLIT_RATIO = 50
 
+/**
+ * 单栏读取失败态：保留同一主下拉与栏容器，正文区改用共享 `LoadErrorState` 提供重试。
+ * 底座 / 布局类与 `OutlinePicker` 同源，仅替换展示区，不新造视觉。
+ */
+function OutlineErrorPane({
+  ariaLabel,
+  options,
+  value,
+  onChange,
+  onRetry,
+  style
+}: {
+  ariaLabel: string
+  options: SelectOption[]
+  value: string
+  onChange: (value: string) => void
+  onRetry: () => void
+  style?: CSSProperties
+}): ReactElement {
+  return (
+    <div className="pane-region rp-card rp-outline__pane on-soft" style={style}>
+      <div className="rp-outline__head">
+        <Select
+          size="sm"
+          options={options}
+          value={value}
+          onChange={onChange}
+          ariaLabel={ariaLabel}
+        />
+      </div>
+      <LoadErrorState compact onRetry={onRetry} />
+    </div>
+  )
+}
+
 export interface OutlineRightPanelProps {
   /** 归属书 id（只读正文的实体高亮按书匹配）。 */
   bookId: string
@@ -59,6 +95,12 @@ export interface OutlineRightPanelProps {
    * 章节模块 = 选中章所属卷；大纲模块 = 选中的正文卷（分组 / 条目不算卷）。
    */
   activeVolumeId?: number | null
+  /** 是否为当前可见页签（非活动时不请求只读正文）。 */
+  active?: boolean
+  /** 大纲域首次加载态 / 读取失败 / 重试入口（无数据时展示 loading → error → empty → content）。 */
+  loading?: boolean
+  loadError?: unknown | null
+  onRetry: () => void
 }
 
 /**
@@ -84,10 +126,15 @@ export function OutlineRightPanel({
   bookId,
   volumes,
   items,
-  activeVolumeId = null
+  activeVolumeId = null,
+  active = true,
+  loading = false,
+  loadError = null,
+  onRetry
 }: OutlineRightPanelProps): ReactElement {
   const { t } = useTranslation('writer')
   const { t: tOutline } = useTranslation('outline')
+  const { t: tCommon } = useTranslation('common')
   const labels = useChapterLabels()
   // 实体悬停卡：两个展示区共用一个控制器，根容器统一委托（子字段传 `hoverCard={false}`）。
   const entityHover = useEntityHover()
@@ -200,11 +247,13 @@ export function OutlineRightPanel({
   const detailEntryId = detailResolved === '' ? null : Number.parseInt(detailResolved, 10)
 
   // 正文一律按 id 现取（列表副本可能陈旧）；竞态取消由 hook 内 key 判据兜住。
+  // 非活动页签不请求正文（`active` 透传作 enabled）。
   const primaryPreview = useOutlinePreview({
     kind: selectionKind ?? 'entry',
-    id: selectionId
+    id: selectionId,
+    enabled: active
   })
-  const detailPreview = useOutlinePreview({ kind: 'entry', id: detailEntryId })
+  const detailPreview = useOutlinePreview({ kind: 'entry', id: detailEntryId, enabled: active })
 
   // 切换主下拉即重置细纲选中（大类切换 / 换卷 / 换分组后不沿用上一条目）。
   const handlePrimaryChange = useCallback((next: string): void => {
@@ -237,6 +286,11 @@ export function OutlineRightPanel({
   const maxSplitRatio = 100 - minSplitRatio
   const visibleSplitRatio = Math.min(maxSplitRatio, Math.max(minSplitRatio, splitRatio))
 
+  // 大纲域三态（§8.6 loading → error → empty → content）：已有数据时读取错误不替换内容。
+  const hasData = items.length > 0 || volumes.length > 0
+  const showLoading = loading && !hasData
+  const showError = !showLoading && loadError !== null && !hasData
+
   return (
     <div
       className="rp-panel rp-outline"
@@ -244,44 +298,79 @@ export function OutlineRightPanel({
       onMouseOver={entityHover.onMouseOver}
       onMouseLeave={entityHover.onMouseLeave}
     >
-      <OutlinePicker
-        bookId={bookId}
-        hoverCard={false}
-        ariaLabel={t('rightOutline.outlineLabel')}
-        options={options}
-        value={primaryResolved}
-        onChange={handlePrimaryChange}
-        preview={primaryPreview}
-        emptyText={primaryEmptyText}
-        // 单栏时回到 CSS 的 flex:1；双栏时按比例分配（flex-basis 为 0，grow 即占比）。
-        style={showDetail ? { flexGrow: visibleSplitRatio } : undefined}
-      />
-      {showDetail ? (
+      {showLoading ? (
+        <div className="pane-region rp-card rp-card--list">
+          <div className="rp-list-empty">{tCommon('loading')}</div>
+        </div>
+      ) : showError ? (
+        <div className="pane-region rp-card rp-card--list">
+          <LoadErrorState compact onRetry={onRetry} />
+        </div>
+      ) : (
         <>
-          <Splitter
-            orientation="horizontal"
-            side="top"
-            targetRef={rootRef}
-            unit="percent"
-            min={minSplitRatio}
-            max={maxSplitRatio}
-            value={visibleSplitRatio}
-            defaultValue={DEFAULT_SPLIT_RATIO}
-            onChange={setSplitRatio}
-          />
-          <OutlinePicker
-            bookId={bookId}
-            hoverCard={false}
-            ariaLabel={t('rightOutline.detailLabel')}
-            options={detailOptions}
-            value={detailResolved}
-            onChange={handleDetailChange}
-            preview={detailPreview}
-            emptyText={detailEmptyText}
-            style={{ flexGrow: 100 - visibleSplitRatio }}
-          />
+          {primaryPreview.status === 'error' ? (
+            <OutlineErrorPane
+              ariaLabel={t('rightOutline.outlineLabel')}
+              options={options}
+              value={primaryResolved}
+              onChange={handlePrimaryChange}
+              onRetry={primaryPreview.retry}
+              // 单栏时回到 CSS 的 flex:1；双栏时按比例分配（flex-basis 为 0，grow 即占比）。
+              style={showDetail ? { flexGrow: visibleSplitRatio } : undefined}
+            />
+          ) : (
+            <OutlinePicker
+              bookId={bookId}
+              hoverCard={false}
+              ariaLabel={t('rightOutline.outlineLabel')}
+              options={options}
+              value={primaryResolved}
+              onChange={handlePrimaryChange}
+              preview={primaryPreview}
+              emptyText={primaryEmptyText}
+              // 单栏时回到 CSS 的 flex:1；双栏时按比例分配（flex-basis 为 0，grow 即占比）。
+              style={showDetail ? { flexGrow: visibleSplitRatio } : undefined}
+            />
+          )}
+          {showDetail ? (
+            <>
+              <Splitter
+                orientation="horizontal"
+                side="top"
+                targetRef={rootRef}
+                unit="percent"
+                min={minSplitRatio}
+                max={maxSplitRatio}
+                value={visibleSplitRatio}
+                defaultValue={DEFAULT_SPLIT_RATIO}
+                onChange={setSplitRatio}
+              />
+              {detailPreview.status === 'error' ? (
+                <OutlineErrorPane
+                  ariaLabel={t('rightOutline.detailLabel')}
+                  options={detailOptions}
+                  value={detailResolved}
+                  onChange={handleDetailChange}
+                  onRetry={detailPreview.retry}
+                  style={{ flexGrow: 100 - visibleSplitRatio }}
+                />
+              ) : (
+                <OutlinePicker
+                  bookId={bookId}
+                  hoverCard={false}
+                  ariaLabel={t('rightOutline.detailLabel')}
+                  options={detailOptions}
+                  value={detailResolved}
+                  onChange={handleDetailChange}
+                  preview={detailPreview}
+                  emptyText={detailEmptyText}
+                  style={{ flexGrow: 100 - visibleSplitRatio }}
+                />
+              )}
+            </>
+          ) : null}
         </>
-      ) : null}
+      )}
       <HoverCard
         anchor={entityHover.anchor}
         onClose={entityHover.close}

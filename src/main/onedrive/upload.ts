@@ -43,6 +43,8 @@ const CHUNK_UNIT = 10 * 1024 * 1024
 const MAX_CHUNK_SIZE = 60 * 1024 * 1024
 /** 单分片最多尝试次数（含首次）。 */
 const MAX_CHUNK_ATTEMPTS = 4
+/** 会话状态查询最多尝试次数（含首次）。 */
+const MAX_SESSION_STATE_ATTEMPTS = 3
 
 /** 分片上传结果：继续下一片，或整单完成。 */
 type ChunkResult = { kind: 'next'; nextOffset: number } | { kind: 'complete'; item: unknown }
@@ -118,27 +120,51 @@ type SessionState =
   { kind: 'next'; nextOffset: number } | { kind: 'complete'; item: unknown } | { kind: 'unknown' }
 
 /** 向会话查询当前状态（用于 416 偏移纠偏与完成后补取 driveItem）。 */
-async function resolveSessionState(uploadUrl: string, signal?: AbortSignal): Promise<SessionState> {
-  try {
-    const response = await fetch(uploadUrl, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      signal
-    })
-    if (!response.ok) {
-      await drain(response)
-      return { kind: 'unknown' }
+async function resolveSessionState(
+  uploadUrl: string,
+  signal?: AbortSignal,
+  timeoutMs?: number
+): Promise<SessionState> {
+  const requestTimeoutMs = resolveTimeout(timeoutMs, UPLOAD_TIMEOUT_MS)
+
+  for (let attempt = 1; attempt <= MAX_SESSION_STATE_ATTEMPTS; attempt += 1) {
+    const request = createRequestSignal(signal, requestTimeoutMs)
+    try {
+      const response = await fetch(uploadUrl, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        signal: request.signal
+      })
+      if (!response.ok) {
+        await drain(response)
+        return { kind: 'unknown' }
+      }
+      const payload: unknown = await response.json().catch((error: unknown) => {
+        if (request.timedOut() || signal?.aborted) throw error
+        return null
+      })
+      if (isRecord(payload) && !Array.isArray(payload.nextExpectedRanges)) {
+        return { kind: 'complete', item: payload }
+      }
+      const next = parseNextOffset(payload, -1)
+      return next >= 0 ? { kind: 'next', nextOffset: next } : { kind: 'unknown' }
+    } catch (error) {
+      const normalized = normalizeError(error, {
+        timedOut: request.timedOut(),
+        fallback: 'network'
+      })
+      if (signal?.aborted || normalized.code === 'aborted') throw normalized
+      if (attempt >= MAX_SESSION_STATE_ATTEMPTS) return { kind: 'unknown' }
+      log.warn('OneDrive 上传会话状态查询失败，准备重试', {
+        attempt,
+        code: normalized.code
+      })
+    } finally {
+      request.dispose()
     }
-    const payload: unknown = await response.json().catch(() => null)
-    if (isRecord(payload) && !Array.isArray(payload.nextExpectedRanges)) {
-      return { kind: 'complete', item: payload }
-    }
-    const next = parseNextOffset(payload, -1)
-    return next >= 0 ? { kind: 'next', nextOffset: next } : { kind: 'unknown' }
-  } catch (error) {
-    if (signal?.aborted) throw normalizeError(error, { fallback: 'aborted' })
-    return { kind: 'unknown' }
+    await sleep(retryDelayMs(null, attempt), signal)
   }
+  return { kind: 'unknown' }
 }
 
 /**
@@ -196,7 +222,7 @@ async function putChunk(
 
     if (response.status === 416) {
       await drain(response)
-      const state = await resolveSessionState(uploadUrl, options.signal)
+      const state = await resolveSessionState(uploadUrl, options.signal, options.timeoutMs)
       if (state.kind === 'complete') return { kind: 'complete', item: state.item }
       if (state.kind === 'unknown') {
         throw new OneDriveError('upload_failed', {
@@ -387,7 +413,7 @@ async function uploadFileSession(
   }
 
   if (finalItem === null) {
-    const state = await resolveSessionState(uploadUrl, options.signal)
+    const state = await resolveSessionState(uploadUrl, options.signal, options.timeoutMs)
     if (state.kind === 'complete') finalItem = state.item
   }
 

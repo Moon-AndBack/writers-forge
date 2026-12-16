@@ -403,12 +403,12 @@ export const EXPECTED_TABLES: readonly ExpectedTable[] = [
 
 /**
  * 设计命名索引清单（`sqlite_autoindex_*` 由 SQLite 自动生成，不在此列、自检时过滤）。
- * 计数：本文件静态清单 44（含违禁词库 2 + 伏笔 3 + 灵感 2）+ `./expectedWorldSubtypes` 1
+ * 计数：本文件静态清单 49（含违禁词库 2 + 伏笔 5 + 灵感 2）+ `./expectedWorldSubtypes` 1
  * + `./expectedWorldPowers` 0 + `./expectedItemFactionSubtypes` 1（`world_custom`）
- * = **46**。
+ * = **51**。
  */
 export const EXPECTED_INDEXES: readonly string[] = [
-  // schema/chapters.ts（7，含 1 个部分唯一索引）
+  // schema/chapters.ts（9，含 1 个部分唯一索引）
   'idx_volumes_book',
   'idx_volumes_trash',
   'idx_volumes_unfiled',
@@ -416,16 +416,21 @@ export const EXPECTED_INDEXES: readonly string[] = [
   'idx_chapters_volume',
   'idx_chapters_trash',
   'idx_chapters_live',
-  // schema/outlineItems.ts（5，含 1 个部分唯一索引）
+  'idx_volumes_sort_all',
+  'idx_chapters_sort_all',
+  // schema/outlineItems.ts（6，含 1 个部分唯一索引）
   'idx_outline_items_book',
   'idx_outline_items_volume',
   'idx_outline_items_standalone',
   'idx_outline_items_trash',
   'idx_outline_items_volume_scope',
-  // schema/foreshadows.ts（3：按书取列表 / 正文埋点按章反查 / 大纲埋点按条目反查）
+  'idx_outline_items_sort_all',
+  // schema/foreshadows.ts（5：按书取列表 / 正文埋点按章反查 / 大纲埋点按条目反查 / 回收点按章与条目反查）
   'idx_foreshadows_book',
   'idx_foreshadows_body_chapter',
   'idx_foreshadows_outline_item',
+  'idx_foreshadows_recover_chapter',
+  'idx_foreshadows_recover_outline_item',
   // schema/inspirations.ts（2：按书取未删除列表 / 按最近编辑排序）
   'idx_inspirations_book',
   'idx_inspirations_updated',

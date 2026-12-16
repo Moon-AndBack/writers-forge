@@ -1,6 +1,13 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { logger } from '../logger'
-import { deleteSetting, getAllSettings, getSetting, setSetting } from '../database/settings'
+import {
+  deleteSetting,
+  getAllSettings,
+  getSetting,
+  getSettings,
+  setSetting
+} from '../database/settings'
+import { createSanitizedIpcError } from './sanitizedError'
 
 /** 设置域日志 scope。 */
 const log = logger.scope('settings')
@@ -107,6 +114,9 @@ function isWritableKey(key: string): boolean {
  */
 const MAX_SETTING_VALUE_CHARS = 2 * 1024 * 1024
 
+/** `settings:getMany` 单次可请求的最大键数（启动偏好批量读取足够；超出视为非法入参）。 */
+const MAX_GET_MANY_KEYS = 200
+
 /** 调用来源（渲染层 URL），仅用于拒绝日志定位；框架已销毁时为 null。 */
 function senderSource(event: IpcMainInvokeEvent): string | null {
   return event.senderFrame?.url ?? null
@@ -165,12 +175,41 @@ export function registerSettingsIpc(): void {
       return true
     } catch (error) {
       log.error('settings:set 失败', { key, error })
-      throw error
+      throw createSanitizedIpcError()
     }
   })
 
+  // 按指定键批量读取（渲染层启动阶段 main.tsx 用，避免 `settings:all` 全表拉取）。
+  // 入参非法（非数组 / 元素非字符串 / 超过上限）返回空对象；敏感键即使被请求也不出现在结果中。
+  ipcMain.handle('settings:getMany', (_event, keys: unknown) => {
+    if (!Array.isArray(keys) || keys.length > MAX_GET_MANY_KEYS) {
+      log.warn('settings:getMany 入参非法', {
+        isArray: Array.isArray(keys),
+        length: Array.isArray(keys) ? keys.length : null,
+        limit: MAX_GET_MANY_KEYS
+      })
+      return {}
+    }
+    if (keys.some((key) => typeof key !== 'string')) {
+      log.warn('settings:getMany 入参含非字符串键')
+      return {}
+    }
+
+    const requested = new Set<string>()
+    let hidden = 0
+    for (const key of keys as string[]) {
+      if (isSensitiveKey(key)) {
+        hidden += 1
+        continue
+      }
+      requested.add(key)
+    }
+    if (hidden > 0) log.warn('settings:getMany 已跳过敏感键', { hidden })
+    return getSettings([...requested])
+  })
+
   // 全量回传前剔除敏感键（`ai:*` 密钥 / OneDrive 凭据）。
-  // 渲染层启动阶段（main.tsx）用它一次批量取主题 / 材质 / 活动栏固定态，替代多次 `settings:get`。
+  // 保留以兼容其它调用方；渲染层启动阶段已改用 `settings:getMany`。
   ipcMain.handle('settings:all', () => {
     const all = getAllSettings()
     const visible: Record<string, string> = {}
@@ -208,7 +247,7 @@ export function registerSettingsIpc(): void {
       return ok
     } catch (error) {
       log.error('settings:delete 失败', { key, error })
-      throw error
+      throw createSanitizedIpcError()
     }
   })
 }

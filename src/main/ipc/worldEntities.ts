@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
 import { logger } from '../logger'
+import { isValidRichTextJson } from '../database/richText'
 import {
   FACTION_SUBTYPE_FIELDS,
   ITEM_SUBTYPE_FIELDS,
@@ -26,6 +27,7 @@ import type {
 import { resolveDefaultSubtypeId, resolveEntitySubtype } from '../database/worldSubtypes'
 import { getEntityAppearances } from '../match/entityAppearances'
 import { registerWorldRefsIpc } from './worldRefs'
+import { createSanitizedIpcError } from './sanitizedError'
 import {
   allFieldKeys,
   isRecord,
@@ -44,12 +46,27 @@ const MAX_TEXT_LENGTH = 2 * 1024 * 1024
 /** 角色性别长度上限：预设 code（`male` / `female`）或自定义原文。 */
 const MAX_CHARACTER_GENDER_LENGTH = 64
 
+/** 单实体别名条数 / 单条字符数上限（超限整包拒绝）。 */
+const MAX_ALIAS_COUNT = 50
+const MAX_ALIAS_CHARS = 200
+
+/** 单实体标签条数 / 单条字符数上限（与灵感标签上限对齐；超限整包拒绝）。 */
+const MAX_TAG_COUNT = 20
+const MAX_TAG_CHARS = 40
+
 /** 正文文本字段校验：字符串且不超过长度上限。 */
 function isTextWithinLimit(value: unknown): value is string {
   return typeof value === 'string' && value.length <= MAX_TEXT_LENGTH
 }
 
-/** 写操作包装：统一记录成功（debug）/ 失败（error），失败原样抛出。 */
+/** 可选富文本 JSON 字段：未提供 → undefined；非字符串 / 超长 / 非法 JSON → null。 */
+function readOptionalRichTextJson(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined
+  if (!isTextWithinLimit(value)) return null
+  return isValidRichTextJson(value) ? value : null
+}
+
+/** 写操作包装：统一记录成功（debug）/ 失败（error），失败抛脱敏异常。 */
 function runWrite<T>(channel: string, context: Record<string, unknown>, fn: () => T): T {
   try {
     const result = fn()
@@ -57,7 +74,7 @@ function runWrite<T>(channel: string, context: Record<string, unknown>, fn: () =
     return result
   } catch (error) {
     log.error(`${channel} 失败`, { ...context, error })
-    throw error
+    throw createSanitizedIpcError()
   }
 }
 
@@ -70,10 +87,15 @@ function isEntityType(value: unknown): value is WorldEntityType {
   return typeof value === 'string' && WORLD_ENTITY_TYPES.includes(value as WorldEntityType)
 }
 
-/** 解析可选字符串数组：未提供返回 undefined，非法返回 null。 */
-function readStringArray(value: unknown): string[] | null | undefined {
+/** 解析可选字符串数组（项数 / 单项字符数上限）：未提供返回 undefined，非法返回 null。 */
+function readStringArray(
+  value: unknown,
+  maxCount: number,
+  maxChars: number
+): string[] | null | undefined {
   if (value === undefined) return undefined
-  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) return null
+  if (!Array.isArray(value) || value.length > maxCount) return null
+  if (!value.every((item) => typeof item === 'string' && item.length <= maxChars)) return null
   return value as string[]
 }
 
@@ -150,19 +172,18 @@ function parseCreateInput(input: unknown): CreateWorldEntityInput | null {
   const body = readOptionalString(input.body)
   if (body === null || (body !== undefined && body.length > MAX_TEXT_LENGTH)) return null
   if (body !== undefined) parsed.body = body
-  const bodyJson = readOptionalString(input.bodyJson)
-  if (bodyJson === null || (bodyJson !== undefined && bodyJson.length > MAX_TEXT_LENGTH))
-    return null
+  const bodyJson = readOptionalRichTextJson(input.bodyJson)
+  if (bodyJson === null) return null
   if (bodyJson !== undefined) parsed.bodyJson = bodyJson
 
   const subtype = readOptionalId(input.subtypeId)
   if (!subtype.ok) return null
   if (subtype.value !== undefined) parsed.subtypeId = subtype.value
 
-  const aliases = readStringArray(input.aliases)
+  const aliases = readStringArray(input.aliases, MAX_ALIAS_COUNT, MAX_ALIAS_CHARS)
   if (aliases === null) return null
   if (aliases !== undefined) parsed.aliases = aliases
-  const tags = readStringArray(input.tags)
+  const tags = readStringArray(input.tags, MAX_TAG_COUNT, MAX_TAG_CHARS)
   if (tags === null) return null
   if (tags !== undefined) parsed.tags = tags
 
@@ -214,15 +235,14 @@ function parseUpdatePatch(input: unknown): UpdateWorldEntityPatch | null {
     if (!isTextWithinLimit(input.body)) return null
     patch.body = input.body
   }
-  if (input.bodyJson !== undefined) {
-    if (!isTextWithinLimit(input.bodyJson)) return null
-    patch.bodyJson = input.bodyJson
-  }
+  const bodyJson = readOptionalRichTextJson(input.bodyJson)
+  if (bodyJson === null) return null
+  if (bodyJson !== undefined) patch.bodyJson = bodyJson
 
-  const aliases = readStringArray(input.aliases)
+  const aliases = readStringArray(input.aliases, MAX_ALIAS_COUNT, MAX_ALIAS_CHARS)
   if (aliases === null) return null
   if (aliases !== undefined) patch.aliases = aliases
-  const tags = readStringArray(input.tags)
+  const tags = readStringArray(input.tags, MAX_TAG_COUNT, MAX_TAG_CHARS)
   if (tags === null) return null
   if (tags !== undefined) patch.tags = tags
 
@@ -384,7 +404,7 @@ export function registerWorldEntitiesIpc(): void {
 
   ipcMain.handle('worldEntity:setAliases', (_event, id: unknown, aliases: unknown) => {
     if (!isPositiveInt(id)) return false
-    const parsed = readStringArray(aliases)
+    const parsed = readStringArray(aliases, MAX_ALIAS_COUNT, MAX_ALIAS_CHARS)
     if (parsed === undefined || parsed === null) return false
     return runWrite('worldEntity:setAliases', { id }, () => setWorldAliases(id, parsed))
   })
@@ -399,6 +419,7 @@ export function registerWorldEntitiesIpc(): void {
     (_event, id: unknown, body: unknown, bodyJson: unknown) => {
       if (!isPositiveInt(id) || !isTextWithinLimit(body)) return false
       if (bodyJson !== undefined && !isTextWithinLimit(bodyJson)) return false
+      if (bodyJson !== undefined && !isValidRichTextJson(bodyJson)) return false
       // 未传 `bodyJson` 时交由数据层由 `body` 派生，不再默认写空串清空富文本真源。
       return runWrite('worldEntity:saveText', { id }, () =>
         saveWorldText(id, body, bodyJson as string | undefined)
@@ -413,7 +434,7 @@ export function registerWorldEntitiesIpc(): void {
 
   ipcMain.handle('worldEntity:setTags', (_event, id: unknown, names: unknown) => {
     if (!isPositiveInt(id)) return null
-    const parsed = readStringArray(names)
+    const parsed = readStringArray(names, MAX_TAG_COUNT, MAX_TAG_CHARS)
     if (parsed === undefined || parsed === null) return null
     return runWrite('worldEntity:setTags', { id }, () => setWorldTags(id, parsed))
   })

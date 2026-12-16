@@ -13,6 +13,7 @@ import {
   setImageThumb
 } from '../database/images'
 import type { ThumbInput } from '../database/images'
+import { createSanitizedIpcError } from './sanitizedError'
 
 /** 图片域日志 scope。 */
 const log = logger.scope('images')
@@ -53,7 +54,7 @@ function readThumb(input: unknown): ThumbInput | null {
 /**
  * 图片域 IPC：通道前缀 `images:`（大纲正文内嵌图片的二进制资源）。
  *
- * 通道 → 入参 / 出参（非法入参一律回退安全默认，不抛异常；数据层校验失败抛错原样上抛）：
+ * 通道 → 入参 / 出参（非法入参一律回退安全默认，不抛异常；写操作失败记录 error 日志并抛 `createSanitizedIpcError()` 脱敏错误）：
  * - images:create      (bookId: string, mime: string, data: ArrayBuffer | Uint8Array,
  *                        thumb?: ImageThumbInput)                              → ImageRow | null
  *     （写入一张图片，返回元信息行；mime 白名单 / 20 MB 上限在**本层先拦一次**，
@@ -112,7 +113,7 @@ export function registerImagesIpc(): void {
         return created
       } catch (error) {
         log.error('images:create 失败', { bookId, mime, bytes: buffer.byteLength, error })
-        throw error
+        throw createSanitizedIpcError()
       }
     }
   )
@@ -147,7 +148,7 @@ export function registerImagesIpc(): void {
       return ok
     } catch (error) {
       log.error('images:setThumb 失败', { id, bytes: parsed.data.byteLength, error })
-      throw error
+      throw createSanitizedIpcError()
     }
   })
 
@@ -160,7 +161,7 @@ export function registerImagesIpc(): void {
       return ok
     } catch (error) {
       log.error('images:delete 失败', { id, error })
-      throw error
+      throw createSanitizedIpcError()
     }
   })
 }

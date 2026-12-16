@@ -10,6 +10,7 @@ import { hasAppearanceData, resolveAppearanceRows } from '../dossier/appearanceR
 import { readEntityAppearances, useEntityAppearances } from '../dossier/useEntityAppearances'
 import { useRichTextEditor } from '../../../components/editor/richTextEditorContext'
 import { HoverPopupShell } from '../../../components/HoverPopupShell'
+import { Button } from '../../../components/ui'
 import {
   CARD_WIDTH,
   CARD_WIDTH_WITH_FIELDS,
@@ -97,11 +98,18 @@ export function HoverCard({
   const appearances = useEntityAppearances(bookId, anchor !== null)
   const [loadedDetail, setLoadedDetail] = useState<EntityDetail | null>(null)
   const [loading, setLoading] = useState(false)
+  // 详情读取失败（按实体 id 打标）：与 `worldEntity.get` 返回 null 的「未找到」区分。
+  const [detailError, setDetailError] = useState<{ entityId: number } | null>(null)
+  // 重试令牌：自增后触发下方加载 effect 重新请求（失败不写缓存，重试会重新走 IPC）。
+  const [loadAttempt, setLoadAttempt] = useState(0)
   // 只认当前锚点实体的详情：切换实体时即使 effect 尚未清空，也不会短暂显示上一实体内容 / 旧宽度。
   const detail =
     loadedDetail !== null && anchor !== null && loadedDetail.id === anchor.entityId
       ? loadedDetail
       : null
+  // 只认当前锚点实体的读取错误：换实体后上一实体的失败不沿用。
+  const detailFailed =
+    detailError !== null && anchor !== null && detailError.entityId === anchor.entityId
   const cardRef = useRef<HTMLDivElement | null>(null)
   // Shell 根节点回调 ref：Shell 只回调节点，ref 写入留在本组件（内容宽 ResizeObserver 用）。
   const setCardRef = useCallback((node: HTMLDivElement | null): void => {
@@ -123,6 +131,10 @@ export function HoverCard({
   const nestedShowTimerRef = useRef<number | null>(null)
   const nestedHideTimerRef = useRef<number | null>(null)
 
+  const retryDetail = useCallback((): void => {
+    setLoadAttempt((attempt) => attempt + 1)
+  }, [])
+
   // 详情随 anchor 加载：所有 setState 均在异步边界内（react-hooks/set-state-in-effect）
   useEffect(() => {
     if (!anchor) return undefined
@@ -132,6 +144,7 @@ export function HoverCard({
     Promise.resolve()
       .then(() => {
         if (cancelled) return
+        setDetailError(null)
         if (cached !== undefined) {
           setLoadedDetail(cached)
           setLoading(false)
@@ -148,7 +161,9 @@ export function HoverCard({
         setLoadedDetail(result)
       })
       .catch(() => {
-        if (!cancelled) setLoadedDetail(null)
+        if (cancelled) return
+        setLoadedDetail(null)
+        setDetailError({ entityId })
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -156,7 +171,7 @@ export function HoverCard({
     return () => {
       cancelled = true
     }
-  }, [anchor])
+  }, [anchor, loadAttempt])
 
   // 卸载时清理挂起关闭 / 嵌套显示计时
   useEffect(() => {
@@ -265,7 +280,7 @@ export function HoverCard({
     '--entity-card-fields-width': `${FIELDS_CARD_WIDTH}px`,
     '--entity-card-gap': `${FIELDS_CARD_GAP}px`
   } as CSSProperties
-  const contentKey = `${detail !== null ? detail.id : 'none'}|${loading ? 'loading' : 'idle'}|fa:${appearanceKey}|fields:${fieldCount}`
+  const contentKey = `${detail !== null ? detail.id : 'none'}|${loading ? 'loading' : detailFailed ? 'error' : 'idle'}|fa:${appearanceKey}|fields:${fieldCount}`
 
   if (!anchor) return null
 
@@ -361,6 +376,13 @@ export function HoverCard({
             </>
           ) : loading ? (
             <div className="entity-card-loading">{tCommon('loading')}</div>
+          ) : detailFailed ? (
+            <div className="entity-card-loading" role="alert">
+              <div>{tCommon('loadFailedTitle')}</div>
+              <Button variant="secondary" size="sm" onClick={retryDetail}>
+                {tCommon('retry')}
+              </Button>
+            </div>
           ) : (
             <div className="entity-card-loading">{t('notFound')}</div>
           )}

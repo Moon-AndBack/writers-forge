@@ -228,7 +228,7 @@
     box-shadow 0.15s var(--ease);
 }
 .wf-checkbox__box {
-  color: #fff;
+  color: var(--on-brand);
   border-radius: var(--r-lg);
 }
 .wf-radio__dot {
@@ -379,11 +379,11 @@
   left: 1px;
   width: 16px;
   height: 16px;
-  /* 关闭/开启态滑块同色（#fff）：暗色主题 --pane 为 #202020，用 --pane 会让两态圆钮明显不同色 */
-  background: #fff;
+  /* 关闭/开启态滑块同色（--switch-thumb-bg）：暗色主题 --pane 为 #202020，用 --pane 会让两态圆钮明显不同色 */
+  background: var(--switch-thumb-bg);
   border-radius: 50%;
   /* 滑块投影：读作「凸起的钮」；关闭/开启态统一同一投影，保持一致性 */
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--sh-xs);
   transition:
     transform 0.18s var(--ease),
     background 0.18s var(--ease);
@@ -403,9 +403,9 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
 }
 .wf-switch__input:checked + .wf-switch__track .wf-switch__thumb {
-  background: #fff;
+  background: var(--switch-thumb-bg);
   /* 与关闭态同一滑块投影，保持一致 */
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--sh-xs);
   transform: translateX(16px);
 }
 .wf-switch__input:focus-visible + .wf-switch__track {

@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext } from 'react'
 
 /**
  * 正文稿纸横线的共享状态：
@@ -21,8 +21,3 @@ export function decodePaperLines(raw: string | null): boolean {
 
 /** 是否开启稿纸横线（无 Provider 时回退默认关闭）。 */
 export const PaperLinesContext = createContext<boolean>(PAPER_LINES_DEFAULT)
-
-/** 读取稿纸横线开关。 */
-export function usePaperLines(): boolean {
-  return useContext(PaperLinesContext)
-}

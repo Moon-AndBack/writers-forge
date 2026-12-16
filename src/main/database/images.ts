@@ -266,17 +266,6 @@ export function deleteImage(id: number): boolean {
   return Number(result.changes) > 0
 }
 
-/** 列举某本书的全部图片元信息（id 升序），不含二进制。 */
-export function listImages(bookId: string): ImageRow[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT id, book_id AS bookId, mime, bytes, created_at AS createdAt
-       FROM images WHERE book_id = ? ORDER BY id ASC`
-    )
-    .all(bookId) as ImageDbRow[]
-  return rows.map(toImageRow)
-}
-
 /** 库内行 → 接口行：mime 写入侧已强制白名单，此处仅把 `string` 收窄为白名单联合。 */
 function toImageRow(row: ImageDbRow): ImageRow {
   return {

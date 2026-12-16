@@ -37,8 +37,8 @@ function resolveUserDataDir(): string {
 export function configureAppPaths(): void {
   const userDataDir = resolveUserDataDir()
 
-  // setPath 要求目标目录已存在；开发态首次启动时 user_data/ 尚未创建。
-  if (!app.isPackaged) mkdirSync(userDataDir, { recursive: true })
+  // setPath 要求目标目录已存在；开发态与打包态首次启动时目录均可能尚未创建。
+  mkdirSync(userDataDir, { recursive: true })
 
   app.setName(APP_DIR_NAME)
   app.setPath('userData', userDataDir)

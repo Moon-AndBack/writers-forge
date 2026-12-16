@@ -10,6 +10,7 @@ import {
 } from '../../../components/editor/richTextExtensions'
 import { formatRelativeTime } from '@renderer/lib/relativeTime'
 import { EmptyState } from '../../../components/EmptyState'
+import { LoadErrorState } from '../../../components/LoadErrorState'
 import DocMeta from '../../../components/editor/DocMeta'
 import DocTitleField from '../../../components/editor/DocTitleField'
 import DocCharCount from '../DocCharCount'
@@ -97,6 +98,8 @@ export interface OutlineEditorProps {
   resolveForeshadowTargetLabel?: ForeshadowLabelResolver
   /** 立即落盘入口（写入本视图 `flush`，卸载置空）：页面层关闭前统一 flush 用。 */
   flushRef?: RefObject<(() => Promise<void>) | null>
+  /** 对应视图当前是否可见（隐藏 / 回收站打开时暂停空态诗词轮换，默认可见）。 */
+  visible?: boolean
 }
 
 /**
@@ -122,7 +125,8 @@ export default function OutlineEditor({
   onCreateGroup,
   foreshadowContextLabel = '',
   resolveForeshadowTargetLabel,
-  flushRef
+  flushRef,
+  visible = true
 }: OutlineEditorProps) {
   const { t, i18n } = useTranslation('outline')
   // 「最后编辑」文案复用 `chapters` ns 现有 key（`editor.lastEdited`）——避免语义重复的并列 key（§10 明确允许组件内多次 useTranslation 跨 ns 取用）。
@@ -168,18 +172,25 @@ export default function OutlineEditor({
   // 实体悬停卡：事件委托挂在 `.editor-scroll`（与伏笔标记的 DOM 监听互不覆盖）。
   const entityHover = useEntityHover()
 
-  const { status, dirty, lastSavedAt, onUpdate, flush, swapPhase } = useOutlineDoc({
+  const doc = useOutlineDoc({
     contentId,
     editor
   })
+  const { status, dirty, lastSavedAt, onUpdate, flush, swapPhase } = doc
+  // useOutlineDoc 直接透传共享 hook 的返回值，其声明类型仅列出既有字段；此处读取共享 hook 的
+  // 读取失败态与重试入口（不改范围外的 useOutlineDoc）。
+  const { loadError, reload } = doc as typeof doc & {
+    loadError: boolean
+    reload: () => Promise<void>
+  }
   useSyncFlushHandler(flushRef, flush)
 
-  // 可编辑性同步：切换条目 / 载体缺失 / 正文加载中时更新（加载窗口内编辑器仍是旧条目内容，
-  // 可编辑会把输入写进新目标；缺失载体 → 只读）。
+  // 可编辑性同步：切换条目 / 载体缺失 / 正文加载中 / 读取失败时更新（加载窗口内编辑器仍是旧条目内容，
+  // 可编辑会把输入写进新目标；缺失载体或读取失败 → 只读等待重试）。
   useEffect(() => {
     if (!editor) return
-    editor.setEditable(canEdit && status !== 'loading')
-  }, [editor, canEdit, status])
+    editor.setEditable(canEdit && status !== 'loading' && !loadError)
+  }, [editor, canEdit, status, loadError])
 
   // 绑定 update：引用稳定，effect 保证只挂一次、卸载时解除。
   useEffect(() => {
@@ -197,12 +208,17 @@ export default function OutlineEditor({
     }
   }, [flush])
 
+  // 回收站视图开关（标题栏「回收站」按钮）：切换时关闭搜索浮窗（两个视图互斥展示）；
+  // 提前声明供 `useDocPlaceholder` 判定可见性（回收站打开时编辑区隐藏）。
+  const [trashOpen, setTrashOpen] = useState(false)
+
   // 空态判定 + 诗词占位：与章节编辑器共用（逻辑见 useDocPlaceholder）。
   const { isEmpty, docBodyStyle, phase } = useDocPlaceholder(
     editor,
     isEmptyDoc,
     contentId,
-    i18n.language
+    i18n.language,
+    visible && !trashOpen
   )
 
   // 编辑头「最后编辑」相对时间：优先用本次会话最近落盘时间，回退载体行 `updatedAt`
@@ -250,8 +266,14 @@ export default function OutlineEditor({
   const handleSave = useCallback((): void => {
     void flush()
   }, [flush])
-  // 与章节口径一致：无选中条目 / 无载体 / 加载中 / 保存中 / 无改动时禁用。
-  const saveDisabled = !(canEdit && status !== 'loading' && status !== 'saving' && dirty)
+  // 与章节口径一致：无选中条目 / 无载体 / 加载中 / 读取失败 / 保存中 / 无改动时禁用。
+  const saveDisabled = !(
+    canEdit &&
+    !loadError &&
+    status !== 'loading' &&
+    status !== 'saving' &&
+    dirty
+  )
 
   /* ---------- 搜索浮窗（仅当前条目正文）与「新建」创建弹窗 ---------- */
   const [searchOpen, setSearchOpen] = useState(false)
@@ -260,8 +282,7 @@ export default function OutlineEditor({
   // 「新建」创建弹窗（标题栏「添加」按钮）：单弹窗三形态（条目 / 分组 / 正文卷）。
   const [createOpen, setCreateOpen] = useState(false)
 
-  // 回收站视图开关（标题栏「回收站」按钮）：切换时关闭搜索浮窗（两个视图互斥展示）。
-  const [trashOpen, setTrashOpen] = useState(false)
+  // 回收站视图开关（标题栏「回收站」按钮）：状态声明已提前至 useDocPlaceholder 之前（用于可见性判定）。
   const toggleTrash = useCallback((): void => {
     setTrashOpen((prev) => !prev)
     setSearchOpen(false)
@@ -374,6 +395,14 @@ export default function OutlineEditor({
               {target === null ? (
                 /* 未选中目标：明确空态，指引从左侧大纲树选择。 */
                 <EmptyState title={t('emptySelect')} description={t('emptySelectHint')} />
+              ) : contentId !== null && loadError ? (
+                /* 读取失败：不展示 / 不编辑旧条目内容（不可保存），只给共享错误态与重试。 */
+                <LoadErrorState
+                  compact
+                  onRetry={() => {
+                    void reload()
+                  }}
+                />
               ) : (
                 /* 正文区：空态（含未选条目后的空文档 / 载体缺失兜底）时追加 .is-empty，
                     诗词文案经 CSS 变量传入，由首段 p::before 渲染——与章节视图同款占位。
@@ -408,7 +437,7 @@ export default function OutlineEditor({
             </div>
           </div>
 
-          {canEdit && (
+          {canEdit && !loadError && (
             <div className="editor-foot">
               <SaveStatus state={saveState} />
               {/* 单篇正文有效字数 / 上限：读数与输入拦截同源（`docCharCount` 读块级缓存）。 */}

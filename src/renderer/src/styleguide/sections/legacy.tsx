@@ -5,21 +5,6 @@ function LegacyWarn() {
   return <Badge tone="danger">无 TSX 实现 · 请勿使用</Badge>
 }
 
-function CheckIcon() {
-  return (
-    <svg className="wf-checkbox__tick" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M3 8.5 6.2 11.7 13 4.6"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
 function ArrowIcon() {
   return (
     <svg
@@ -39,51 +24,11 @@ function ArrowIcon() {
 /**
  * 死代码分区：这些类名只存在于 CSS，没有对应 TSX 组件。
  * 此处手写最小 HTML 复刻结构，仅用于观察；生产代码不得使用。
+ * 注：Checkbox 已恢复真实 TSX 组件（`components/ui/Checkbox`），不在此列。
  */
 export function LegacySection() {
   return (
     <>
-      <Demo
-        name="Checkbox · 仅 CSS"
-        note={
-          <>
-            <LegacyWarn /> 结构：`wf-checkbox` + 原生 input + `wf-checkbox__box`（内含 tick）。
-          </>
-        }
-        classes="wf-checkbox / wf-checkbox__input / wf-checkbox__box / wf-checkbox__tick"
-      >
-        <div className="sg-row">
-          <label className="wf-checkbox">
-            <input className="wf-checkbox__input" type="checkbox" defaultChecked />
-            <span className="wf-checkbox__box">
-              <CheckIcon />
-            </span>
-            <span className="wf-checkbox__label">已选中</span>
-          </label>
-          <label className="wf-checkbox">
-            <input className="wf-checkbox__input" type="checkbox" />
-            <span className="wf-checkbox__box">
-              <CheckIcon />
-            </span>
-            <span className="wf-checkbox__label">未选中</span>
-          </label>
-          <label className="wf-checkbox is-disabled">
-            <input className="wf-checkbox__input" type="checkbox" defaultChecked disabled />
-            <span className="wf-checkbox__box">
-              <CheckIcon />
-            </span>
-            <span className="wf-checkbox__label">禁用</span>
-          </label>
-          <label className="wf-checkbox wf-checkbox--sm">
-            <input className="wf-checkbox__input" type="checkbox" defaultChecked />
-            <span className="wf-checkbox__box">
-              <CheckIcon />
-            </span>
-            <span className="wf-checkbox__label">sm 档</span>
-          </label>
-        </div>
-      </Demo>
-
       <Demo
         name="Radio · 仅 CSS"
         note={

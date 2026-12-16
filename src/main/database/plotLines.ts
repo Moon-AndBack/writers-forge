@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import { getDb } from './index'
+import { getSetting, setSetting } from './settings'
 import {
   DEFAULT_LINE_NAME,
   NOW,
@@ -15,6 +16,32 @@ import type { CreatePlotLineOptions, PlotLineRow, UpdatePlotLinePatch } from './
  *
  * 含列表、创建、重命名 / 更新、软删除（级联软删其下未删除场景）与存量回填两式。
  */
+
+/* ---------- 剧情线：一次性存量回填守卫 ---------- */
+
+/** 按书一次性回填守卫键前缀（沿用 settings 迁移守卫习惯，对齐 `plot:lineTimeline:v1` 命名）。 */
+const LINE_BACKFILL_GUARD_PREFIX = 'plot:lineBackfill:v1:'
+
+/** 进程内已回填书籍缓存：正常读取不再查询 settings / 全量扫描 / 开事务。 */
+const backfilledBooks = new Set<string>()
+
+/**
+ * 一次性回填某书剧情线缺省字段（类型 / 颜色 + 时间线归属）：
+ * 进程内已标记或 settings 守卫键已存在 → 直接返回；否则执行两式回填并写守卫键。
+ * 任一步失败不置守卫键，下次读取自动重试；守卫按书隔离，不影响其他老库书籍回填。
+ */
+export function ensurePlotLineBackfill(bookId: string): void {
+  if (backfilledBooks.has(bookId)) return
+  const guardKey = `${LINE_BACKFILL_GUARD_PREFIX}${bookId}`
+  if (getSetting(guardKey) === '1') {
+    backfilledBooks.add(bookId)
+    return
+  }
+  backfillPlotLineDefaults(bookId)
+  backfillPlotLineTimeline(bookId)
+  setSetting(guardKey, '1')
+  backfilledBooks.add(bookId)
+}
 
 /* ---------- 剧情线：查询 ---------- */
 

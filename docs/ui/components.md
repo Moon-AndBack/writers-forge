@@ -1,11 +1,12 @@
 # 通用 UI 组件库
 
-> 本文档描述 `src/renderer/src/components/ui/` 下的 **25 项**通用 UI（23 个组件 + 2 个钩子），
+> 本文档描述 `src/renderer/src/components/ui/` 下的 **30 项**通用 UI（25 个组件 + 5 个钩子），
 > 是渲染层组件选型与用法的一手参考。所有 props 类型、默认值、类名均来自源码与本目录 CSS，
 > 不包含 `components/editor/` 等业务域组件。
 >
-> 本页已于 2026-11-17 按 `index.ts` 与目录清单校正：补入 `ActionSeparator` / `PlaceLine`，
-> 计数与行数按当前代码重算；目录另有 `useSplitter.ts`（Splitter 内部 hook，不进 barrel）。
+> 本页已于 2026-12-15 按 `index.ts` 与目录清单校正：补入 `Checkbox` / `ConfirmDialog` 与
+> `useConfirm` / `useAnchoredPanel`，计数与行数按当前代码重算；`useSplitter.ts` 仍是 Splitter
+> 的内部 hook，与 `useConfirm` / `useAnchoredPanel` 一样不进 barrel。
 
 **适用范围**：所有渲染层页面 / 组件（`pages/`、`shell/`、`diagnostics/` 等）。
 
@@ -26,17 +27,20 @@
 ```
 src/renderer/src/components/ui/
   index.ts                 # barrel 聚合出口（只转发具名导出）
-  ActionSeparator.tsx  Badge.tsx  Button.tsx  Card.tsx  ChipInput.tsx
-  ColorSwatchPicker.tsx  Combobox.tsx  Dropdown.tsx  EntityStyleCard.tsx
-  FormField.tsx  IconButton.tsx  Input.tsx  Modal.tsx  PlaceLine.tsx
-  Progress.tsx  SearchInput.tsx  Segmented.tsx  Select.tsx  Splitter.tsx
-  Switch.tsx  Tag.tsx  Textarea.tsx  Toast.tsx  Tooltip.tsx  Window.tsx
-  useSplitter.ts
+  ActionSeparator.tsx  Badge.tsx  Button.tsx  Card.tsx  Checkbox.tsx
+  ChipInput.tsx  ColorSwatchPicker.tsx  Combobox.tsx  ConfirmDialog.tsx
+  Dropdown.tsx  EntityStyleCard.tsx  FormField.tsx  IconButton.tsx  Input.tsx
+  Modal.tsx  PlaceLine.tsx  Progress.tsx  SearchInput.tsx  Segmented.tsx
+  Select.tsx  Splitter.tsx  Switch.tsx  Tag.tsx  Textarea.tsx  Toast.tsx
+  Tooltip.tsx  useAnchoredPanel.ts  useConfirm.tsx  useSplitter.ts  Window.tsx
 ```
 
-- 目录内共 **27 个文件**：25 个实现模块 + `index.ts` + `useSplitter.ts`。
-- 25 个实现模块对应 **25 项导出**：23 个组件 + 2 个钩子（`useToast` / `useTooltip`）。
-- `useSplitter.ts` 是 `Splitter` 的内部拖拽 hook，不由 barrel 转发，不计入 25 项。
+- 目录内共 **31 个文件**：30 个实现模块 + `index.ts`。
+- 30 项 = **25 个组件 + 5 个钩子**：组件为上面 25 个组件文件（含 `ConfirmDialog.tsx`）；钩子为
+  `Toast.tsx`（`useToast`）、`Tooltip.tsx`（`useTooltip`）、`useConfirm.tsx`、`useAnchoredPanel.ts`、
+  `useSplitter.ts`。
+- barrel 转发 26 个模块（24 个组件 + 2 个钩子）；`ConfirmDialog`、`useConfirm`、`useAnchoredPanel`、
+  `useSplitter` 不进 barrel。
 - 一个文件即一个组件（或钩子），不把多个组件堆进同一文件。
 
 ### 1.2 barrel 导出（`index.ts`）
@@ -45,7 +49,7 @@ src/renderer/src/components/ui/
 
 ```ts
 export * from './ActionSeparator'
-// … 共 25 行
+// … 共 26 行
 ```
 
 因此推荐的统一导入方式是**从桶文件按需取具名导出**：
@@ -57,9 +61,10 @@ import type { DropdownItem } from '../../components/ui'
 
 需要同时取类型时，值导入与类型导入分两行（`verbatimModuleSyntax` 口径）。
 
-> **桶文件注释口径**：`index.ts` 顶部写「已核对 25 个组件的 props 类型名互不冲突」，
-> 数字 25 与实际模块数一致；严格分类为 23 个组件 + 2 个钩子。本页按 25 项口径计数。
-> `useSplitter` 不在桶文件中，需要时从 `./useSplitter` 直接引入。
+> **桶文件注释口径**：`index.ts` 顶部写「已核对 26 个模块（24 个组件 + 2 个 hook）的导出名与 props 类型名互不冲突，无需额外消歧」，
+> 数字 26 与实际转发模块数一致（其中 24 个组件 + 2 个钩子 `useToast` / `useTooltip`，注释称其为 hook）。
+> 本页按目录 30 项口径计数；`ConfirmDialog` / `useConfirm` / `useAnchoredPanel` /
+> `useSplitter` 不在桶文件中，分别从具体文件引入（如 `./ConfirmDialog`、`./useConfirm`）。
 
 `export *` 的副作用与边界：
 
@@ -69,33 +74,36 @@ import type { DropdownItem } from '../../components/ui'
 
 ### 1.3 默认导出与具名导出的差异（重要）
 
-25 项中 **20 项有 `export default`，5 项只有具名导出**：
+30 项中 **22 项有 `export default`（20 个组件 + 2 个钩子），8 项只有具名导出**：
 
-| 无默认导出（只能具名引入） | 文件           |
-| -------------------------- | -------------- |
-| `Input`                    | `Input.tsx`    |
-| `Textarea`                 | `Textarea.tsx` |
-| `Select`                   | `Select.tsx`   |
-| `Switch`                   | `Switch.tsx`   |
-| `Combobox`                 | `Combobox.tsx` |
+| 无默认导出（只能具名引入） | 文件                  |
+| -------------------------- | --------------------- |
+| `Input`                    | `Input.tsx`           |
+| `Textarea`                 | `Textarea.tsx`        |
+| `Select`                   | `Select.tsx`          |
+| `Switch`                   | `Switch.tsx`          |
+| `Combobox`                 | `Combobox.tsx`        |
+| `useAnchoredPanel`         | `useAnchoredPanel.ts` |
+| `useConfirm`               | `useConfirm.tsx`      |
+| `useSplitter`              | `useSplitter.ts`      |
 
-对这 5 个写 `import Input from './Input'` 会直接报错（模块无默认导出）。
+对这 8 个写默认导入会直接报错（模块无默认导出）。
 
-**统一规则：一律用具名导入。** 具名导入对 25 项全部有效，且与桶文件一致，不必记忆差异：
+**统一规则：一律用具名导入。** 具名导入对 30 项全部有效（barrel 内 26 项可统一从 `@renderer/components/ui` 取用，桶外 4 项从具体文件取用），不必记忆差异：
 
 ```tsx
-import { Input, Select } from '@renderer/components/ui' // ✅ 全部可用
+import { Input, Select } from '@renderer/components/ui' // ✅ barrel 条目全部可用
 import Input from './Input' // ❌ Input 无默认导出
 ```
 
-其余 20 项的默认导出仅为兼容历史调用点存在，新代码不再使用。
+其余 22 项的默认导出仅为兼容历史调用点存在，新代码不再使用。
 
 > 两个钩子文件也带默认导出（`Toast.tsx` 默认导出 `useToast`、`Tooltip.tsx` 默认导出
-> `useTooltip`），但它们属于上述 20 项之内，同样不推荐默认导入。
+> `useTooltip`），属于上述 22 项；`useConfirm` / `useAnchoredPanel` / `useSplitter` 无默认导出。
 
 ### 1.4 样式自动引入
 
-**调用方不需要 import 任何 CSS。** 大多数实现文件在顶部自行引入所需样式表；`EntityStyleCard` / `Splitter` 是例外——前者由 `styles/index.css` 全局引入 `entity-card.css`，后者由 `pages/Writer.tsx` 引入 `styles/writer.css`。
+**调用方不需要 import 任何 CSS。** 大多数实现文件在顶部自行引入所需样式表；`EntityStyleCard` / `PlaceLine` 由 `styles/index.css` 全局引入（组件自身不 import），`Splitter` 例外——由 `pages/Writer.tsx` 引入 `styles/writer.css`。
 
 ```ts
 import '../../styles/components/button.css'
@@ -106,23 +114,23 @@ import '../../styles/components/button.css'
 | 样式文件             | 行数 | 服务的组件                                                                                                                  |
 | -------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------- |
 | `button.css`         | 203  | Button                                                                                                                      |
-| `icon-button.css`    | 97   | IconButton                                                                                                                  |
+| `icon-button.css`    | 98   | IconButton                                                                                                                  |
 | `surface.css`        | 471  | Card / Tag / Badge / Progress（首行 `@import './modal.css'`；另含已移除 Avatar / Divider 的残留规则）                       |
 | `modal.css`          | 97   | Modal（经 `surface.css` 转发引入）                                                                                          |
-| `overlay.css`        | 290  | Dropdown（另含已移除 Drawer 的残留规则）                                                                                    |
-| `form.css`           | 463  | Input / Textarea / Switch / Select / Combobox（首行 `@import './form-select.css'`；另含已移除 Checkbox / Radio 的残留规则） |
+| `overlay.css`        | 288  | Dropdown（另含已移除 Drawer 的残留规则）                                                                                    |
+| `form.css`           | 477  | Input / Textarea / Switch / Select / Combobox / Checkbox（首行 `@import './form-select.css'`；另含已移除 Radio 的残留规则） |
 | `form-select.css`    | 199  | Select / Combobox（经 `form.css` 转发引入）                                                                                 |
-| `form-extras.css`    | 379  | SearchInput / ChipInput / FormField                                                                                         |
+| `form-extras.css`    | 380  | SearchInput / ChipInput / FormField                                                                                         |
 | `display-extras.css` | 178  | ColorSwatchPicker（另含已移除 Accordion 的残留规则）                                                                        |
 | `segmented.css`      | 155  | Segmented                                                                                                                   |
 | `toast.css`          | 57   | useToast                                                                                                                    |
 | `tooltip.css`        | 104  | useTooltip                                                                                                                  |
-| `window.css`         | 128  | Window（Modal 面板复用其结构）                                                                                              |
-| `entity-card.css`    | 142  | EntityStyleCard（由 `styles/index.css` 全局引入，组件自身不 import）                                                        |
+| `window.css`         | 129  | Window（Modal 面板复用其结构）                                                                                              |
+| `entity-card.css`    | 152  | EntityStyleCard（由 `styles/index.css` 全局引入，组件自身不 import）                                                        |
 | `place-line.css`     | 74   | PlaceLine（由 `styles/index.css` 全局引入，组件自身不 import）                                                              |
 
-`styles/components/` 目录共 **31 个 CSS**（含 `editor-format.css` 等业务域样式，
-不由 `components/ui/` 引入），合计 4,779 行。`Splitter` 的样式在 `styles/writer.css`（由
+`styles/components/` 目录共 **35 个 CSS**（含 `editor-format.css` 等业务域样式，
+不由 `components/ui/` 引入），合计 5,410 行。`Splitter` 的样式在 `styles/writer.css`（由
 `pages/Writer.tsx` 引入），不在 `components/`；在写作页之外复用时需先把样式迁到组件层。
 
 层叠顺序由「谁先 import」决定：`surface.css` 主动 `@import './modal.css'`、`form.css` 主动
@@ -177,7 +185,7 @@ import { Button } from '@renderer/components/ui'
    新增浮层请落在既有档位内，不要抢占更高层级。
 4. **文案全部走 `t()`**（`AGENTS.md` §10）：组件内置文案（关闭 / 移除 / 清除 / 暂无选项 / 占位符等）
    已接入 `common` 命名空间（`close`、`remove`、`clear`、`noOptions`、`selectPlaceholder`、
-   `chipPlaceholder`、`removeTag`）；`stepper*` 键为已移除 Stepper 的历史遗留，待清理。
+   `chipPlaceholder`、`removeTag`）；`common` 中已无 `stepper*` 等遗留键。
    调用方传入的文案同样必须走 `t()`。
 5. **禁用优先用原生 `disabled`**：除 Card / Window 这类纯容器外，交互组件的禁用态都映射到原生属性，
    键盘与读屏行为由浏览器保证。
@@ -186,36 +194,42 @@ import { Button } from '@renderer/components/ui'
 
 ## 2. 总览表
 
-| 组件 / 钩子       | 导入名              | 一句话用途                                | 默认导出           |
-| ----------------- | ------------------- | ----------------------------------------- | ------------------ |
-| ActionSeparator   | `ActionSeparator`   | 横排控件组内的 2px 竖分隔线（纯装饰）     | ✅                 |
-| Badge             | `Badge`             | 状态标签 / 计数徽标                       | ✅                 |
-| Button            | `Button`            | 通用按钮（4 变体 3 尺寸，支持 loading）   | ✅                 |
-| Card              | `Card`              | 面板容器，含标题区 / 页脚                 | ✅                 |
-| ChipInput         | `ChipInput`         | 受控标签输入（回车 / 逗号新增）           | ✅                 |
-| ColorSwatchPicker | `ColorSwatchPicker` | 色板选择（radiogroup 语义）               | ✅                 |
-| Combobox          | `Combobox`          | 可搜索下拉组合框                          | ❌ 仅具名          |
-| Dropdown          | `Dropdown`          | 下拉菜单（含分隔线 / 勾选项）             | ✅                 |
-| FormField         | `FormField`         | 字段容器：label / hint / error / required | ✅                 |
-| IconButton        | `IconButton`        | 圆形图标按钮（自带 tooltip）              | ✅                 |
-| Input             | `Input`             | 单行文本输入                              | ❌ 仅具名          |
-| Modal             | `Modal`             | 模态弹窗（焦点陷阱 / 嵌套栈）             | ✅                 |
-| PlaceLine         | `PlaceLine`         | 单行「标签 + 截断值」位置行               | ✅                 |
-| Progress          | `Progress`          | 进度条                                    | ✅                 |
-| SearchInput       | `SearchInput`       | 搜索框（前置图标 + 清除按钮）             | ✅                 |
-| Segmented         | `Segmented<T>`      | 分段控件 / 标签切换                       | ✅                 |
-| Select            | `Select`            | 下拉选择（自绘面板）                      | ❌ 仅具名          |
-| Switch            | `Switch`            | 开关（`role="switch"`）                   | ❌ 仅具名          |
-| Tag               | `Tag`               | 标签，可关闭 / 可带操作                   | ✅                 |
-| Textarea          | `Textarea`          | 多行文本输入                              | ❌ 仅具名          |
-| Toast             | `useToast`          | 命令式轻提示（钩子）                      | ✅（默认导出钩子） |
-| Tooltip           | `useTooltip`        | 自绘 tooltip（钩子）                      | ✅（默认导出钩子） |
-| Window            | `Window`            | 窗口框架：标题 / 内容 / 底部操作区        | ✅                 |
-| EntityStyleCard   | `EntityStyleCard`   | 实体样式卡壳（剧情 / 伏笔 / 设定共用）    | ✅                 |
-| Splitter          | `Splitter`          | 分栏拖拽分隔条（8px，键盘可达）           | ✅                 |
+| 组件 / 钩子       | 导入名              | 一句话用途                                              | 默认导出           |
+| ----------------- | ------------------- | ------------------------------------------------------- | ------------------ |
+| ActionSeparator   | `ActionSeparator`   | 横排控件组内的 2px 竖分隔线（纯装饰）                   | ✅                 |
+| Badge             | `Badge`             | 状态标签 / 计数徽标                                     | ✅                 |
+| Button            | `Button`            | 通用按钮（4 变体 3 尺寸，支持 loading）                 | ✅                 |
+| Card              | `Card`              | 面板容器，含标题区 / 页脚                               | ✅                 |
+| Checkbox          | `Checkbox`          | 共享复选框（支持 `indeterminate`）                      | ✅                 |
+| ChipInput         | `ChipInput`         | 受控标签输入（回车 / 逗号新增）                         | ✅                 |
+| ColorSwatchPicker | `ColorSwatchPicker` | 色板选择（radiogroup 语义）                             | ✅                 |
+| Combobox          | `Combobox`          | 可搜索下拉组合框                                        | ❌ 仅具名          |
+| ConfirmDialog     | `ConfirmDialog`     | 通用确认弹窗（`Modal + Window`；不入 barrel）           | ✅                 |
+| Dropdown          | `Dropdown`          | 下拉菜单（含分隔线 / 勾选项）                           | ✅                 |
+| FormField         | `FormField`         | 字段容器：label / hint / error / required               | ✅                 |
+| IconButton        | `IconButton`        | 圆形图标按钮（自带 tooltip）                            | ✅                 |
+| Input             | `Input`             | 单行文本输入                                            | ❌ 仅具名          |
+| Modal             | `Modal`             | 模态弹窗（焦点陷阱 / 嵌套栈）                           | ✅                 |
+| PlaceLine         | `PlaceLine`         | 单行「标签 + 截断值」位置行                             | ✅                 |
+| Progress          | `Progress`          | 进度条                                                  | ✅                 |
+| SearchInput       | `SearchInput`       | 搜索框（前置图标 + 清除按钮）                           | ✅                 |
+| Segmented         | `Segmented<T>`      | 分段控件 / 标签切换                                     | ✅                 |
+| Select            | `Select`            | 下拉选择（自绘面板）                                    | ❌ 仅具名          |
+| Switch            | `Switch`            | 开关（`role="switch"`）                                 | ❌ 仅具名          |
+| Tag               | `Tag`               | 标签，可关闭 / 可带操作                                 | ✅                 |
+| Textarea          | `Textarea`          | 多行文本输入                                            | ❌ 仅具名          |
+| Toast             | `useToast`          | 命令式轻提示（钩子）                                    | ✅（默认导出钩子） |
+| Tooltip           | `useTooltip`        | 自绘 tooltip（钩子）                                    | ✅（默认导出钩子） |
+| Window            | `Window`            | 窗口框架：标题 / 内容 / 底部操作区                      | ✅                 |
+| EntityStyleCard   | `EntityStyleCard`   | 实体样式卡壳（剧情 / 伏笔 / 设定共用）                  | ✅                 |
+| Splitter          | `Splitter`          | 分栏拖拽分隔条（8px，键盘可达）                         | ✅                 |
+| useAnchoredPanel  | `useAnchoredPanel`  | 锚定浮层定位 / 关闭 hook（不入 barrel）                 | ❌ 仅具名          |
+| useConfirm        | `useConfirm`        | 命令式确认框控制器（`ConfirmDialog` 封装；不入 barrel） | ❌ 仅具名          |
+| useSplitter       | `useSplitter`       | `Splitter` 内部拖拽 hook（不入 barrel）                 | ❌ 仅具名          |
 
-统计口径：**25 项 = 23 个组件 + 2 个钩子**；有默认导出 **20 项**，**无默认导出 5 项**
-（Combobox / Input / Select / Switch / Textarea）。`useSplitter` 是 `Splitter` 的内部 hook，不计入本表。
+统计口径：**30 项 = 25 个组件 + 5 个钩子**；有默认导出 **22 项**（20 个组件 + 2 个钩子），**无默认导出 8 项**
+（Combobox / Input / Select / Switch / Textarea + useAnchoredPanel / useConfirm / useSplitter）。
+`useSplitter` 是 `Splitter` 的内部 hook；它连同 `ConfirmDialog` 与 `useConfirm` / `useAnchoredPanel` 均不进 barrel。
 
 ---
 
@@ -1167,11 +1181,75 @@ tooltip 经 `anchorProps` 的 `aria-describedby` 关联到值元素；`muted` �
 <PlaceLine label={t('foreshadow.position')} value={position} variant="pill" />
 ```
 
+### 3.26 Checkbox
+
+**用途**：共享复选框，原生 `input` + `wf-checkbox` 令牌样式；支持半选态（`indeterminate` 通过 DOM 属性写入），禁止页面内复制平行勾选实现。当前调用点：`pages/writer/right/ai/proofread/ProofreadIssueRow.tsx`、`pages/writer/worldMap/WorldMapFilters.tsx`。
+
+**Props**（继承 `Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'size'>`）
+
+| 名称            | 类型                                                  | 默认值      | 说明                                                  |
+| --------------- | ----------------------------------------------------- | ----------- | ----------------------------------------------------- |
+| `label`         | `ReactNode`                                           | `undefined` | 标签文本；省略时仅渲染勾选框，需调用方提供 aria-label |
+| `size`          | `'sm' / 'md' / 'lg'`                                  | `'md'`      | 尺寸                                                  |
+| `indeterminate` | `boolean`                                             | `false`     | 半选态（显示短横线）                                  |
+| 其余原生属性    | `checked` / `disabled` / `onChange` / `aria-label` 等 | —           | 透传到原生 `<input type="checkbox">`                  |
+
+**关键类名**：`.wf-checkbox`、`.wf-checkbox--sm/lg`、`.is-disabled`、`.wf-checkbox__input`、`.wf-checkbox__box`、`.wf-checkbox__dash`、`.wf-checkbox__tick`、`.wf-checkbox__label`。
+
+**键盘与无障碍**：原生复选框行为，Space 切换、Tab 可达；`label` 包裹提供可访问名称，省略 `label` 时必须传 `aria-label`。
+
+**示例**
+
+```tsx
+<Checkbox
+  label={t('ai.proofread.select.all')}
+  checked={allSelected}
+  indeterminate={someSelected}
+  onChange={(e) => setAllSelected(e.target.checked)}
+/>
+```
+
+### 3.27 ConfirmDialog
+
+**用途**：通用确认弹窗，复用 `Modal`（`Window` 外框 + 遮罩 + Esc）与 `Button`，用于删除 / 彻底删除 / 清空回收站等二次确认。纯受控；常由 `useConfirm` 命令式调用，也可直接引入。**不在 barrel 中**，从 `./ConfirmDialog` 或 `@renderer/components/ui/ConfirmDialog` 导入。
+
+**Props**（`ConfirmDialogProps`）
+
+| 名称          | 类型                   | 默认值                | 说明                               |
+| ------------- | ---------------------- | --------------------- | ---------------------------------- |
+| `open`        | `boolean`              | 必填                  | 是否显示                           |
+| `title`       | `string`               | 必填                  | 标题（同时用作 `ariaLabel`）       |
+| `message`     | `ReactNode`            | `undefined`           | 正文说明                           |
+| `confirmText` | `string`               | `t('common.confirm')` | 确认按钮文案                       |
+| `cancelText`  | `string`               | `t('common.cancel')`  | 取消按钮文案                       |
+| `tone`        | `'danger' / 'default'` | `'danger'`            | 确认按钮色调                       |
+| `confirming`  | `boolean`              | `false`               | 确认中：禁用两个按钮，防止重复提交 |
+| `onConfirm`   | `() => void`           | 必填                  | 点击确认（由调用方执行 + 关闭）    |
+| `onClose`     | `() => void`           | 必填                  | 关闭（取消 / Esc / 遮罩）          |
+
+**关键类名**：`.confirm-msg`；面板内部复用 `.wf-window__head/__title/__body/__footer` 与 `.wf-btn`。
+
+**键盘与无障碍**：由 `Modal` 提供 `role="dialog"`、`aria-modal`、焦点陷阱与 Esc 关闭；底栏按钮 `min-width: 104px`。
+
+**示例**
+
+```tsx
+<ConfirmDialog
+  open={open}
+  title={t('chapters.dialog.deleteChapter.title')}
+  message={t('chapters.dialog.deleteChapter.message', { name })}
+  confirming={deleting}
+  onConfirm={confirmDelete}
+  onClose={() => setOpen(false)}
+/>
+```
+
 ## 4. 钩子形态：Toast 与 Tooltip
 
-25 项里有 2 项不是组件，而是**返回「节点 + 控制器」的钩子**：`useToast` 与 `useTooltip`。
-这也是全库唯一偏离「组件 + props」形态的地方（`useTooltip` 自 `IconButton` 内复用，
-`useToast` 与 `pages/writer/chapters/useConfirm` 的命令式风格保持一致）。
+30 项里有 5 个钩子模块：`useToast` 与 `useTooltip` 是**返回「节点 + 控制器」的钩子**；
+另有 `useConfirm`（命令式确认框，返回 `{ request, node }`）、`useAnchoredPanel`（Select / Combobox
+复用的锚定浮层定位 hook）与 `useSplitter`（Splitter 内部拖拽 hook），后三者见 §4.5。
+（`useTooltip` 自 `IconButton` 内复用，`useToast` 与 `components/ui/useConfirm` 的命令式风格保持一致。）
 
 ### 4.1 为什么 Toast / Tooltip 不是组件
 
@@ -1253,6 +1331,12 @@ const { anchorRef, anchorProps, tooltip } = useTooltip<HTMLButtonElement>({
   Toast 永远在最上层，Tooltip 不会盖住 Modal——这是有意的：模态打开时不应再出现游离提示。
 - 动画只用 opacity（Toast）与「先隐藏后定位」（Tooltip 的 `is-ready`），不做位移 / 缩放（§8）。
 
+### 4.5 其它钩子（useConfirm / useAnchoredPanel / useSplitter）
+
+- **`useConfirm`**（`useConfirm.tsx`）：`const { request, node } = useConfirm()`；`request({ title, message?, confirmText?, cancelText?, tone? }, run)` 弹出 `ConfirmDialog`，`node` 挂到组件 `return` 顶层；`run` 支持 async，执行期间按钮 loading；不在 barrel，从 `@renderer/components/ui/useConfirm` 导入。
+- **`useAnchoredPanel`**（`useAnchoredPanel.ts`）：`Select` / `Combobox` 共用的浮层定位与外部点击关闭 hook，入参 `{ open, rootRef, panelRef, onDismiss, setPos }`；不进 barrel。
+- **`useSplitter`**（`useSplitter.ts`）：`Splitter` 内部拖拽 / 键盘步进 hook（导出 `SplitterOptions` / `SplitterHandle` 等类型）；不进 barrel，页面直接使用 `Splitter` 即可。
+
 ---
 
 ## 5. 新增组件的通用化检查表
@@ -1317,26 +1401,24 @@ const { anchorRef, anchorProps, tooltip } = useTooltip<HTMLButtonElement>({
 
 ### 6.1 待办 / 已知偏差
 
-- `components/ui/index.ts` 顶部注释写「已核对 25 个组件」，与实际 25 个模块数一致；严格口径为
-  23 个组件 + 2 个钩子，无需再改数字。
+- `components/ui/index.ts` 顶部注释写「已核对 26 个模块（24 个组件 + 2 个 hook）」，与实际 26 个转发模块数一致（24 个组件 +
+  2 个钩子）；目录共 30 项（25 个组件 + 5 个钩子），`ConfirmDialog` 与 3 个钩子不进 barrel。
 - `Card interactive` 只提供视觉，不提供按钮语义，需调用方补齐。
-- 已移除的 Accordion / Avatar / Checkbox / Divider / Drawer / Radio 仍有
+- 已移除的 Accordion / Avatar / Divider / Drawer / Radio 仍有
   CSS 残留（`surface.css`、`display-extras.css`、`overlay.css`、`form.css`），
-  组件层无 TSX 调用点；清理计划见 `design-language.md` §10。
-- Stepper 的 CSS 已删除（2026-11-13）；`common` 命名空间的 `stepper*` 键为历史遗留，待清理。
+  组件层无 TSX 调用点；`Checkbox` 已恢复真实 TSX 组件并在 `proofread` / `worldMap` 使用，不属死代码。
+  清理计划见 `design-language.md` §10。
+- Stepper 的 CSS 已删除（2026-11-13）；`common` 命名空间已无 `stepper*` 遗留键。
 
-### 6.2 库外通用件（不计入 25 项）
+### 6.2 库外通用件（不计入 30 项）
 
-以下实现不在 `components/ui/` 的 25 项口径内，但已被多处复用，选型时应先查：
+以下实现不在 `components/ui/` 的 30 项口径内，但已被多处复用，选型时应先查：
 
 | 实现                           | 位置                                                                    | 说明                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ------------------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `VirtualCardGrid`              | `components/VirtualCardGrid.tsx`                                        | 卡片网格 + 行级虚拟滚动，共 5 处调用：书架（`.book-grid`），以及设定档案 / 右栏实体总览 / 伏笔 / 灵感（`.wf-card-grid`）；列轨道实测与换列 FLIP 在 `components/cardGridMetrics.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `CanvasZoomControls`           | `components/CanvasZoomControls.tsx`                                     | 画布右下角缩放控件（缩小 / 百分比 / 放大 / 适应画布；各布局模式可附加「重新布局」），由 `CanvasGraphControls` 复用，三张关系图共用；文案由调用方经 i18n 预格式化，按钮 24×24 见 `design-language.md` §9 #21                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `graph-canvas/`（CanvasGraph） | `components/graph-canvas/`                                              | 共享 Canvas 2D 关系图引擎（`force` / `layered`），**已接入三张业务图**：`CanvasGraph`（受控选中 / 折叠 / 类型与关系组筛选 / 隐藏未连线 / `layoutMode`）、`canvasGraphModel`（可见集与折叠后代计数）、`canvasGraphSimulation`（类型环种子 + 斥力 / 弹簧 / 向心 / 阻尼 / 防重叠）、`canvasGraphLayeredLayout`（按 `parentId` / `hierarchy` 的确定性 tidy tree，根在上、父居中、折叠后重排）、`canvasGraphGeometry`（圆角矩形 / 圆 / 六边形（含物品 96×40）路径、命中、边缘裁切、箭头）、`canvasGraphRender`（DPR / 相机 / 点阵 / 发光 / LOD / 折叠徽标 / 选中同形状描边与光晕 / 边悬停焦点）、`canvasGraphEdgeHitTest`（路由后边曲线 9 点采样 / 5px 屏幕热区 / 标签遮挡 / 焦点边优先）、`canvasGraphTheme` + `useCanvasGraphTheme`（light / dark / sage / honey 与材质态探针、节点 / 类型 `chipClass` 读取 `.chip-p-*` / `.chip-m-*` 的 `--chip-base`）、`CanvasGraphControls` / `CanvasGraphLegend` 基础浮层、`canvasGraphUnlinkedLayout` / `useCanvasGraphUnlinkedZone` / `canvasGraphUnlinkedRender`（底部未连线托盘：主图下方 80px、按类型分组、节点 fixed 不可拖拽，标题带按实测文字保证最小内容宽——标题 + 计数首行、说明第二行，`hideUnlinked` 隐藏整个托盘）；关系组支持 `dash`（实线 / 虚线 / 点线）；键盘为 listbox + `aria-activedescendant`。接入：角色关系图（圆形角色 + 人物关系边，未连线托盘、无折叠，force）、势力架构图（势力圆角矩形 + 角色圆形成员，层级 / 归属 / 平级边与势力折叠，成员只读，layered）、全书关系大图（世界观 / 势力圆角矩形 + 人物圆形 + 物品六边形，四组边，世界观 / 势力折叠，筛选 / 搜索 / 详情，未连线按类型分组进托盘，force）。材质态画布透明、节点实色（§9 #47）；force 模式边线按路由后曲线绕开无关节点、同源近共线边小幅扇出（节点 > 400 或边 > 800 跳过绕行，边 > 500 跳过扇出），layered 模式不跑 reheat / 边-节点避让；三图拖拽位置经 `graphNodePositionCache` 保留到本次应用会话（切视图 / 重开不丢，重启复位），由「重新布局」恢复并清缓存；标签避让节点 / 已放置标签 / 其他边（焦点优先、非焦点放不下即省略、上限 240 / 超量跳过），悬停边时该边与两端节点高亮、其余按 `--graph-focus-opacity` 弱化，力导向斥力 / 碰撞 / 弹簧目标按疏朗布局上调；三图每条边均注入非空名称数据（层级按原始码「上级 / 下级」/ 归属「属于」/ 平级「平级」，人物取亲缘称谓或类型名，未知码兜底），标签显示门槛 / 避让 / 上限不变 |
-| `useCanvasTransform`           | `components/useCanvasTransform.ts`                                      | 旧 DOM 画布变换 hook：拖拽平移 + 滚轮 / 按钮缩放 + 适应画布；三图已改用 `CanvasGraph` 内置相机，本 hook 仅遗留组件使用，勿在新代码引入                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `useCanvasNodeDrag`            | `components/useCanvasNodeDrag.ts`                                       | 旧 DOM 画布节点拖拽 hook：4px 点击阈值、rAF 合并落点、按布局边界 clamp；三图已改用 `CanvasGraph`，本 hook 仅遗留组件使用，勿在新代码引入                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `graphEdgeGeometry`            | `pages/writer/graphEdgeGeometry.ts`                                     | 旧关系图边几何纯函数：从卡片矩形边界裁切起终点、计算箭头路径与标签锚点；三图已改用 `CanvasGraph` 内置边几何与箭头，仅遗留组件使用                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `ReadonlyField`                | `pages/writer/right/ReadonlyField.tsx`                                  | 右栏只读属性表单元格（`dt` 标签 + `dd` 值，支持跨整行 / 弱化空值 / `stacked` 标签在上变体）；须放进 `.wf-entity-detail__form` 网格，视觉复用 `wf-entity-detail__field/__label/__value`；实体总览详情、全书关系大图详情与悬停卡右栏共用                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `DetailSection`                | `pages/writer/right/DetailSection.tsx`                                  | 右栏只读详情分区：`pane-region` 软底 + 统一标题，内容由调用方以 `.wf-readonly-block` 值块承载；全书关系大图详情与 `SubtypeFieldsReadonly` 共用，不复用编辑字段块 `.wf-edit-block`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `SubtypeFieldsReadonly`        | `pages/writer/dossier/SubtypeFieldsReadonly.tsx`                        | 子类专属字段只读卡：按 `presetKey` 读取共享字段白名单，逐项隐藏空值，自定义子类显示 `customFields`；整组为空时不渲染；分区外壳用 `DetailSection`，字段落 `.wf-readonly-block` 值块                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -1346,8 +1428,8 @@ const { anchorRef, anchorProps, tooltip } = useTooltip<HTMLButtonElement>({
 
 网格的两个 CSS 自定义属性定义在 `styles/components/card-grid.css`，由 `VirtualCardGrid` 读取，调用方一般无需覆写：`--wf-card-grid-max-columns`（列数上限，默认 5）、`--wf-card-grid-sparse-max`（不足 3 张时的卡宽上限，默认 280px）。
 
-域内专用组件不进本表；三张关系图统一使用 `CanvasGraph`，旧势力架构树卡与成员卡已删除。
+域内专用组件不进本表；三张关系图统一使用 `CanvasGraph`，旧势力架构树卡与成员卡、旧画布 hook（`useCanvasTransform` / `useCanvasNodeDrag`）与 `graphEdgeGeometry` 均已删除。
 
 ---
 
-最后核对：2026-11-28
+最后核对：2026-12-16

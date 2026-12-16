@@ -77,7 +77,10 @@
    该规则对所有富文本视图（大纲 / 剧情）的 `.doc-body .ProseMirror` 生效，一处统管。
    仅暗色覆盖；亮色 / sage / honey 不受影响。无 transform（§8）。 */
 [data-theme='dark'] .doc-body .ProseMirror mark {
-  background-image: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.6));
+  background-image: linear-gradient(
+    rgb(from var(--overlay-mask) r g b / 60%),
+    rgb(from var(--overlay-mask) r g b / 60%)
+  );
 }
 
 /* ---------- 定稿（只读）正文轻提示 ----------

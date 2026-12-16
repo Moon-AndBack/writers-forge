@@ -12,7 +12,7 @@ export interface PlotEraLabels {
   bc: string
   zero: string
   ad: string
-  /** 年份单位（如 zh-CN「年」；en 为空串）。 */
+  /** 年份单位（如 zh-CN「年」、en「year」）。 */
   yearUnit: string
 }
 
@@ -31,7 +31,7 @@ export function plotEraLabels(t: TFunction<'plot'>): PlotEraLabels {
 
 /**
  * 带符号纪年 → 「纪前 N 年 / 元年 / 纪后 N 年」；`null`（未定年）回 `undatedLabel`。
- * 年份单位非空时与数字留一个空格（zh-CN「纪前 2 年」；en 单位为空 → 「BC 2」）。
+ * 年份单位非空时与数字留一个空格（zh-CN「纪前 2 年」；en「BC 2 year」）；单位为空串时不加空格。
  */
 export function plotYearLabel(
   absoluteYear: number | null,

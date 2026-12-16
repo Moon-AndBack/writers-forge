@@ -101,6 +101,9 @@ export function readSelectionChars(editor: Editor | null): number {
   return snapshot === null || snapshot.empty ? 0 : snapshot.text.length
 }
 
+/** 全文缓存：doc 不可变且结构共享，未编辑时同一引用直接命中，避免重渲染反复扫描全篇。 */
+const fullTextCache = new WeakMap<ProseMirrorNode, string>()
+
 /**
  * 整章正文（段落之间以空行分隔）。
  *
@@ -111,7 +114,11 @@ export function readSelectionChars(editor: Editor | null): number {
 export function readFullText(editor: Editor | null): string {
   if (!editor || editor.isDestroyed) return ''
   const { doc } = editor.state
-  return doc.textBetween(0, doc.content.size, '\n\n')
+  const cached = fullTextCache.get(doc)
+  if (cached !== undefined) return cached
+  const text = doc.textBetween(0, doc.content.size, '\n\n')
+  fullTextCache.set(doc, text)
+  return text
 }
 
 /** 块分隔符（与 `readFullText` 传给 `textBetween` 的实参一致）。 */

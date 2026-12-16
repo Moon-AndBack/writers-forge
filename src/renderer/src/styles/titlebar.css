@@ -158,7 +158,7 @@
    令牌默认值 = 改前的不透明底，故非材质态外观零变化；材质态由 material.css
    把同一组令牌换成 --text / 品牌派生薄雾（标题栏本身透明，薄雾让 DWM 材质透出）。
    动效边界：**hover 不做任何位移 / 缩放**（§8 约束的是卡片 hover 弹起，不是
-   按钮按压）；仅 `:active` 按下时做 0.96 轻缩，作为即时按压反馈。 */
+   按钮按压）；仅 `:active` 按下时做 `translateY(1px)`，作为即时按压反馈。 */
 .titlebar .tb-action,
 .titlebar .tb-back,
 .titlebar .tb-tool,
@@ -187,18 +187,18 @@
   background-image: none;
 }
 
-/* 按下轻缩：transition 只作用于 transform，位移不参与布局。 */
+/* 按下位移：transition 只作用于 transform，位移不参与布局。 */
 .titlebar .tb-action:active:not(:disabled),
 .titlebar .tb-back:active:not(:disabled),
 .titlebar .tb-tool:active:not(:disabled),
 .titlebar .tb-theme-icon:active:not(:disabled),
 .titlebar .tb-pane-toggle:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: translateY(1px);
 }
 
-/* ---------- 关系大图入口：专属按压缩放与开合过渡 ----------
-   仅命中 `.tb-map-toggle`，其余标题栏按钮沿用上方 0.96 / 80ms 的通用节奏。
-   按压加强到 0.94，切换全屏大图的手感更明确；过渡只涉及按压的 transform
+/* ---------- 关系大图入口：按压位移与开合过渡 ----------
+   仅命中 `.tb-map-toggle`，其余标题栏按钮沿用上方 `translateY(1px)` / 80ms 的通用节奏。
+   按压沿用 §8.8 允许的 `translateY(1px)`；过渡只涉及按压的 transform
    与打开态的背景 / 颜色（--dur-fast / --ease）。打开态背景仍取
    `.tb-tool.is-active` 的 --chrome-active，切换时平滑显色。 */
 .titlebar .tb-map-toggle {
@@ -209,7 +209,7 @@
 }
 
 .titlebar .tb-map-toggle:active:not(:disabled) {
-  transform: scale(0.94);
+  transform: translateY(1px);
 }
 
 .titlebar .tb-action:focus-visible,

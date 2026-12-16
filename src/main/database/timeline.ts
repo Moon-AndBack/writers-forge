@@ -141,11 +141,3 @@ export function migrateAllTimelines(): void {
   }
   setSetting(timelineMigratedGuardKey(), '1')
 }
-
-/** 读取当前选中时间线的 origin（回退默认）。 */
-export function getActiveOrigin(bookId: string): string {
-  const { list, activeId } = ensureTimelineList(bookId)
-  const entry = list.find((item) => item.id === activeId) ?? list[0]
-  const origin = entry?.origin ?? ''
-  return isStoredOrigin(origin) ? origin.trim() : DEFAULT_TIMELINE_ORIGIN
-}

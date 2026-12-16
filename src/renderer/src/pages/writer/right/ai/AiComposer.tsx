@@ -1,14 +1,17 @@
+import { useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { Editor } from '@tiptap/core'
 import { Textarea } from '../../../../components/ui'
 import type { SelectOption } from '../../../../components/ui'
 import { AiComposerStatus } from './AiComposerStatus'
 import { AiControls } from './AiControls'
 import { BuiltinPrompt } from './BuiltinPrompt'
-import type { AiContextNotice } from './chatRuntime'
-import type { ContextUsage } from './contextBudget'
+import type { AiConversationMessage, AiContextNotice } from './chatRuntime'
 import type { AiModelsState } from './useAiModels'
 import type { AiPanelComposerState } from './useAiPanelComposer'
 import type { BookProfileState } from './useBookProfile'
+import { readFullText } from './panelUtils'
+import { useContextUsage } from './useContextUsage'
 
 /**
  * AI 面板的统一输入区（从 `AiPanel.tsx` 抽出，控制单文件行数，AGENTS §3）。
@@ -17,12 +20,24 @@ import type { BookProfileState } from './useBookProfile'
  * 多行输入框（Enter 发送 / Shift+Enter 换行）→ 控件行（`AiControls`：模型 / 功能 /
  * 上下文 / 发送）→ 状态行（`AiComposerStatus`：字数 / 错误 / 占用）。
  *
- * 状态与请求逻辑由 `useAiPanelComposer` 持有，本组件只做受控渲染；模型列表状态与
- * 上下文占用由 `AiPanel` 传入（二者也供面板的会话 / 校对逻辑使用）。
+ * 状态与请求逻辑由 `useAiPanelComposer` 持有，本组件订阅输入草稿并做受控渲染；
+ * 模型列表状态由 `AiPanel` 传入。
  */
 export interface AiComposerProps {
   /** 输入区状态与动作（输入 / 功能 / 上下文开关 / 发送）。 */
   composer: AiPanelComposerState
+  /** 正文编辑器（携带全文占用估算）。 */
+  editor: Editor | null
+  /** 面板是否激活（上下文占用估算门控）。 */
+  active: boolean
+  /** 当前会话消息（上下文占用估算）。 */
+  messages: AiConversationMessage[]
+  /** 已被摘要覆盖的消息条数（上下文占用估算）。 */
+  summaryCovered: number
+  /** 已存摘要正文（上下文占用估算）。 */
+  summaryText: string
+  /** 当前选区文本（携带选中文本时上下文占用估算）。 */
+  selectionText: string
   /** 当前书籍的作品设定（空串时整块不渲染）。 */
   profile: BookProfileState
   /** 模型列表状态（当前模型 / 错误 / 加载 / 刷新）。 */
@@ -36,8 +51,6 @@ export interface AiComposerProps {
   generating: boolean
   /** 中止当前请求（生成中「停止」）。 */
   onAbort: () => void
-  /** 上下文占用（null = 不显示）。 */
-  usage: ContextUsage | null
   /** 是否正在整理上下文（摘要 / 截断）。 */
   compressing: boolean
   /** 上次发送因超预算被拒（null = 无）。 */
@@ -46,6 +59,12 @@ export interface AiComposerProps {
 
 export function AiComposer({
   composer,
+  editor,
+  active,
+  messages,
+  summaryCovered,
+  summaryText,
+  selectionText,
   profile,
   models,
   modelOptions,
@@ -53,11 +72,33 @@ export function AiComposer({
   modelHint,
   generating,
   onAbort,
-  usage,
   compressing,
   notice
 }: AiComposerProps) {
   const { t } = useTranslation('ai')
+  /** 输入框草稿：只在本组件订阅，按键不触发 `AiPanel` 重渲染。 */
+  const input = useSyncExternalStore(
+    composer.subscribeInput,
+    composer.getInputSnapshot,
+    composer.getInputSnapshot
+  )
+  /** 携带的上下文正文：全文读取走 `readFullText` 的 doc 级缓存，键盘重渲染不重扫全篇。 */
+  const carryContext = composer.carryFull
+    ? readFullText(editor)
+    : composer.carrySelection
+      ? selectionText
+      : ''
+  /** 上下文占用估算：草稿按防抖参与（与原 `AiPanel` 口径一致）。 */
+  const usage = useContextUsage({
+    model: models.current,
+    provider: models.provider ?? undefined,
+    messages,
+    covered: summaryCovered,
+    summaryText,
+    draft: input,
+    carryContext,
+    active
+  })
 
   return (
     <div className="ai-panel__composer">
@@ -71,7 +112,7 @@ export function AiComposer({
         className="ai-panel__input"
         size="sm"
         rows={3}
-        value={composer.input}
+        value={input}
         placeholder={t('panel.composer.placeholder')}
         aria-label={t('panel.composer.placeholder')}
         onChange={(event) => composer.setInput(event.target.value)}
@@ -89,7 +130,7 @@ export function AiComposer({
         onToggleCarryFull={() => composer.handleCarryFullChange(!composer.carryFull)}
         onToggleCarrySelection={() => composer.handleCarrySelectionChange(!composer.carrySelection)}
         generating={generating}
-        canSend={composer.canSend}
+        canSend={composer.canSendForInput(input)}
         onSend={composer.handleSend}
         onAbort={onAbort}
       />

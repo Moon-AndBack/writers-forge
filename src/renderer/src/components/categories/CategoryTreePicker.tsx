@@ -17,6 +17,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Select, Tag } from '../ui'
+import { LoadErrorState } from '../LoadErrorState'
 import type { CategoryRow } from '../../../../main/database/categories'
 import type { BookChannel } from '../../../../main/database/books'
 import '../../styles/components/category-tree-picker.css'
@@ -62,9 +63,7 @@ export function CategoryTreePicker({
   onRemove,
   onReload,
   loadError = false,
-  selectedAriaLabel,
-  loadErrorText,
-  retryText
+  selectedAriaLabel
 }: CategoryTreePickerProps) {
   const { t } = useTranslation('bookshelf')
 
@@ -180,15 +179,10 @@ export function CategoryTreePicker({
 
   return (
     <div className="ctp">
-      {loadError ? (
-        <div className="ctp-error">
-          <span>{loadErrorText}</span>
-          <button type="button" className="ctp-error__retry" onClick={onReload}>
-            {retryText}
-          </button>
-        </div>
-      ) : categories.length === 0 ? (
+      {categories.length === 0 && !loadError ? (
         <div className="ctp-loading">{t('categoryTree.loading')}</div>
+      ) : loadError && categories.length === 0 ? (
+        <LoadErrorState compact onRetry={onReload} />
       ) : (
         <div className="ctp-controls">
           <Select

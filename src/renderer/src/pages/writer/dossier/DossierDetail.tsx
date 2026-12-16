@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { EmptyState } from '../../../components/EmptyState'
+import { LoadErrorState } from '../../../components/LoadErrorState'
 import { useToast } from '../../../components/ui'
 import { useModuleLabel } from '../../../shell/activityBarModules'
 import SaveBar from '../SaveBar'
@@ -29,6 +30,10 @@ export interface DossierDetailProps {
   detail: DossierDetailData | null
   /** 选中行已定但详情尚未回填（true 时渲染空白，不渲染空态——避免切换条目闪帧）。 */
   detailPending: boolean
+  /** 当前选中行详情读取失败（无可用详情时渲染共享错误态 + 重试，而非空态 / 永久空白）。 */
+  detailLoadError: boolean
+  /** 重试当前选中行详情读取。 */
+  onRetryDetail: () => void
   /** 右栏上报的未保存改动（保存按钮禁用态；真源为本面板草稿比对）。 */
   dirty: boolean
   /** 更新（正文 / 子类字段 / 自定义键值 / 角色出生年补丁；返回值 = 是否落库成功，供「保存中」态与守卫判定）。 */
@@ -62,6 +67,8 @@ export default function DossierDetail({
   module,
   detail,
   detailPending,
+  detailLoadError,
+  onRetryDetail,
   dirty,
   onUpdate,
   onDirtyChange,
@@ -86,6 +93,11 @@ export default function DossierDetail({
   // 「选择一个条目」并让布局跳一下（`.rp-body` 已 overflow: hidden，空白帧不产生滚动条）。
   // 不使用「加载期保留上一份详情」：旧表单在过渡帧仍挂载会上报脏态，与切换守卫冲突。
   if (detailPending) return null
+
+  // 读取失败（且没有可用详情）：共享错误态 + 重试，与「无此实体 / 未选中」空态区分。
+  if (detail === null && detailLoadError) {
+    return <LoadErrorState compact onRetry={onRetryDetail} />
+  }
 
   if (detail === null) {
     return (

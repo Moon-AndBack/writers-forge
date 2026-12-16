@@ -227,11 +227,13 @@ async function refreshStoredCredentials(
   } catch (error) {
     const normalized = normalizeError(error, { fallback: 'auth_failed' })
     if (normalized.code === 'reauth_required') {
-      clearStoredCredentials()
-      log.warn('OneDrive 刷新令牌已失效，凭据已清除', {
-        code: normalized.code,
-        status: normalized.status
-      })
+      if (generation === credentialsGeneration) {
+        clearStoredCredentials()
+        log.warn('OneDrive 刷新令牌已失效，凭据已清除', {
+          code: normalized.code,
+          status: normalized.status
+        })
+      }
     }
     throw normalized
   }

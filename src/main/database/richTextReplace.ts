@@ -135,6 +135,23 @@ export function replaceInBlockJson(
 }
 
 /**
+ * 非重叠命中起点（按 `query.length` 步进，与搜索计数 / 纯文本替换同口径）。
+ * 替换结果不参与后续匹配，避免替换词包含查询词（如 林→林某）时重复命中。
+ */
+export function findNonOverlappingMatches(text: string, query: string): number[] {
+  const starts: number[] = []
+  if (query === '') return starts
+  let from = 0
+  while (true) {
+    const at = text.indexOf(query, from)
+    if (at === -1) break
+    starts.push(at)
+    from = at + query.length
+  }
+  return starts
+}
+
+/**
  * 段内**全部非重叠命中**一次替换（与 `replaceOccurrences` 同口径：按 `query.length` 步进）。
  * 任一处命中跨文本节点 → 返回 null（整段回落），避免同段一半保留格式、一半纯文本。
  */
@@ -146,15 +163,13 @@ export function replaceAllInBlockJson(
   if (query === '' || /[\r\n]/.test(replacement)) return null
   const block = parseBlock(json)
   if (block === null) return null
-  let text = blockJsonPlainText(json)
+  const text = blockJsonPlainText(json)
   if (text === null) return null
-  let from = 0
-  while (true) {
-    const at = text.indexOf(query, from)
-    if (at === -1) break
+  const starts = findNonOverlappingMatches(text, query)
+  // 按原始文本坐标从右向左应用：右侧替换不改变左侧命中的偏移，结果与纯文本替换一致。
+  for (let i = starts.length - 1; i >= 0; i -= 1) {
+    const at = starts[i]
     if (!applyReplace(block, at, at + query.length, replacement)) return null
-    text = text.slice(0, at) + replacement + text.slice(at + query.length)
-    from = at + replacement.length
   }
   return JSON.stringify(block)
 }

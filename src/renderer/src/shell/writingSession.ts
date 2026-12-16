@@ -180,7 +180,6 @@ export function useGlobalWritingSessionActivity(): void {
 
     window.addEventListener('keydown', markActive, options)
     window.addEventListener('pointerdown', markActive, options)
-    window.addEventListener('pointermove', markActive, options)
     window.addEventListener('wheel', markActive, options)
     window.addEventListener('blur', markInactive)
     window.addEventListener('focus', markActive)
@@ -189,7 +188,6 @@ export function useGlobalWritingSessionActivity(): void {
     return () => {
       window.removeEventListener('keydown', markActive, options)
       window.removeEventListener('pointerdown', markActive, options)
-      window.removeEventListener('pointermove', markActive, options)
       window.removeEventListener('wheel', markActive, options)
       window.removeEventListener('blur', markInactive)
       window.removeEventListener('focus', markActive)

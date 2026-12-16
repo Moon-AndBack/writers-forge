@@ -12,7 +12,7 @@ import { getQuotePool, randomQuoteIndex } from './quotes'
  *   的「有内容」口径不同，故谓词留在各域页面层）；
  * - **诗句**：进入空态 / 切换目标（`resetKey`）/ 停留期间每 ~10s 轮换一条 / 切换界面语言
  *   都会按当前语言池重新随机；`phase` 随轮换翻转，令 CSS 的 `animation-name` 变更以重启淡入；
- * - 只有空态存在定时器：转非空 / 卸载时清除，避免泄漏。
+ * - 仅视图可见且处于空态时存在定时器：转非空 / 隐藏 / 卸载时清除，避免后台空跑与泄漏。
  */
 const EMPTY_HINT_ROTATE_MS = 10000
 
@@ -31,7 +31,9 @@ export function useDocPlaceholder(
   /** 切换即重新随机诗句的键（章节 = chapterId；大纲 = contentId）。 */
   resetKey: number | string | null,
   /** 当前界面语言（决定诗句池）。 */
-  language: string
+  language: string,
+  /** 对应视图当前是否可见（隐藏时暂停空态诗句轮换定时器）。 */
+  visible = true
 ): DocPlaceholderState {
   // 空态判定：监听 transaction（覆盖输入 / 选区 / setContent 切换等一切状态变更）。
   const [isEmpty, setIsEmpty] = useState(true)
@@ -47,13 +49,13 @@ export function useDocPlaceholder(
     }
   }, [editor, isEmptyDoc])
 
-  // 空态提示轮换：进入空态 / 切换目标时随机一条；空状态停留期间每 ~10s 换一条。
+  // 空态提示轮换：进入空态 / 切换目标时随机一条；仅视图可见且空态停留期间每 ~10s 换一条。
   const [rotateTick, setRotateTick] = useState(0)
   useEffect(() => {
-    if (!isEmpty) return undefined
+    if (!isEmpty || !visible) return undefined
     const timer = window.setInterval(() => setRotateTick((tick) => tick + 1), EMPTY_HINT_ROTATE_MS)
     return () => window.clearInterval(timer)
-  }, [isEmpty])
+  }, [isEmpty, visible])
 
   // 当前提示：依赖 [isEmpty, resetKey, rotateTick, language] 派生——进入空态 / 换目标 /
   // 每次轮换 / 切换界面语言都会按当前语言池重新随机一条；phase 随 rotateTick 翻转。

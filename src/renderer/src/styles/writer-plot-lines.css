@@ -101,7 +101,7 @@
 }
 
 .plot-line.is-active .plot-line-actions {
-  background: color-mix(in srgb, var(--brand) 12%, var(--pane));
+  background: color-mix(in srgb, var(--brand) var(--select-tint), var(--pane));
 }
 
 .plot-line:hover .plot-line-actions,

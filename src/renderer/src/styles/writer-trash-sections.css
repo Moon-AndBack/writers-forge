@@ -97,7 +97,7 @@
 }
 
 .trash-view--sections .trash-row.is-selected {
-  background: color-mix(in srgb, var(--brand) 12%, var(--soft-solid));
+  background: color-mix(in srgb, var(--brand) var(--select-tint), var(--soft-solid));
 }
 
 /* 选中行 hover 回落中性控件底，避免品牌底与悬停底叠加成第三种颜色。 */
@@ -110,9 +110,9 @@
   background: var(--control-on-soft);
 }
 
-/* 三卡选中行：操作组底色与选中行同口径（卡底 --soft-solid 混品牌 12%）。 */
+/* 三卡选中行：操作组底色与选中行同口径（卡底 --soft-solid 混品牌 `--select-tint`）。 */
 .trash-view--sections .trash-row.is-selected .trash-row-actions {
-  background: color-mix(in srgb, var(--brand) 12%, var(--soft-solid));
+  background: color-mix(in srgb, var(--brand) var(--select-tint), var(--soft-solid));
 }
 
 /* 三卡选中行 hover：回退软底控件令牌，避免品牌底与悬停底叠加。 */

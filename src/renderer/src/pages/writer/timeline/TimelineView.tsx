@@ -106,6 +106,8 @@ export default function TimelineView({
   const [createOpen, setCreateOpen] = useState(false)
 
   useEffect(() => {
+    // 父层已传入 origin 时跳过自身 settings 读取（保留无 origin 时的自读兜底）。
+    if (origin !== undefined) return undefined
     let cancelled = false
     void Promise.all([
       window.api?.settings.get(timelineListKey(bookId)),

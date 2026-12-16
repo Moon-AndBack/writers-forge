@@ -127,11 +127,6 @@ export function resolveTypography(value: unknown): TypographyState {
   }
 }
 
-/** 弹窗内「当前项」选中判断：值匹配即选中（含全档弹窗共用）。 */
-export function isOptionSelected(value: string, current: string): boolean {
-  return value === current
-}
-
 interface TypographyContextValue {
   /** 当前排版 / 缩放（值域即 CSS 变量字面值）。 */
   typography: TypographyState

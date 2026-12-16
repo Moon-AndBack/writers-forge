@@ -172,6 +172,6 @@
 }
 
 .dossier-rel-remove:hover {
-  color: #fff;
+  color: var(--on-danger);
   background: var(--danger);
 }

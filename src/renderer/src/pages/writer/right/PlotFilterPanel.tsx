@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
+import { LoadErrorState } from '../../../components/LoadErrorState'
 import { Select } from '../../../components/ui'
 import { POPOVER_HIDE_DELAY, POPOVER_SHOW_DELAY } from '../../../components/popoverTiming'
 import { HoverCard } from '../entities/HoverCard'
@@ -52,6 +53,12 @@ export interface PlotFilterPanelProps {
   activeLineId: number | null
   /** 归属书 id（实体胶囊按书匹配；空串 = 不匹配）。 */
   bookId: string
+  /** 是否为当前可见页签（非活动时不渲染卡片 / 不测量）。 */
+  active?: boolean
+  /** 剧情 + 时间线加载态 / 读取失败 / 重试入口（无数据时三态：loading → error → empty）。 */
+  loading?: boolean
+  loadError?: unknown | null
+  onRetry?: () => void
 }
 
 /**
@@ -77,11 +84,16 @@ export function PlotFilterPanel({
   timelines,
   activeTimelineId,
   activeLineId,
-  bookId
+  bookId,
+  active = true,
+  loading = false,
+  loadError = null,
+  onRetry = NOOP
 }: PlotFilterPanelProps): ReactElement {
   const { t } = useTranslation('writer')
   const { t: tPlot } = useTranslation('plot')
   const { t: tTimeline } = useTranslation('timeline')
+  const { t: tCommon } = useTranslation('common')
 
   const eraLabels = useMemo<PlotEraLabels>(() => plotEraLabels(tPlot), [tPlot])
 
@@ -149,8 +161,8 @@ export function PlotFilterPanel({
     [filteredLines]
   )
 
-  // 胶囊容量签名：按时间轴根的内容列实际可用宽测量，变化时触发重测。
-  const layoutKey = useSceneContentWidth(timelineRef, filteredScenes.length > 0)
+  // 胶囊容量签名：按时间轴根的内容列实际可用宽测量，变化时触发重测；非活动页签不测量。
+  const layoutKey = useSceneContentWidth(timelineRef, active && filteredScenes.length > 0)
 
   const timelineOptions = useMemo(
     () =>
@@ -241,6 +253,14 @@ export function PlotFilterPanel({
     }, HOVER_HIDE_DELAY)
   }, [clearHideTimer, clearShowTimer])
 
+  // 非活动页签跳过卡片渲染与布局测量（状态 hooks 保留，切回不丢筛选选择）。
+  if (!active) return <div className="rp-panel" />
+
+  // 三态（§8.6 loading → error → empty → content）：已有数据时读取错误不替换内容。
+  const hasData = lines.length > 0 || scenes.length > 0 || timelines.length > 0
+  const showLoading = loading && !hasData
+  const showError = !showLoading && loadError !== null && !hasData
+
   /** 单张只读场景卡（外层行负责时间列 / 圆点；单线与全线两分支共用）。
    * `line` 仅在跨线聚合（全线模式）传入，单线模式保持裸标题零视觉回归。 */
   const renderSceneCard = (scene: PlotSceneRow, line: PlotLineRow | null): ReactElement => (
@@ -283,7 +303,11 @@ export function PlotFilterPanel({
 
       {/* 只读时间轴：占满剩余高度，内部纵向滚动；结构与中栏 `.plot-timeline` 一致。 */}
       <div className="pane-region rp-card rp-card--list">
-        {filteredLines.length === 0 ? (
+        {showLoading ? (
+          <div className="rp-list-empty">{tCommon('loading')}</div>
+        ) : showError ? (
+          <LoadErrorState compact onRetry={onRetry} />
+        ) : filteredLines.length === 0 ? (
           <div className="rp-list-empty">{t('rightPlot.lineEmpty')}</div>
         ) : filteredScenes.length === 0 ? (
           <div className="rp-list-empty">{t('rightPlot.filterEmpty')}</div>

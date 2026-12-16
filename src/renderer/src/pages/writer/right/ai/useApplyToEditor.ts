@@ -14,8 +14,8 @@ import type { AiConversationMessage } from './chatRuntime'
  * 四条规则：
  * - **选区跟消息走**：每条 assistant 消息带一份发送瞬间的快照（仅内存），
  *   回插优先用它，避免所有回复共用面板里唯一的 `selectionRef` 被下一次发送覆盖；
- * - **替换前校验原文**：位置合法不代表内容没变——发送后正文可能被编辑，偏移会指向
- *   别的句子；`doc.textBetween` 与快照原文不一致时提示重新选择，不盲写；
+ * - **替换 / 插入前校验原文**：位置合法不代表内容没变——发送后正文可能被编辑，偏移会指向
+ *   别的句子 / 段落；`doc.textBetween` 与快照原文不一致时提示重新选择，不盲写；
  * - **全选归一化**：Ctrl+A 的 `AllSelection` 是 `[0, size]`，快照在捕获与回插时都
  *   收敛到文本选区合法区间 `[1, size - 1]`（空文档 / 单空段无可替换范围）。
  * - **插入落点**：携带全文 → 全文末尾；有选区快照 → 选区之后；否则当前光标
@@ -140,13 +140,28 @@ export function useApplyToEditor(input: UseApplyToEditorInput): ApplyToEditor {
       // 落点优先级：携带全文 → 全文末尾；有选区 → 选区之后；否则当前光标。
       // 携带全文时编辑器里通常只是折叠光标，按光标插会把续写塞进段落中间。
       const carryFull = message.selection?.carryFull === true
-      const position = carryFull
-        ? docSize <= 2
-          ? 1
-          : docSize - 1
-        : snapshot !== null && !snapshot.empty
-          ? snapshot.to
-          : editor.state.selection.to
+      let position: number
+      if (carryFull) {
+        position = docSize <= 2 ? 1 : docSize - 1
+      } else if (snapshot !== null && !snapshot.empty) {
+        const { from, to } = snapshot
+        // 位置合法不代表原文还在：发送后正文可能被编辑，偏移已指向别的段落。
+        if (
+          docSize <= 2 ||
+          !Number.isInteger(from) ||
+          !Number.isInteger(to) ||
+          from < 1 ||
+          to < from ||
+          to > docSize - 1 ||
+          editor.state.doc.textBetween(from, to, '\n') !== snapshot.text
+        ) {
+          showToast(t('panel.apply.staleSelection'))
+          return
+        }
+        position = to
+      } else {
+        position = editor.state.selection.to
+      }
       if (!Number.isInteger(position) || position < 0 || position > docSize) {
         showToast(t('panel.apply.staleSelection'))
         return

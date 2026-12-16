@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { EntityMatch } from '../../../../../preload/types/entities'
 import type { WorldEntityType } from '../../../../../preload/types/worldEntity'
 import { ParagraphMatchCache } from '../entities/paragraphMatchCache'
+import { runEntityMatchPipeline } from '../entities/runEntityMatchPipeline'
 import type { ForeshadowRow } from './foreshadowTree'
 
 /** 单张卡「相关实体」条目（胶囊渲染所需最小字段）。 */
@@ -96,60 +97,28 @@ export function useForeshadowEntityMatches(
     }
     if (textsByRow.size === 0) return
 
-    /** 用「文本 → 匹配结果」组装每行胶囊并写回（调用前已确认 seq 仍为最新）。 */
-    const commit = (results: ReadonlyMap<string, EntityMatch[]>): void => {
-      if (seq !== seqRef.current) return
-      const next = new Map<number, ForeshadowEntityChip[]>()
-      for (const [rowId, texts] of textsByRow) {
-        const merged: EntityMatch[] = []
-        for (const text of texts) {
-          const matches = results.get(text)
-          if (matches !== undefined) merged.push(...matches)
+    runEntityMatchPipeline<EntityMatch>({
+      bookId,
+      uniqueTexts,
+      cache: matchCache,
+      adaptMatches: (matches) => matches,
+      isCurrent: () => seq === seqRef.current,
+      onResults: (results) => {
+        const next = new Map<number, ForeshadowEntityChip[]>()
+        for (const [rowId, texts] of textsByRow) {
+          const merged: EntityMatch[] = []
+          for (const text of texts) {
+            const matches = results.get(text)
+            if (matches !== undefined) merged.push(...matches)
+          }
+          const chips = dedupeByEntityId(merged)
+          // 该行四段都没有命中实体：不写入 Map，卡片侧按「无实体不渲染」处理。
+          if (chips.length > 0) next.set(rowId, chips)
         }
-        const chips = dedupeByEntityId(merged)
-        // 该行四段都没有命中实体：不写入 Map，卡片侧按「无实体不渲染」处理。
-        if (chips.length > 0) next.set(rowId, chips)
-      }
-      setState({ bookId, map: next })
-    }
-
-    /** 先查缓存，只把未命中的文本交给批量通道。 */
-    const runWithRevision = (revision: string): void => {
-      if (seq !== seqRef.current) return
-      const results = new Map<string, EntityMatch[]>()
-      const missing: string[] = []
-      for (const text of uniqueTexts) {
-        const cached = matchCache.get(bookId, revision, text)
-        if (cached !== undefined) results.set(text, cached)
-        else missing.push(text)
-      }
-      if (missing.length === 0) {
-        commit(results)
-        return
-      }
-      void window.api.entities
-        .matchMany(bookId, missing)
-        .then((batches) => {
-          if (seq !== seqRef.current) return
-          batches.forEach((matches, index) => {
-            const text = missing[index]
-            if (text === undefined) return
-            matchCache.set(bookId, revision, text, matches)
-            results.set(text, matches)
-          })
-          commit(results)
-        })
-        .catch(() => {
-          if (seq === seqRef.current) setState({ bookId, map: EMPTY })
-        })
-    }
-
-    void window.api.entities
-      .revision(bookId)
-      .then(runWithRevision)
-      .catch(() => {
-        if (seq === seqRef.current) setState({ bookId, map: EMPTY })
-      })
+        setState({ bookId, map: next })
+      },
+      onError: () => setState({ bookId, map: EMPTY })
+    })
   }, [bookId, rows])
 
   // 卸载清理：递增序号使在途响应作废（避免卸载后写回）。

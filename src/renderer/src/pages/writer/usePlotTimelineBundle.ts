@@ -7,6 +7,7 @@
  * `showRightPane` 传入；数据与选中口径仍由 `usePlotWorkspace` 持有，此处只做包装，不改行为。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { WriterModule } from '../../shell/activityBarModules'
 import type { PlotSceneRow } from './plot/plotTree'
 import type { PlotWorkspace } from './plot/usePlotWorkspace'
 
@@ -36,12 +37,15 @@ export function usePlotTimelineBundle(
   plot: PlotWorkspace,
   activeTimelineId: string | null,
   rightPaneHidden: boolean,
-  showRightPane: () => void
+  showRightPane: () => void,
+  flushModule: (module: WriterModule) => Promise<boolean>
 ): PlotTimelineBundle {
   const { scenes, selectScene } = plot
 
   // 时间线选中项（默认起点；null 保留给「场景被删 / 显式清空」等边界）。
   const [timelineSelection, setTimelineSelection] = useState<TimelineSelection>('origin')
+  // 选中切换请求序号：异步补存期间又发起新选中时，丢弃迟到的旧切换。
+  const selectionRequestRef = useRef(0)
   const timelineOriginSelected = timelineSelection === 'origin'
   // 时间线选中场景行：仅 number 时查找（起点 / 未选中不解析；被删除后回退 null）。
   const timelineScene = useMemo(
@@ -60,7 +64,10 @@ export function usePlotTimelineBundle(
     if (activeTimelineId === null) return
     const prev = prevTimelineIdRef.current
     prevTimelineIdRef.current = activeTimelineId
-    if (prev !== null && prev !== activeTimelineId) setTimelineSelection('origin')
+    if (prev !== null && prev !== activeTimelineId) {
+      selectionRequestRef.current += 1
+      setTimelineSelection('origin')
+    }
   }, [activeTimelineId])
 
   const onSelectPlotScene = useCallback(
@@ -72,16 +79,23 @@ export function usePlotTimelineBundle(
   )
 
   const onSelectTimelineOrigin = useCallback((): void => {
+    selectionRequestRef.current += 1
     setTimelineSelection('origin')
     if (rightPaneHidden) showRightPane()
   }, [rightPaneHidden, showRightPane])
 
   const onSelectTimelineScene = useCallback(
     (id: number): void => {
-      setTimelineSelection(id)
-      if (rightPaneHidden) showRightPane()
+      const request = selectionRequestRef.current + 1
+      selectionRequestRef.current = request
+      // 切到场景卡会卸载右栏起点编辑卡：先补存起点草稿，再切换选中。
+      void flushModule('timeline').then(() => {
+        if (selectionRequestRef.current !== request) return
+        setTimelineSelection(id)
+        if (rightPaneHidden) showRightPane()
+      })
     },
-    [rightPaneHidden, showRightPane]
+    [flushModule, rightPaneHidden, showRightPane]
   )
 
   return {

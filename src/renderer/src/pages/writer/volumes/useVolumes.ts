@@ -6,6 +6,9 @@ import type { CreateVolumeInput, VolumeRow } from '../chapters/chapterTree'
 /** 共享卷源加载 / 写操作日志（转发至主进程落盘）。 */
 const log = createLogger('useVolumes')
 
+/** 稳定空数组（换书 / 未加载时复用，避免每次渲染新建引用）。 */
+const EMPTY_VOLUMES: VolumeRow[] = []
+
 export type { CreateVolumeInput }
 
 /**
@@ -41,59 +44,73 @@ export interface VolumesStore {
  * 读：挂载 / `bookId` 变化时拉取；无 Electron API 或空 bookId 时置空。
  * 写：增删改 / 排序成功后统一 reload，保证两页写后同步可见。
  */
-export function useVolumes(bookId: string): VolumesStore {
-  const [volumes, setVolumes] = useState<VolumeRow[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<unknown | null>(null)
+export function useVolumes(bookId: string, enabled = true): VolumesStore {
+  // 按书打标的数据态：换书后旧书数据自然失效；`bookId` 记录已加载 / 尝试加载的书，供保活跳过重复请求。
+  const [state, setState] = useState<{
+    bookId: string | null
+    volumes: VolumeRow[]
+    loading: boolean
+    loadError: unknown | null
+  }>({ bookId: null, volumes: EMPTY_VOLUMES, loading: true, loadError: null })
+
+  const sameBook = state.bookId === bookId
+  const volumes = sameBook ? state.volumes : EMPTY_VOLUMES
+  const loading = sameBook ? state.loading : true
+  const loadError = sameBook ? state.loadError : null
 
   const reload = useCallback(async (): Promise<void> => {
     const api = window.api?.chapters
     if (!api || bookId === '') {
-      setVolumes([])
-      setLoadError(null)
-      setLoading(false)
+      setState({ bookId, volumes: EMPTY_VOLUMES, loading: false, loadError: null })
       return
     }
     try {
-      setVolumes(await api.listVolumes(bookId))
-      setLoadError(null)
+      const next = await api.listVolumes(bookId)
+      setState({ bookId, volumes: next, loading: false, loadError: null })
     } catch (error) {
       log.warn('卷列表加载失败', error)
-      setLoadError(error)
-    } finally {
-      setLoading(false)
+      setState((prev) => ({
+        bookId,
+        volumes: prev.bookId === bookId ? prev.volumes : EMPTY_VOLUMES,
+        loading: false,
+        loadError: error
+      }))
     }
   }, [bookId])
 
   useEffect(() => {
+    // 未启用且当前书从未加载：不发请求（loading 派生为 true）；已为当前书加载过则保活。
+    if (!enabled || state.bookId === bookId) return undefined
     let active = true
     void (async () => {
       const api = window.api?.chapters
       if (!api || bookId === '') {
         if (active) {
-          setVolumes([])
-          setLoadError(null)
-          setLoading(false)
+          setState({ bookId, volumes: EMPTY_VOLUMES, loading: false, loadError: null })
         }
         return
       }
       try {
         const next = await api.listVolumes(bookId)
         if (active) {
-          setVolumes(next)
-          setLoadError(null)
+          setState({ bookId, volumes: next, loading: false, loadError: null })
         }
       } catch (error) {
         log.warn('卷列表加载失败', error)
-        if (active) setLoadError(error)
-      } finally {
-        if (active) setLoading(false)
+        if (active) {
+          setState((prev) => ({
+            bookId,
+            volumes: prev.bookId === bookId ? prev.volumes : EMPTY_VOLUMES,
+            loading: false,
+            loadError: error
+          }))
+        }
       }
     })()
     return () => {
       active = false
     }
-  }, [bookId])
+  }, [bookId, enabled, state.bookId])
 
   const createVolume = useCallback(
     async (input?: CreateVolumeInput): Promise<VolumeRow | null> => {

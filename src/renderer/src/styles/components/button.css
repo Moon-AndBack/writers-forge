@@ -66,7 +66,7 @@
 
 /* ---------- 变体 ---------- */
 .wf-btn--primary {
-  color: #fff;
+  color: var(--on-brand);
   background: linear-gradient(135deg, var(--brand), var(--brand-2));
   box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--brand) 90%, transparent);
 }
@@ -102,7 +102,7 @@
 }
 
 .wf-btn--danger {
-  color: #fff;
+  color: var(--on-danger);
   background: var(--danger);
 }
 .wf-btn--danger:hover:not(:disabled) {

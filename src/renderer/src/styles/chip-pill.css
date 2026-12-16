@@ -48,12 +48,15 @@
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--chip-fg, currentColor) 40%, transparent);
 }
 
-/* 高亮态：与 hover 同口径不改底色 / 文字色，只把描边与外环加粗一档以示选中。 */
+/* 高亮态：按 §8.5 选中态公式（品牌底 + 品牌文字 600），不使用描边 / 外环。 */
 .chip-pill.is-active,
 .dossier-card__chip.is-active,
 .dossier-card__type.is-active {
-  border-color: var(--chip-fg, currentColor);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--chip-fg, currentColor) 45%, transparent);
+  color: var(--brand);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--brand) var(--select-tint), var(--pane));
+  border-color: transparent;
+  box-shadow: none;
 }
 
 /* 中性兜底：无实体语义的标签（如「+N」、自由输入 chip）以正文色作基色，

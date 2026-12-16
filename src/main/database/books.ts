@@ -2,6 +2,7 @@ import Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
 import { logger } from '../logger'
 import { getDb } from './index'
+import { invalidateChapterSearchCache } from './chapterSearch'
 import { ensurePresetSubtypes } from './worldSubtypes'
 import { deleteSetting, setSetting } from './settings'
 import { DEFAULT_COVER_COLOR } from '../../shared/coverColors'
@@ -310,7 +311,7 @@ export function deleteBook(id: string): boolean {
   // **同一事务**，顺序为「先删 books（子表按 FK 级联）→ 再清 settings」。任一步失败整体回滚，
   // 不会出现「settings 已删、书还在」的中间态。
   // settings 清理保持无条件执行（书不存在时仍顺带清孤儿键），与原实现的返回语义一致。
-  return db.transaction((): boolean => {
+  const deleted = db.transaction((): boolean => {
     const result = db.prepare('DELETE FROM books WHERE id = ?').run(id)
     // settings 键无 FK：清该书时间线列表 / 选中键，避免 books 行删除后留下孤儿键。
     deleteSetting(timelineListKey(id))
@@ -320,17 +321,7 @@ export function deleteBook(id: string): boolean {
     deleteSetting(`worldEntities:seeded:${id}`)
     return Number(result.changes) > 0
   })()
-}
-
-/**
- * 书籍种子（教学书机制）：教学书「Writer's Forge · 使用指南」由 `chapterSeed.ts` 的
- * `resetChapterDataOnce` 灌入（固定 id `guide`，含卷 / 章 / 大纲 / 正文）。
- * 本函数**不再**插入任何样例书：首次启动 = 空库 → 教学书重建流程建立唯一书籍；
- * 二次启动（标记已置位）→ books 表不动，尊重用户删书 / 建书的结果。
- * 保留空实现与调用点，保证 `database/index.ts` 装配顺序不动、幂等语义延续。
- */
-
-/** 建表后调用：维持既有调用点（当前无书籍种子；教学书由章节种子流程负责）。 */
-export function seedBooksIfEmpty(): void {
-  // 教学书由 resetChapterDataOnce 灌入（见 chapterSeed.ts 文件头注释）；此处故意为空。
+  // 删书经外键级联删除章节与段落：成功后失效章节搜索缓存，避免同 id 重建（如恢复教学书）命中旧结果。
+  if (deleted) invalidateChapterSearchCache()
+  return deleted
 }

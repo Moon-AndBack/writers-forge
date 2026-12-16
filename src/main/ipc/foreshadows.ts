@@ -31,11 +31,12 @@ import {
   listForeshadowsByRecoverAnchorOutlineItem,
   type ForeshadowAnchorHit
 } from '../database/foreshadowsQuery'
+import { createSanitizedIpcError } from './sanitizedError'
 
 /** 伏笔域日志 scope。 */
 const log = logger.scope('foreshadow')
 
-/** 写操作包装：执行数据库写并统一记录成功（debug）/ 失败（error）；失败原样抛出。 */
+/** 写操作包装：执行数据库写并统一记录成功（debug）/ 失败（error）；失败抛脱敏异常。 */
 function runWrite<T>(channel: string, context: Record<string, unknown>, fn: () => T): T {
   try {
     const result = fn()
@@ -43,7 +44,7 @@ function runWrite<T>(channel: string, context: Record<string, unknown>, fn: () =
     return result
   } catch (error) {
     log.error(`${channel} 失败`, { ...context, error })
-    throw error
+    throw createSanitizedIpcError()
   }
 }
 
@@ -237,7 +238,7 @@ function resolveAnchorHits(chapterId: unknown, outlineItemId: unknown): Foreshad
  * 两个埋点槽位**语义固定**：`anchor` = 正文埋点（`body_*`，只收章节锚点）、
  * `anchor2` = 大纲埋点（`outline_*`，只收大纲条目锚点）；跨类型入参在消毒层即拒绝。
  *
- * 通道 → 入参 / 出参（非法入参一律回退安全默认，不抛异常；数据层校验失败抛错原样上抛）：
+ * 通道 → 入参 / 出参（非法入参一律回退安全默认，不抛异常；数据层失败记录日志后抛固定脱敏错误）：
  * - foreshadow:list         (bookId: string)                       → ForeshadowRow[]（`updated_at DESC`）
  * - foreshadow:get          (id: number)                           → ForeshadowRow | null
  * - foreshadow:create       (bookId: string, payload: { title, description?, descriptionJson?,

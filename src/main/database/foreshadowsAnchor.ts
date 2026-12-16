@@ -35,7 +35,7 @@ function toOptionalIndex(value: unknown): number | null {
 
 /**
  * 归一化并校验锚点：目标章 / 大纲条目须存在且属于同一本书（外键之外的书域约束）。
- * 非法锚点抛错，由 IPC `runWrite` 记录并原样上抛。`label` 仅用于错误文案区分
+ * 非法锚点抛错，由 IPC `runWrite` 记录并统一抛 `createSanitizedIpcError()` 脱敏错误。`label` 仅用于错误文案区分
  * 正文埋点 / 大纲埋点 / 回收点（校验逻辑完全一致）。
  */
 export function normalizeAnchor(

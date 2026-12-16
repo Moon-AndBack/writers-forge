@@ -3,8 +3,11 @@ import { logger } from '../logger'
 import { invalidateChapterSearchCache } from '../database/chapterSearch'
 import { markChapterContentChanged } from '../database/chapterContentVersion'
 import { getParagraphs, saveParagraphs } from '../database/paragraphs'
+import { isValidRichTextJson } from '../database/richText'
 import { recordDailyDelta } from '../database/stats'
+import { RICH_TEXT_JSON_MAX_CHARS } from '../../shared/wordCount'
 import { MAX_DOC_CHARS, docEffectiveChars } from './docLimit'
+import { createSanitizedIpcError } from './sanitizedError'
 import {
   CHAPTER_STATUSES,
   bookChapterStats,
@@ -45,7 +48,7 @@ const log = logger.scope('chapters')
 
 /**
  * 写操作包装：执行数据库写并统一记录成功（debug）/ 失败（error）。
- * 失败时原样抛出，不改变现有 IPC 语义。
+ * 失败时记录原始异常并抛固定脱敏错误，不向渲染层外泄内部信息。
  */
 function runWrite<T>(channel: string, context: Record<string, unknown>, fn: () => T): T {
   try {
@@ -56,7 +59,7 @@ function runWrite<T>(channel: string, context: Record<string, unknown>, fn: () =
     return result
   } catch (error) {
     log.error(`${channel} 失败`, { ...context, error })
-    throw error
+    throw createSanitizedIpcError()
   }
 }
 
@@ -146,9 +149,20 @@ function isRenameChapterPatch(value: unknown): value is RenameChapterPatch {
   return true
 }
 
+/** 校验段落 `contentJson`：缺省或 null = 纯文本段；非空须为不超过上限的合法 JSON 串。 */
+function isParagraphContentJson(value: unknown): boolean {
+  if (value === undefined || value === null) return true
+  return (
+    typeof value === 'string' &&
+    value.length <= RICH_TEXT_JSON_MAX_CHARS &&
+    isValidRichTextJson(value)
+  )
+}
+
 /**
  * 校验段落写入项：`text` 必为 string；`contentJson` 缺省或 null = 纯文本段，
- * 非空须为 string（JSON 合法性由渲染层序列化保证，读侧另有损坏降级）。
+ * 非空须为 string，且字符数不超过 `RICH_TEXT_JSON_MAX_CHARS`、为合法 JSON
+ * （与伏笔 / 灵感入参同口径；超限 / 非法整包拒绝）。
  */
 function isParagraphInputArray(
   value: unknown
@@ -160,9 +174,7 @@ function isParagraphInputArray(
         typeof item === 'object' &&
         item !== null &&
         typeof (item as { text?: unknown }).text === 'string' &&
-        ((item as { contentJson?: unknown }).contentJson === undefined ||
-          (item as { contentJson?: unknown }).contentJson === null ||
-          typeof (item as { contentJson?: unknown }).contentJson === 'string')
+        isParagraphContentJson((item as { contentJson?: unknown }).contentJson)
     )
   )
 }
@@ -170,7 +182,7 @@ function isParagraphInputArray(
 /**
  * 章节域 IPC（v2）：通道前缀 `chapters:`。
  *
- * 通道 → 入参 / 出参（非法入参一律回退安全默认，不抛异常；数据层校验失败抛错原样上抛）：
+ * 通道 → 入参 / 出参（非法入参一律回退安全默认，不抛异常；数据层失败记录日志后抛固定脱敏错误）：
  * - chapters:listVolumes      (bookId: string)                → VolumeRow[]（未删除；附 numberIndex）
  * - chapters:list             (bookId: string)                → ChapterRow[]（未删除，组内 pin 段序；附 numberIndex）
  * - chapters:createVolume     (bookId: string, input: { kind?: 'custom'|'normal', title?: string }) → VolumeRow | null
@@ -190,7 +202,7 @@ function isParagraphInputArray(
  * - chapters:move             (id: number, volumeId: number)  → boolean（跨卷；volumeId 必填）
  * - chapters:getParagraphs    (chapterId: number)             → ParagraphRow[]（非法入参回退 []）
  * - chapters:saveParagraphs   (chapterId: number, paragraphs: { text, contentJson? }[]) → { ok, count? }
- *     （超单篇上限 / 入参非法 / 章不存在 → { ok: false }）
+ *     （超单篇上限 / contentJson 超限或非法 JSON / 入参非法 / 章不存在 → { ok: false }）
  * - chapters:stats            (bookId: string)                → ChapterStats（排除软删；非法 → {0,0}）
  * - chapters:nextVolumeTitle  (bookId: string)                → string（下一个默认卷名）
  * - chapters:nextChapterTitle (bookId: string, volumeId)      → string（下一个默认章名；达上限返回空串）
@@ -305,15 +317,24 @@ export function registerChaptersIpc(): void {
       // 字数只看 text（marks 为格式 JSON，不参与统计）。
       const before = docEffectiveChars(getParagraphs(chapterId).map((row) => row.text))
       const count = saveParagraphs(chapterId, paragraphs)
-      // 正文已成功落库：递增该章内容版本，供实体登场索引增量重扫（见 chapterContentVersion.ts）。
-      markChapterContentChanged(chapterId)
-      const delta = recordDailyDelta(
-        before,
-        paragraphs.map((item) => item.text)
-      )
-      // 正文变更后失效章节搜索缓存（下次搜索重扫）。
-      invalidateChapterSearchCache()
-      log.debug('chapters:saveParagraphs 成功', { chapterId, count, delta })
+      // 正文已成功落库：以下统计 / 版本 / 缓存属副作用，失败只记日志，不推翻保存结果。
+      try {
+        // 正文变更后失效章节搜索缓存（下次搜索重扫）。
+        invalidateChapterSearchCache()
+        // 递增该章内容版本，供实体登场索引增量重扫（见 chapterContentVersion.ts）。
+        markChapterContentChanged(chapterId)
+        const delta = recordDailyDelta(
+          before,
+          paragraphs.map((item) => item.text)
+        )
+        log.debug('chapters:saveParagraphs 成功', { chapterId, count, delta })
+      } catch (error) {
+        log.warn('chapters:saveParagraphs 副作用失败（正文已保存）', {
+          chapterId,
+          count,
+          error
+        })
+      }
       return { ok: true, count }
     } catch (error) {
       // 章不存在（外键失败）等情况：返回失败标记，不向渲染层抛异常。

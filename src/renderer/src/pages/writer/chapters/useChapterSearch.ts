@@ -35,6 +35,8 @@ export interface UseChapterSearchOptions {
   beforeReplace: () => Promise<void>
   /** 替换后：若当前章被改，重载该章内容。 */
   afterReplace: (chapterIds: number[]) => Promise<void>
+  /** 搜索浮窗是否打开（关闭时取消在途首页搜索，重开时重新触发；默认 true）。 */
+  open?: boolean
 }
 
 export interface ChapterSearchController {
@@ -55,8 +57,6 @@ export interface ChapterSearchController {
   setScope: (scope: ChapterSearchScope) => void
   /** 加载下一页。 */
   loadMore: () => void
-  /** 立即重新搜索（保持已加载条数）。 */
-  refresh: () => void
   /** 点击结果行：跳到该章并定位。 */
   requestJump: (hit: ChapterSearchHit) => void
   /** 替换单条命中。 */
@@ -75,7 +75,15 @@ export interface ChapterSearchController {
  * - **跳转**：切换选中章（跨章）并触发 `onLocate`（含按段落 idx 估算定位 / 选中）。
  */
 export function useChapterSearch(options: UseChapterSearchOptions): ChapterSearchController {
-  const { bookId, chapterId, onSelectChapter, onLocate, beforeReplace, afterReplace } = options
+  const {
+    bookId,
+    chapterId,
+    onSelectChapter,
+    onLocate,
+    beforeReplace,
+    afterReplace,
+    open = true
+  } = options
   const { t } = useTranslation('chapters')
 
   const [query, setQuery] = useState('')
@@ -94,6 +102,10 @@ export function useChapterSearch(options: UseChapterSearchOptions): ChapterSearc
 
   // 过期响应丢弃：仅最新 seq 的响应可写状态。
   const seqRef = useRef(0)
+  // 当前在途请求类型：取消只针对首页搜索，不取消 loadMore 在途分页。
+  const activeRequestRef = useRef<{ seq: number; kind: 'search' | 'loadMore' } | null>(null)
+  // 关闭浮窗时确实取消了在途首页搜索 → 重开后重新触发一次（已有结果 / loadMore 不重搜）。
+  const restartOnOpenRef = useRef(false)
   // 回调经 ref 保鲜，避免 effect / callback 依赖变化。
   const locateRef = useRef(onLocate)
   const selectRef = useRef(onSelectChapter)
@@ -108,13 +120,23 @@ export function useChapterSearch(options: UseChapterSearchOptions): ChapterSearc
 
   const scopeChapterId = scope === 'chapter' ? chapterId : null
 
+  /** 取消在途首页搜索（不取消 loadMore 分页）；兼容未暴露 cancelSearch 的旧 preload。 */
+  const cancelPendingSearch = useCallback((): void => {
+    const api = window.api?.chapters
+    if (bookId === '' || !api) return
+    if (activeRequestRef.current?.kind === 'loadMore') return
+    api.cancelSearch?.(bookId)
+  }, [bookId])
+
   /** 执行一次搜索（append = 追加下一页）；返回本次取到的命中（供替换后定位）。 */
   const runSearch = useCallback(
     async (offset: number, append: boolean): Promise<ChapterSearchHit[]> => {
       const api = window.api?.chapters
       const trimmed = query.trim()
       if (!api || bookId === '' || trimmed === '') {
+        cancelPendingSearch()
         seqRef.current += 1
+        activeRequestRef.current = null
         setItems([])
         setTotal(0)
         setHasMore(false)
@@ -124,6 +146,8 @@ export function useChapterSearch(options: UseChapterSearchOptions): ChapterSearc
         return []
       }
       const seq = ++seqRef.current
+      const request = { seq, kind: append ? ('loadMore' as const) : ('search' as const) }
+      activeRequestRef.current = request
       setLoading(true)
       setError(null)
       try {
@@ -135,6 +159,7 @@ export function useChapterSearch(options: UseChapterSearchOptions): ChapterSearc
           limit: PAGE_SIZE
         })
         if (seq !== seqRef.current) return []
+        if (page.cancelled) return []
         setItems((prev) => (append ? [...prev, ...page.items] : page.items))
         setTotal(page.total)
         setHasMore(page.hasMore)
@@ -147,17 +172,21 @@ export function useChapterSearch(options: UseChapterSearchOptions): ChapterSearc
         if (!append) setItems([])
         return []
       } finally {
+        if (activeRequestRef.current === request) activeRequestRef.current = null
         if (seq === seqRef.current) setLoading(false)
       }
     },
-    [bookId, query, scope, scopeChapterId, t]
+    [bookId, query, scope, scopeChapterId, t, cancelPendingSearch]
   )
 
   // 查询 / 范围 /（本章）章节变化 → 防抖后请求首页；空查询立即清空。
+  // 清理时取消在途首页搜索（不取消 loadMore 分页）。
   useEffect(() => {
     const trimmed = query.trim()
     if (trimmed === '' || bookId === '') {
+      cancelPendingSearch()
       seqRef.current += 1
+      activeRequestRef.current = null
       // 延迟到微任务再清空，避免在 effect 体内同步 setState（react-hooks/set-state-in-effect）。
       void Promise.resolve().then(() => {
         setItems([])
@@ -172,18 +201,31 @@ export function useChapterSearch(options: UseChapterSearchOptions): ChapterSearc
     const timer = window.setTimeout(() => {
       void runSearch(0, false)
     }, INPUT_DEBOUNCE_MS)
-    return () => window.clearTimeout(timer)
-  }, [bookId, query, scopeChapterId, runSearch])
+    return () => {
+      window.clearTimeout(timer)
+      cancelPendingSearch()
+    }
+  }, [bookId, query, scopeChapterId, runSearch, cancelPendingSearch])
+
+  // 关闭浮窗：取消在途首页搜索（loadMore 不取消）；若确有在途搜索被取消，重开时重新触发。
+  useEffect(() => {
+    if (!open) {
+      const cancelledInFlight = activeRequestRef.current?.kind === 'search'
+      cancelPendingSearch()
+      if (cancelledInFlight) restartOnOpenRef.current = true
+      return
+    }
+    if (restartOnOpenRef.current) {
+      restartOnOpenRef.current = false
+      void runSearch(0, false)
+    }
+  }, [open, runSearch, cancelPendingSearch])
 
   const loadMore = useCallback((): void => {
     if (loading || !hasMore) return
     void runSearch(items.length, true)
   }, [loading, hasMore, items.length, runSearch])
 
-  /** 重新搜索并保持已加载条数（替换后刷新）。 */
-  const refresh = useCallback((): void => {
-    void runSearch(0, false)
-  }, [runSearch])
   const requestJump = useCallback(
     (hit: ChapterSearchHit): void => {
       setActive(hit)
@@ -282,7 +324,6 @@ export function useChapterSearch(options: UseChapterSearchOptions): ChapterSearc
     setReplacement,
     setScope,
     loadMore,
-    refresh,
     requestJump,
     replaceOne: (hit) => {
       void replaceOne(hit)

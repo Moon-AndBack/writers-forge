@@ -1,13 +1,13 @@
 /**
  * 本地备份任务互斥（主进程单实例内）。
  *
- * 覆盖「立即备份 / 恢复 / 整库导出」三类会长时间占用数据库的操作：
+ * 覆盖「立即备份 / 恢复 / 整库导出 / OneDrive 备份」四类会长时间占用数据库的操作：
  * - 同一时刻只允许一个任务；
- * - 创建与恢复必须互斥，避免恢复替换数据库时仍有快照在写；
- * - 导出只与恢复互斥（快照读与普通备份写可并存）。
+ * - 创建 / OneDrive 备份与恢复必须互斥，避免恢复替换数据库时仍有快照在写；
+ * - 导出与恢复 / OneDrive 备份互斥，避免数据库关闭或替换期间导出。
  */
 
-export type BackupJobKind = 'create' | 'restore' | 'export'
+export type BackupJobKind = 'create' | 'restore' | 'export' | 'onedrive'
 
 let activeJob: BackupJobKind | null = null
 

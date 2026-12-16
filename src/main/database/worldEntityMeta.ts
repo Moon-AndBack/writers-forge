@@ -74,10 +74,10 @@ export function getWorldText(entityId: number): WorldTextContent {
 /**
  * 写入实体正文（upsert，供 create / update 在事务内调用；不做存在性校验）。
  *
- * **补丁语义**：`body` 为派生纯文本摘要，`bodyJson` 为整条富文本 JSON；只给一列时
- * 由另一列派生（`bodyJson` → `body` 用 `derivePlainText`，`body` → `bodyJson` 用
- * `plainTextToDocJson`），不再把未提供的列写空。显式传入空串仍表示清空——派生的
- * 另一列同样为空，保持两列同步。
+ * **真源与同步**：`bodyJson` 为整条富文本 JSON 真源，`body` 为派生纯文本摘要；
+ * 提供 `bodyJson` 时 `body` 一律由 `derivePlainText(bodyJson)` 派生（忽略调用方传入的
+ * `body`，防止两列失步）；仅提供 `body` 时 `bodyJson` 由 `plainTextToDocJson(body)`
+ * 派生。显式传入空串仍表示清空——派生的另一列同样为空，保持两列同步。
  */
 export function writeWorldText(
   entityId: number,
@@ -85,7 +85,7 @@ export function writeWorldText(
   bodyJson: string | undefined
 ): void {
   const resolvedBodyJson = bodyJson !== undefined ? bodyJson : plainTextToDocJson(body ?? '')
-  const resolvedBody = body !== undefined ? body : derivePlainText(resolvedBodyJson)
+  const resolvedBody = bodyJson !== undefined ? derivePlainText(bodyJson) : (body ?? '')
   getDb()
     .prepare(
       `INSERT INTO world_texts (entity_id, body, body_json) VALUES (?, ?, ?)
@@ -159,12 +159,14 @@ export function replaceWorldTags(entityId: number, names: readonly string[]): vo
   }
 }
 
-/** 列出某书标签字典（含引用次数，按名称升序）。 */
+/** 列出某书标签字典（含未软删实体的引用次数，按名称升序）。 */
 export function listWorldTags(bookId: string): WorldTagRow[] {
   return getDb()
     .prepare(
-      `SELECT t.id, t.book_id AS bookId, t.name, COUNT(et.entity_id) AS usageCount
-       FROM world_tags t LEFT JOIN world_entity_tags et ON et.tag_id = t.id
+      `SELECT t.id, t.book_id AS bookId, t.name, COUNT(e.id) AS usageCount
+       FROM world_tags t
+       LEFT JOIN world_entity_tags et ON et.tag_id = t.id
+       LEFT JOIN world_entities e ON e.id = et.entity_id AND e.deleted_at IS NULL
        WHERE t.book_id = ? GROUP BY t.id ORDER BY t.name`
     )
     .all(bookId) as WorldTagRow[]

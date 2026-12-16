@@ -1,10 +1,11 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { MorphIcon } from 'morphicons/react'
 import { IconButton } from '../components/ui'
 import { useActivityActions } from './activityActions'
 import { useActivityBar } from './activityBarContext'
+import { useFlushAllBeforeClose } from './beforeCloseFlush'
 import { useModuleLabel } from './activityBarModules'
 import { RIGHT_PANE_MORPH_ICONS, TITLEBAR_ICONS } from './morphIcons'
 import { BrandIcon } from './brandIcon'
@@ -102,6 +103,9 @@ export default function TitleBar({ settingsLocked = false }: TitleBarProps) {
   const activityActions = useActivityActions(active)
 
   const actions = useTitleBarActions()
+  // 离页前统一落盘：复用已注册的关闭前 flush 处理器（写作页 flushAll 聚合全部模块）。
+  const flushAllBeforeLeave = useFlushAllBeforeClose()
+  const leavingRef = useRef(false)
 
   // 右栏显隐（用户偏好，settings 持久化）：按钮只在写作页渲染（非写作页无右栏）；
   // 写作页实际消费显隐。
@@ -114,10 +118,19 @@ export default function TitleBar({ settingsLocked = false }: TitleBarProps) {
   } = useRightPaneVisibility()
 
   const handleBack = useCallback((): void => {
+    // 等待全部已注册模块的 flush 完成后再返回书架，避免离页丢失未保存草稿；连点只触发一次。
+    if (leavingRef.current) return
+    leavingRef.current = true
     // 关系大图打开时先关图再返回书架：地图态不残留到书架路由。
     if (worldMapOpen) closeWorldMap()
-    navigate('/')
-  }, [closeWorldMap, navigate, worldMapOpen])
+    void (async () => {
+      try {
+        await flushAllBeforeLeave()
+      } finally {
+        navigate('/')
+      }
+    })()
+  }, [closeWorldMap, flushAllBeforeLeave, navigate, worldMapOpen])
 
   // 打开关系大图：打开态由 `WorldMapPage` 接管 `Ctrl/Cmd + Shift + G`（关闭），
   // 本组件只在未打开时响应，避免两个监听同时处理同一次按键。

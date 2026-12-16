@@ -14,6 +14,7 @@ import CleanWordHoverLayer from './CleanWordHoverLayer'
 import { CleanWordFlash } from './cleanWordFlash'
 import { CleanWordMark } from './proofreadMark'
 import NewVolumeDialog from '../../../components/dialogs/NewVolumeDialog'
+import { LoadErrorState } from '../../../components/LoadErrorState'
 import { SelectionContextMenu } from '../SelectionContextMenu'
 import { ForeshadowMark } from '../../../components/editor/foreshadowMarks'
 import { MarkHoverTip } from '../../../components/editor/MarkHoverTip'
@@ -124,6 +125,8 @@ export interface ChaptersViewProps {
   resolveForeshadowTargetLabel?: ForeshadowLabelResolver
   /** 立即落盘入口（写入本视图 `flush`，卸载置空）：页面层关闭前统一 flush 用。 */
   flushRef?: RefObject<(() => Promise<void>) | null>
+  /** 对应视图当前是否可见（隐藏时暂停空态诗词轮换，默认可见）。 */
+  visible?: boolean
 }
 
 /**
@@ -145,7 +148,8 @@ export default function ChaptersView({
   onCreateVolume,
   foreshadowContextLabel = '',
   resolveForeshadowTargetLabel,
-  flushRef
+  flushRef,
+  visible = true
 }: ChaptersViewProps) {
   const { t, i18n } = useTranslation('chapters')
   const safeBookId = bookId ?? ''
@@ -223,6 +227,7 @@ export default function ChaptersView({
 
   const {
     status: docStatus,
+    loadError,
     dirty,
     lastSavedAt,
     onUpdate,
@@ -235,28 +240,33 @@ export default function ChaptersView({
   })
   useSyncFlushHandler(flushRef, flush)
 
-  // 只读态同步：定稿或正文加载中时只读（加载窗口内编辑器仍是旧章内容，可编辑会把输入
-  // 写进新目标）；保留滚动与实体高亮 / 悬停弹窗。
+  // 只读态同步：定稿、正文加载中或读取失败时只读（加载窗口内编辑器仍是旧章内容，可编辑会把
+  // 输入写进新目标；读取失败时旧内容不可保存，必须保持只读等待重试）；保留滚动与实体高亮 / 悬停弹窗。
   useEffect(() => {
     if (!editor) return
-    editor.setEditable(!isDone && docStatus !== 'loading')
-  }, [editor, isDone, docStatus])
+    editor.setEditable(!isDone && docStatus !== 'loading' && !loadError)
+  }, [editor, isDone, docStatus, loadError])
 
   // 「复制全文」：读当前 doc（含防抖窗口内未落盘改动）；空正文提示、失败回退 execCommand。
   const { copyAll, canCopy, toastNode } = useChapterCopy({
     editor,
     chapterId,
-    loading: docStatus === 'loading'
+    loading: docStatus === 'loading' || loadError
   })
 
   /* ---------- 搜索 / 替换浮窗（右上侧） ---------- */
   const [searchOpen, setSearchOpen] = useState(false)
   // 定位（带 120ms 有限重试，跨章跳转后等待目标章 doc 载入）：实现见 useChapterLocate。
-  const scheduleLocate = useChapterLocate({ editor, chapterId, docStatus })
+  const scheduleLocate = useChapterLocate({
+    editor,
+    chapterId,
+    docStatus: loadError ? 'loading' : docStatus
+  })
 
   const search = useChapterSearch({
     bookId: safeBookId,
     chapterId,
+    open: searchOpen,
     onSelectChapter,
     onLocate: scheduleLocate,
     beforeReplace: flush,
@@ -292,7 +302,8 @@ export default function ChaptersView({
     editor,
     isEmptyDoc,
     chapterId,
-    i18n.language
+    i18n.language,
+    visible
   )
 
   // 保存状态 → 编辑器脚注左侧（.editor-foot 内，与「本章共 X 字」同行）。
@@ -355,7 +366,13 @@ export default function ChaptersView({
       <ChapterActivityActions
         onSave={handleSave}
         saveDisabled={
-          !(chapterId !== null && docStatus !== 'loading' && docStatus !== 'saving' && dirty)
+          !(
+            chapterId !== null &&
+            !loadError &&
+            docStatus !== 'loading' &&
+            docStatus !== 'saving' &&
+            dirty
+          )
         }
         dirty={dirty}
         saving={docStatus === 'saving'}
@@ -397,25 +414,38 @@ export default function ChaptersView({
         onClose={closeSearch}
         chapters={chapters}
       />
-      <ChapterEditorPane
-        chapterId={chapterId}
-        name={name}
-        lastEdited={editedLabel !== '' ? t('editor.lastEdited', { time: editedLabel }) : ''}
-        chapterStatus={chapterStatus}
-        isDone={isDone}
-        onToggleStatus={() => {
-          if (chapterId === null) return
-          onStatusChange(chapterId, isDone ? 'draft' : 'done')
-        }}
-        onCopyAll={copyAll}
-        copyDisabled={!canCopy}
-        editor={editor}
-        isEmpty={isEmpty}
-        docBodyStyle={docBodyStyle}
-        phase={phase}
-        swapPhase={swapPhase}
-        saveState={saveState}
-      />
+      {chapterId !== null && loadError ? (
+        <div className="editor-scroll">
+          <div className="editor-inner">
+            <LoadErrorState
+              compact
+              onRetry={() => {
+                void reload()
+              }}
+            />
+          </div>
+        </div>
+      ) : (
+        <ChapterEditorPane
+          chapterId={chapterId}
+          name={name}
+          lastEdited={editedLabel !== '' ? t('editor.lastEdited', { time: editedLabel }) : ''}
+          chapterStatus={chapterStatus}
+          isDone={isDone}
+          onToggleStatus={() => {
+            if (chapterId === null) return
+            onStatusChange(chapterId, isDone ? 'draft' : 'done')
+          }}
+          onCopyAll={copyAll}
+          copyDisabled={!canCopy}
+          editor={editor}
+          isEmpty={isEmpty}
+          docBodyStyle={docBodyStyle}
+          phase={phase}
+          swapPhase={swapPhase}
+          saveState={saveState}
+        />
+      )}
       {/* 伏笔标记悬停提示（自绘浮层，替代原生 title；pointer-events: none 不挡鼠标）。 */}
       <MarkHoverTip tip={markTip} />
       <CleanWordHoverLayer editor={editor} />

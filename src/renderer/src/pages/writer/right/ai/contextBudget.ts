@@ -136,16 +136,6 @@ export function recordCalibration(key: string, estimated: number, actual: number
   )
 }
 
-/** 取校准系数（缺省 1 = 不校准）。 */
-export function getCalibration(key: string): number {
-  return calibrationRatios.get(normalizeCalibrationKey(key)) ?? 1
-}
-
-/** 清空校准表（模型 / 目录切换或排障时可用）。 */
-export function resetCalibration(): void {
-  calibrationRatios.clear()
-}
-
 /**
  * 按模型名取校准系数。
  *

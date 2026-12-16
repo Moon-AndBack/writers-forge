@@ -49,6 +49,7 @@ export interface SplitterHandle {
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void
   onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void
   onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => void
+  onPointerCancel: (event: ReactPointerEvent<HTMLDivElement>) => void
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -61,7 +62,7 @@ function pointerPos(event: ReactPointerEvent<HTMLDivElement>, axis: SplitterAxis
 }
 
 /**
- * 分隔条拖拽 hook：返回三个指针事件处理器。
+ * 分隔条拖拽 hook：返回指针事件处理器（含取消处理）。
  * 起始值优先取目标元素实测尺寸，后续按指针位移换算并 clamp 到 [min, max]。
  */
 export function useSplitter({
@@ -87,13 +88,16 @@ export function useSplitter({
     return resolved > 0 ? resolved : 1
   }, [pixelsPerUnit])
 
-  // 卸载时取消挂起的 rAF，避免对已卸载组件触发 setState。
+  // 卸载时取消挂起的 rAF，并复位拖拽状态与 body 上的全局拖拽类。
   useEffect(
     () => () => {
+      draggingRef.current = false
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current)
         rafRef.current = null
       }
+      document.body.classList.remove('is-resizing')
+      document.body.classList.remove('is-resizing-y')
     },
     []
   )
@@ -134,18 +138,20 @@ export function useSplitter({
     [axis, dir, max, min, onChange, resolveUnitPixels]
   )
 
-  const end = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>) => {
+  const finish = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>, commit: boolean) => {
       if (!draggingRef.current) return
       draggingRef.current = false
-      // 取消挂起的 rAF：用抬起坐标补齐最后一帧，保证松手后尺寸与指针一致。
+      // 取消挂起的 rAF：抬起时用抬起坐标补齐最后一帧；pointercancel 只复位不提交。
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current)
         rafRef.current = null
       }
-      const delta = pointerPos(event, axis) - state.current.start
-      const sign = dir === 'left' || dir === 'top' ? 1 : -1
-      onChange(clamp(state.current.startValue + (sign * delta) / resolveUnitPixels(), min, max))
+      if (commit) {
+        const delta = pointerPos(event, axis) - state.current.start
+        const sign = dir === 'left' || dir === 'top' ? 1 : -1
+        onChange(clamp(state.current.startValue + (sign * delta) / resolveUnitPixels(), min, max))
+      }
       if (event.currentTarget.hasPointerCapture(event.pointerId)) {
         event.currentTarget.releasePointerCapture(event.pointerId)
       }
@@ -156,5 +162,14 @@ export function useSplitter({
     [axis, dir, max, min, onChange, resolveUnitPixels]
   )
 
-  return { onPointerDown, onPointerMove, onPointerUp: end }
+  const onPointerUp = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => finish(event, true),
+    [finish]
+  )
+  const onPointerCancel = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => finish(event, false),
+    [finish]
+  )
+
+  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel }
 }

@@ -17,6 +17,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { ParagraphMatchCache } from '../entities/paragraphMatchCache'
+import { runEntityMatchPipeline } from '../entities/runEntityMatchPipeline'
 import type { PlotBodyEntity } from './usePlotBodyEntities'
 import type { PlotSceneRow } from './plotTree'
 
@@ -87,57 +88,25 @@ export function useSceneEntityMatches(
       return
     }
 
-    /** 用「文本 → 匹配结果」组装每个场景的胶囊并写回（调用前已确认 seq 仍为最新）。 */
-    const commit = (results: ReadonlyMap<string, PlotBodyEntity[]>): void => {
-      if (seq !== seqRef.current) return
-      const next = new Map<number, PlotBodyEntity[]>()
-      for (const [sceneId, text] of textsByScene) {
-        const matches = results.get(text)
-        if (matches === undefined) continue
-        const chips = dedupeByEntityId(matches)
-        // 该场景正文没有命中实体：不写入 Map，卡片侧按「无胶囊」处理。
-        if (chips.length > 0) next.set(sceneId, chips)
-      }
-      setState({ bookId, map: next })
-    }
-
-    /** 先查缓存，只把未命中的文本交给批量通道。 */
-    const runWithRevision = (revision: string): void => {
-      if (seq !== seqRef.current) return
-      const results = new Map<string, PlotBodyEntity[]>()
-      const missing: string[] = []
-      for (const text of uniqueTexts) {
-        const cached = matchCache.get(bookId, revision, text)
-        if (cached !== undefined) results.set(text, cached)
-        else missing.push(text)
-      }
-      if (missing.length === 0) {
-        commit(results)
-        return
-      }
-      void window.api.entities
-        .matchMany(bookId, missing)
-        .then((batches) => {
-          if (seq !== seqRef.current) return
-          batches.forEach((matches, index) => {
-            const text = missing[index]
-            if (text === undefined) return
-            matchCache.set(bookId, revision, text, matches)
-            results.set(text, matches)
-          })
-          commit(results)
-        })
-        .catch(() => {
-          if (seq === seqRef.current) setState({ bookId, map: EMPTY })
-        })
-    }
-
-    void window.api.entities
-      .revision(bookId)
-      .then(runWithRevision)
-      .catch(() => {
-        if (seq === seqRef.current) setState({ bookId, map: EMPTY })
-      })
+    runEntityMatchPipeline<PlotBodyEntity>({
+      bookId,
+      uniqueTexts,
+      cache: matchCache,
+      adaptMatches: (matches) => matches,
+      isCurrent: () => seq === seqRef.current,
+      onResults: (results) => {
+        const next = new Map<number, PlotBodyEntity[]>()
+        for (const [sceneId, text] of textsByScene) {
+          const matches = results.get(text)
+          if (matches === undefined) continue
+          const chips = dedupeByEntityId(matches)
+          // 该场景正文没有命中实体：不写入 Map，卡片侧按「无胶囊」处理。
+          if (chips.length > 0) next.set(sceneId, chips)
+        }
+        setState({ bookId, map: next })
+      },
+      onError: () => setState({ bookId, map: EMPTY })
+    })
   }, [bookId, scenes, enabled])
 
   // 卸载清理：递增序号使在途响应作废（避免卸载后写回）。

@@ -41,6 +41,13 @@
     var(--sh-sm),
     0 0 0 1px var(--line);
   -webkit-app-region: no-drag;
+  animation: wf-enter-up var(--dur-slow) var(--ease-out) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ts-popover {
+    animation: none;
+  }
 }
 
 /* 面板标题「外观主题」 */

@@ -105,24 +105,43 @@ function isEmptyParagraphDoc(parsed: unknown): boolean {
   return isEmptyRichDoc(parsed)
 }
 
+/** 已解析 / 已派生的大纲正文预处理结果：调用方一次解析后传入，数据层复用不再重复解析。 */
+export interface OutlineContentPrepared {
+  /** `contentJson` 非空时的 `JSON.parse` 结果（`null` / 空白串时为 `null`）。 */
+  parsed: unknown
+  /** 由 `contentJson` 派生的纯文本摘要（`null` / 空白串时为 `''`）。 */
+  derivedText: string
+}
+
 /**
- * 归一化待落库的 `contentJson`：
+ * 解析非空 `contentJson`：`null` / 空白串 → `null`；非空须为**合法 JSON**
+ * （`schema/outlineItems.ts` 的 `CHECK json_valid` 守卫，提前抛错给出清晰信息）。
+ */
+function parseContentJson(contentJson: string | null): unknown {
+  if (contentJson === null) return null
+  const trimmed = contentJson.trim()
+  if (trimmed === '') return null
+  try {
+    return JSON.parse(trimmed)
+  } catch {
+    throw new Error('saveOutlineContent: contentJson 非法 JSON')
+  }
+}
+
+/**
+ * 归一化待落库的 `contentJson`（复用已解析的 `parsed`，不再重复 `JSON.parse`）：
  * - `null` / 空白串 → `null`（清空正文）；
- * - 非空须为**合法 JSON**（`schema/outlineItems.ts` 的 `CHECK json_valid` 守卫，提前抛错给出清晰信息）；
  * - 解析结果须为**文档节点**（`isRichDocNode`）：否则抛错，拒绝 `"null"` / `"[]"` /
  *   `"{}"` / `"true"` 等「合法 JSON 但非文档」的输入；
  * - **空正文**（派生纯文本为 `''` 且顶层全为**空段落**）→ 归 `null`（保持「空正文 = NULL」不变式）。
  */
-function normalizeContentJson(contentJson: string | null, text: string): string | null {
+function normalizeContentJson(
+  contentJson: string | null,
+  parsed: unknown,
+  text: string
+): string | null {
   if (contentJson === null) return null
-  const trimmed = contentJson.trim()
-  if (trimmed === '') return null
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(trimmed)
-  } catch {
-    throw new Error('saveOutlineContent: contentJson 非法 JSON')
-  }
+  if (contentJson.trim() === '') return null
   if (!isRichDocNode(parsed)) {
     throw new Error('saveOutlineContent: contentJson 非文档 JSON')
   }
@@ -136,19 +155,29 @@ function normalizeContentJson(contentJson: string | null, text: string): string 
  *
  * **单一真源**：`text` 一律由主进程从 `contentJson` 派生（`derivePlainText`，块级之间
  * `\n` 分隔，与迁移 / 种子同口径）；第三参数仅为兼容既有调用方（教学种子 / 旧 renderer
- * 载荷）保留，传入值**一律忽略**。
+ * 载荷）保留，传入值**一律忽略**。第四参数为 IPC 预解析 / 预派生结果，传入后直接复用，
+ * 不再重复解析 / 派生。
  * 行不存在 / 已软删 → false（不建行、不抛错）。
  */
 export function saveOutlineContent(
   itemId: number,
   contentJson: string | null,
-  legacyText?: string
+  legacyText?: string,
+  prepared?: OutlineContentPrepared
 ): boolean {
   // 兼容旧调用方：第三参数不再参与落库（text 只由 contentJson 派生）。
   void legacyText
   const db = getDb()
-  const derivedText = contentJson === null ? '' : derivePlainText(contentJson)
-  const finalJson = normalizeContentJson(contentJson, derivedText)
+  let derivedText: string
+  let parsed: unknown
+  if (prepared !== undefined) {
+    derivedText = prepared.derivedText
+    parsed = prepared.parsed
+  } else {
+    derivedText = contentJson === null ? '' : derivePlainText(contentJson)
+    parsed = parseContentJson(contentJson)
+  }
+  const finalJson = normalizeContentJson(contentJson, parsed, derivedText)
   const text = finalJson === null ? '' : derivedText
   return db.transaction((): boolean => {
     const result = db

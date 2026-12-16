@@ -41,9 +41,9 @@ instance.pragma('foreign_keys = ON')
 
 因此渲染层挂载时数据库与自检报告都已就绪，无竞态。
 
-关闭由 `app.on('before-quit')` 调用 `closeDb()`：若单例存在则 `db.close()` 并置 `null`。macOS 关闭全部窗口不退出应用，数据库保持打开；再次激活窗口直接复用。没有其他手动关闭入口。
+关闭由 `app.on('will-quit')` 触发 `shutdownDatabase()`：先等待章节搜索 worker 退出（其持有只读连接），再 `closeDb()`（若单例存在则 `db.close()` 并置 `null`），清理完成后再退出；`before-quit` 只记录等待窗口关闭与渲染层 flush，不关库。macOS 关闭全部窗口不退出应用，数据库保持打开；再次激活窗口直接复用。`closeDb()` 仍为同步关闭函数，恢复库 / 应用退出前统一走 `shutdownDatabase()`。
 
-初始化失败时 `getDb()` 记录日志并抛出，启动随之中断。注意模块级 `db` 在装配一开始就已赋值：若上层捕获异常后再次调用 `getDb()`，会直接复用这个半初始化的连接，没有内建重试；因此不要在启动路径吞掉该异常。
+初始化期间由模块级 `initializing` 暂存连接（嵌套调用 `getDb()` 复用它），全部建表 / 迁移 / 种子成功后才转正为 `db`。任一步失败时 `getDb()` 记录日志、关闭半初始化连接并抛出，`db` 保持 `null`、`initializing` 复位；启动路径捕获异常后弹出错误框并退出。不要在启动路径吞掉该异常；失败后可由后续重试 / 恢复流程重新打开。
 
 ## 2. 建表装配顺序
 
@@ -52,24 +52,23 @@ instance.pragma('foreign_keys = ON')
 | #   | 调用                                                                    | 作用与依赖                                                                                                                                                                                                               |
 | --- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 1   | 内联 DDL + `migrateBooksDropColumns`                                    | 建 `settings` / `books` / `book_covers` / `book_cover_thumbs`；随后老库删除 `books.author` / `books.targetWords`                                                                                                         |
-| 2   | `seedBooksIfEmpty`                                                      | 空实现（样例书已下线），首启书籍由教学书重灌负责                                                                                                                                                                         |
-| 3   | `createChapterSchema`                                                   | `volumes` / `chapters`，引用 `books`，必须在其后                                                                                                                                                                         |
-| 4   | `createAiChatSchema`                                                    | `ai_chat_sessions` → `ai_chat_messages`，引用 `books` / `chapters`                                                                                                                                                       |
-| 5   | `createParagraphSchema`                                                 | `paragraphs`，引用 `chapters`                                                                                                                                                                                            |
-| 6   | `createOutlineItemsSchema`                                              | `outline_items`，复用 `volumes` 卷池（复合外键）                                                                                                                                                                         |
-| 7   | `createEntitySchema`                                                    | 旧实体域 `entities` / `entity_aliases` / `entity_relations`                                                                                                                                                              |
-| 8   | `createWorldSubtypesSchema`                                             | `world_subtypes`；主表 `subtype_id` 外键指向它，必须先建                                                                                                                                                                 |
-| 9   | `createWorldEntitiesSchema`                                             | `world_entities` + 通用附属表 + 索引 + 2 个触发器（仅 `world_character` 分支）                                                                                                                                           |
-| 10  | `migrateDropLegacyDossierTables`                                        | 下线旧四域表（`worldviews` / `characters` / `factions` / `items` 等）                                                                                                                                                    |
-| 11  | `migrateWorldPowerSystemDropDown` + `migrateWorldPowerStructureDropOut` | 下线 `world_power_system` 整表并重建触发器；随后一次性 DROP B-lite 的 `world_power_realm` / `world_power_structure`（境界体系恢复为只有正文，须在种子前）                                                                |
-| 12  | `applyCleanWordsSetup`                                                  | 建 `clean_word_list` → 删旧违禁词表 → 首播内置词库（顺序不可换）                                                                                                                                                         |
-| 13  | `migrateWorldTablesDropDown`                                            | 下线 22 张境界专表 / 专用关系表 / 明细表，须在建表后、种子前                                                                                                                                                             |
-| 14  | `createPlotSchema` + 4 个剧情迁移                                       | 建 `plot_lines` / `plot_scenes` / `plot_scene_world_entities`；删 `characters`、富文本化、时间线归属收敛、场景年份带符号化（删 `time_era`）；随后建 `foreshadows` / `inspirations` 及 3 个回填迁移                       |
-| 15  | 设定库结构收敛                                                          | `powerSystemType` → `powerSystemDropDown` → `dropUnusedColumns` → 建子类表（世界观 / 物品 / 势力 / 自定义 4 组）→ 关系属性下线 → 关系四码收敛 → 清脏端点                                                                 |
-| 16  | 设定库字段收敛                                                          | `gradeRankDown` → `dropSubTypeText` → `dropSummary` → `birthYear` → `patriarchToGeneration` → `demonicDrop` → `rulesetDrop` → `allianceRename` → `characterSplit` → `subtypeRename` → `customKeyValue` → `gradeRankDrop` |
-| 17  | 其余域建表                                                              | `daily_stats` / `categories` / `images` / `chip_colors`，随后 `ensureChipColors()`                                                                                                                                       |
-| 18  | 种子与回填                                                              | `seedCategoriesOnce` → `resetChapterDataOnce` → `seedSemanticCodeDictionary` → 正文 JSON 回填与派生文本重算 → `seedDemoWorldEntities` → `seedWorldSubtypePresetsOnce`                                                    |
-| 19  | 时间线与 i18n 收尾                                                      | `migrateAllTimelines` → `migrateI18nChineseDefaults`，清理必须覆盖前面种子写入的行                                                                                                                                       |
+| 2   | `createChapterSchema`                                                   | `volumes` / `chapters`，引用 `books`，必须在其后                                                                                                                                                                         |
+| 3   | `createAiChatSchema`                                                    | `ai_chat_sessions` → `ai_chat_messages`，引用 `books` / `chapters`                                                                                                                                                       |
+| 4   | `createParagraphSchema`                                                 | `paragraphs`，引用 `chapters`                                                                                                                                                                                            |
+| 5   | `createOutlineItemsSchema`                                              | `outline_items`，复用 `volumes` 卷池（复合外键）                                                                                                                                                                         |
+| 6   | `createEntitySchema`                                                    | 旧实体域 `entities` / `entity_aliases` / `entity_relations`                                                                                                                                                              |
+| 7   | `createWorldSubtypesSchema`                                             | `world_subtypes`；主表 `subtype_id` 外键指向它，必须先建                                                                                                                                                                 |
+| 8   | `createWorldEntitiesSchema`                                             | `world_entities` + 通用附属表 + 索引 + 2 个触发器（仅 `world_character` 分支）                                                                                                                                           |
+| 9   | `migrateDropLegacyDossierTables`                                        | 下线旧四域表（`worldviews` / `characters` / `factions` / `items` 等）                                                                                                                                                    |
+| 10  | `migrateWorldPowerSystemDropDown` + `migrateWorldPowerStructureDropOut` | 下线 `world_power_system` 整表并重建触发器；随后一次性 DROP B-lite 的 `world_power_realm` / `world_power_structure`（境界体系恢复为只有正文，须在种子前）                                                                |
+| 11  | `applyCleanWordsSetup`                                                  | 建 `clean_word_list` → 删旧违禁词表 → 首播内置词库（顺序不可换）                                                                                                                                                         |
+| 12  | `migrateWorldTablesDropDown`                                            | 下线 22 张境界专表 / 专用关系表 / 明细表，须在建表后、种子前                                                                                                                                                             |
+| 13  | `createPlotSchema` + 4 个剧情迁移                                       | 建 `plot_lines` / `plot_scenes` / `plot_scene_world_entities`；删 `characters`、富文本化、时间线归属收敛、场景年份带符号化（删 `time_era`）；随后建 `foreshadows` / `inspirations` 及 3 个回填迁移                       |
+| 14  | 设定库结构收敛                                                          | `powerSystemType` → `powerSystemDropDown` → `dropUnusedColumns` → 建子类表（世界观 / 物品 / 势力 / 自定义 4 组）→ 关系属性下线 → 关系四码收敛 → 清脏端点                                                                 |
+| 15  | 设定库字段收敛                                                          | `gradeRankDown` → `dropSubTypeText` → `dropSummary` → `birthYear` → `patriarchToGeneration` → `demonicDrop` → `rulesetDrop` → `allianceRename` → `characterSplit` → `subtypeRename` → `customKeyValue` → `gradeRankDrop` |
+| 16  | 其余域建表                                                              | `daily_stats` / `categories` / `images` / `chip_colors`，随后 `ensureChipColors()`                                                                                                                                       |
+| 17  | 种子与回填                                                              | `seedCategoriesOnce` → `resetChapterDataOnce` → `seedSemanticCodeDictionary` → 正文 JSON 回填与派生文本重算 → `seedDemoWorldEntities` → `seedWorldSubtypePresetsOnce`                                                    |
+| 18  | 时间线与 i18n 收尾                                                      | `migrateAllTimelines` → `migrateI18nChineseDefaults`，清理必须覆盖前面种子写入的行                                                                                                                                       |
 
 依赖要点：
 
@@ -113,7 +112,7 @@ instance.pragma('foreign_keys = ON')
 
 `world_character_age` 按 `(entity_id, timeline_id)` 存**带符号出生年**（`birth_year`：纪前为负 / 元年 0 / 纪后为正），不再存年龄；老库由 `worldCharacterBirthYear.ts` 一次性按 `birth_year = anchor_year - age` 换算并删 `age` 列（守卫键 `worldCharacter:birthYear:v1`）。
 
-命名索引共 **46 个**，按文件分布：`chapters` 7、`outlineItems` 5、`foreshadows` 3、`inspirations` 2、`entities` 6、`plot` 5、`categories` 1、`images` 1、`aiChat` 2、`worldEntities` 10、`worldSubtypes` 1、`worldCustom` 1、`cleanWords` 2。`UNIQUE` 约束产生的 `sqlite_autoindex_*` 属自动对象，不计入。
+命名索引共 **51 个**，按文件分布：`chapters` 9、`outlineItems` 6、`foreshadows` 5、`inspirations` 2、`entities` 6、`plot` 5、`categories` 1、`images` 1、`aiChat` 2、`worldEntities` 10、`worldSubtypes` 1、`worldCustom` 1、`cleanWords` 2（含 `idx_volumes_sort_all` / `idx_chapters_sort_all` / `idx_outline_items_sort_all` 排序索引与 `idx_foreshadows_recover_chapter` / `idx_foreshadows_recover_outline_item` 回收点索引）。`UNIQUE` 约束产生的 `sqlite_autoindex_*` 属自动对象，不计入。
 
 ## 4. 一次性迁移与守卫键
 
@@ -129,7 +128,7 @@ instance.pragma('foreign_keys = ON')
 | ------------------------------------- | ------------------------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------- |
 | 书籍                                  | `books:dropAuthorTargetWords:v1`     | `booksDropColumns.ts`               | 删除 `books.author` / `books.targetWords` 两列                                                  |
 | 章节                                  | `chapters:wordCount:v1`              | `chapterWordCountMigration.ts`      | 回填 `chapters.word_count`（全章含软删，按 `countEffectiveChars` 口径）                         |
-| 教学书（跨章节 / 大纲 / 剧情 / 实体） | `chapterData:v217:migrated`          | `chapterSeed.ts`                    | 教学书全量重灌（详见 §6）                                                                       |
+| 教学书（跨章节 / 大纲 / 剧情 / 实体） | `chapterData:v218:migrated`          | `chapterSeed.ts`                    | 教学书全量重灌（详见 §6）                                                                       |
 | 剧情                                  | `plot:dropCharacters:v1`             | `plotMigrations.ts`                 | 删除 `plot_scenes.characters`                                                                   |
 | 剧情                                  | `plot:descriptionRich:v1`            | `plotMigrations.ts`                 | 纯文本 `description` 包成富文本写入 `description_json`                                          |
 | 剧情                                  | `plot:lineTimeline:v1`               | `plotMigrations.ts`                 | `timeline_id` / `default_origin` 空值收敛                                                       |
@@ -180,13 +179,12 @@ instance.pragma('foreign_keys = ON')
 | ----------------- | ------------------ | ------------------------------- | ------------------------------------------------------------------------ |
 | 官方分类          | 一级 33 / 二级 145 | `categories:seed:v1`            | 单事务插入两级树，`is_custom = 0`                                        |
 | 胶囊配色          | 26 行色对          | 无 settings 键                  | 每次启动 `INSERT OR IGNORE`，不覆盖用户改色                              |
-| 教学书            | 1 本 / 10 卷       | `chapterData:v217:migrated`     | 全量重灌卷章、正文、大纲、剧情、实体（§6）                               |
+| 教学书            | 1 本 / 10 卷       | `chapterData:v218:migrated`     | 全量重灌卷章、正文、大纲、剧情、实体（§6）                               |
 | 子类预设          | 21 条 / 书         | `worldSubtypes:presets:v1`      | 为既有书籍补齐；新建书由 `createBook` 即时写入                           |
 | 关系语义码        | 18 个              | 无键                            | 每次启动 `ON CONFLICT(code)` 回填 `from_type` / `to_type`，不覆盖 `note` |
 | 内置违禁词        | 1274 行            | `cleanWords:seed:v2`            | 首次 v2 同步；保留用户启停意图与自建词                                   |
 | 教学书演示实体    | 5 类若干           | `worldEntities:seeded:<bookId>` | 按书播种；重灌时先删标记再重播                                           |
 | 教学书伏笔 / 灵感 | 4 条 / 3 条        | `guideThreads:seeded:<bookId>`  | 按书播种；老库启动时补种，重灌时先删标记再重播                           |
-| 样例书籍          | 0                  | 无                              | `seedBooksIfEmpty()` 为空实现，样例书已下线                              |
 
 要点：
 
@@ -202,7 +200,7 @@ instance.pragma('foreign_keys = ON')
 教学书是首启唯一书籍，固定 `id = 'guide'`，标题「Writer's Forge · 使用指南」。重灌入口 `src/main/database/chapterSeed.ts` 的 `resetChapterDataOnce()`，守卫键：
 
 ```ts
-const MIGRATION_KEY = 'chapterData:v217:migrated'
+const MIGRATION_KEY = 'chapterData:v218:migrated'
 ```
 
 ### 6.1 重灌范围
@@ -221,23 +219,29 @@ const MIGRATION_KEY = 'chapterData:v217:migrated'
 
 ### 6.2 幂等边界
 
-- 守卫键存在即直接返回；只有「换键」才会让老库重灌。当前键内含 `v217`，历史批次靠递增版本强制刷新教学文案。
+- 守卫键存在即直接返回；只有「换键」才会让老库重灌。当前键内含 `v218`，历史批次靠递增版本强制刷新教学文案。
 - 事务失败整体回滚且不置键，下次启动重试；不会留下「清空一半」的教学书。
-- 用户删除教学书后不会自动重灌——守卫键仍在，这是有意行为，避免删书后反复复活。
-- 重灌会覆盖教学书的时间线 settings（`timeline:list:<bookId>` / `timeline:active:<bookId>`）。
+- 用户删除教学书后不会自动重灌——守卫键仍在，这是有意行为，避免删书后反复复活；可经书架空态 / 帮助入口调用 `restoreGuideBookIfMissing()` 手动恢复。
+- 重灌仅在 `timeline:list:<bookId>` 不存在时初始化教学书时间线 settings（默认列表与选中 `default`），已有值不覆盖。
 
-### 6.3 已知盲区：`books` 行不更新
+### 6.3 书籍元信息随重灌刷新
 
 `seedGuideBook()` 写书行使用：
 
 ```sql
-INSERT INTO books (...) VALUES (...)
-ON CONFLICT(id) DO NOTHING
+INSERT INTO books (id, title, intro, categories, status, coverColor)
+VALUES (...)
+ON CONFLICT(id) DO UPDATE SET
+  title = excluded.title,
+  intro = excluded.intro,
+  categories = excluded.categories,
+  status = excluded.status,
+  coverColor = excluded.coverColor
 ```
 
-因此老库已存在 `guide` 行时，**书籍元信息不会更新**：`title` / `intro` / `categories` / `status` / `coverColor` 保持旧值，即便教学书正文、大纲、实体都已按新版本重灌。修改书籍元信息（例如简介、封面色）时，只改种子不会影响老库；需要同步更新老库时必须另写一次性 `UPDATE` 迁移，或在重灌事务内显式更新该行。
+因此老库已存在 `guide` 行时，重灌会刷新 `title` / `intro` / `categories` / `status` / `coverColor` 五项元信息；书行其余列（`words` / `chapters` / `progress` / `coverChar` / `createdAt` 等）保持原值，教学书正文、大纲、实体仍按新版本重灌。修改上述五项书籍元信息时，随种子升版即可在老库重灌时同步；其余列如需同步仍须另写一次性迁移或在重灌事务内显式更新。
 
-`seedBooksIfEmpty()` 为空实现（`books.ts:369-371`），首启书籍完全由教学书重灌产生；旧样例书已不存在，文档与排查脚本不要假设其存在。
+首启书籍完全由教学书重灌产生；旧样例书已不存在，文档与排查脚本不要假设其存在。
 
 ## 7. 诊断自检
 
@@ -246,7 +250,7 @@ ON CONFLICT(id) DO NOTHING
 `src/main/database/diagnostics/expected.ts` 是「设计」一侧的唯一真源：
 
 - `EXPECTED_TABLES`：51 张表 + 逐表列集合（顺序无关，大小写敏感，`books` 的驼峰列名不可归一化）；
-- `EXPECTED_INDEXES`：46 个命名索引，只比对**索引名集合**，不比对索引列 / WHERE 文本（避免 SQL 文本规范化造成假阳性）；
+- `EXPECTED_INDEXES`：51 个命名索引，只比对**索引名集合**，不比对索引列 / WHERE 文本（避免 SQL 文本规范化造成假阳性）；
 - 分片：`expectedWorldSubtypes.ts`（1 表 1 索引）、`expectedWorldviewSubtypes.ts`（5 表）、`expectedItemFactionSubtypes.ts`（11 表 + `world_custom` 1 表 1 索引）、`expectedWorldPowers.ts`（0 表 0 索引，B-lite 已下线）。
 
 新库和老库的实测结构都必须与清单**严格相等**：多一张表、少一列、多一个索引都会报问题。
@@ -303,4 +307,4 @@ ON CONFLICT(id) DO NOTHING
 
 云备份入口：设置弹窗「云备份」页（普通设置键 `cloudBackupProvider`，当前唯一已接入服务商为 OneDrive；`onedrive:backup` / `onedrive:listBackups` / `onedrive:restoreBackup` IPC）。备份流程为 `getDb().backup()` 生成一致性快照 → 上传到 OneDrive app folder（approot）根路径；app folder 是应用专属目录，无需再套子目录，Graph 在首次访问 special 命名空间时自动 provision。快照生成在 WAL 模式下是安全的，**不要**用文件复制替代。云端恢复会先下载到系统临时目录、校验后复用本地恢复流程替换数据库，恢复前自动创建 `pre-restore` 安全副本，成功后自动重启。
 
-最后核对：2026-11-20
+最后核对：2026-12-15

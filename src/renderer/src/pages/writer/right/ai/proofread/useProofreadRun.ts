@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/core'
-import type { ChapterStatus } from '../../../chapters/chapterTree'
-import { applyIssues, refreshIssueStatuses } from './locate'
+import { refreshIssueStatuses } from './locate'
 import type { ApplyGuard, ApplyOutcome } from './locate'
-import { createBatchId, runProofreadBatch } from './runner'
+import { applyProofreadTargets, launchProofreadRun } from './proofreadRunExecution'
+import { prepareProofreadRun, rerunProofreadRun } from './proofreadRunPreparation'
+import type { ProofreadRunController, ProofreadRunInput } from './proofreadRunTypes'
 import type { SegmentFailure } from './runner'
-import { checkAiConfig, isLongPlan, mergeIssues, sortIssues } from './rules'
+import { isLongPlan, sortIssues } from './rules'
 import { buildPlanFromDoc } from './segment'
 import type {
   ProofreadBlockReason,
@@ -15,58 +16,14 @@ import type {
   ProofreadStrength,
   SegmentPlan
 } from './types'
+import { useProofreadEditorEditable } from './useProofreadEditorEditable'
+
+export type { ProofreadRunController, ProofreadRunInput } from './proofreadRunTypes'
 
 /**
  * 校对运行状态机（前置检查 / 分段请求 / 进度 / 停止 / 重试 / 重跑）。
  * 只管「结果怎么来」；勾选 / 应用在 `useProofread`，状态放在 `AiPanel` 层跨视图保留。
  */
-
-export interface ProofreadRunInput {
-  editor: Editor | null
-  bookId: string
-  chapterId: number | null
-  chapterStatus: ChapterStatus | null
-  /** 仅校对视图可见时为 true：不可见时只中止在途请求，不清结果。 */
-  active: boolean
-  /** 聊天生成中：不允许发起校对。 */
-  chatBusy: boolean
-  /** 全量重跑开始时清空上一轮勾选。 */
-  onRunStarted?: (mode: 'full' | 'retry') => void
-  /** 一轮结束（含停止）后回传刷新后的结果，供上一层补默认勾选。 */
-  onCompleted?: (result: {
-    mode: 'full' | 'retry'
-    issues: ProofreadIssue[]
-    addedIds: Set<string>
-  }) => void
-}
-
-export interface ProofreadRunController {
-  status: ProofreadStatus
-  blockReason: ProofreadBlockReason | null
-  plan: SegmentPlan | null
-  strength: ProofreadStrength
-  setStrength: (value: ProofreadStrength) => void
-  issues: ProofreadIssue[]
-  progress: ProofreadProgress | null
-  failures: SegmentFailure[]
-  stopped: boolean
-  confirmOpen: boolean
-  start: () => void
-  stop: () => void
-  retryFailed: () => void
-  rerun: () => void
-  /** 前置检查失败后重跑检查（不自动开始校对）。 */
-  recheck: () => void
-  confirmStart: () => void
-  cancelConfirm: () => void
-  /** 应用勾选条目（内部完成一次事务 + 刷新剩余状态）。 */
-  applySelectedIssues: (targets: readonly ProofreadIssue[]) => {
-    outcome: ApplyOutcome
-    next: ProofreadIssue[]
-  }
-  /** 正文改动后重新定位全部条目（定位失败时调用）。 */
-  refreshIssues: () => ProofreadIssue[]
-}
 
 export function useProofreadRun(input: ProofreadRunInput): ProofreadRunController {
   const { editor, bookId, chapterId, chapterStatus, active, chatBusy, onRunStarted, onCompleted } =
@@ -98,20 +55,7 @@ export function useProofreadRun(input: ProofreadRunInput): ProofreadRunControlle
     chatBusyRef.current = chatBusy
   }, [chatBusy])
 
-  const subscribeEditor = useCallback(
-    (onChange: () => void): (() => void) => {
-      if (editor === null) return () => undefined
-      editor.on('create', onChange)
-      editor.on('update', onChange)
-      return () => {
-        editor.off('create', onChange)
-        editor.off('update', onChange)
-      }
-    },
-    [editor]
-  )
-  const getEditorEditable = useCallback((): boolean => editor?.isEditable ?? false, [editor])
-  const editorEditable = useSyncExternalStore(subscribeEditor, getEditorEditable, () => false)
+  const editorEditable = useProofreadEditorEditable(editor)
 
   const commitIssues = useCallback((next: ProofreadIssue[]): void => {
     issuesRef.current = next
@@ -161,41 +105,24 @@ export function useProofreadRun(input: ProofreadRunInput): ProofreadRunControlle
     })
   }, [active, bookId, chapterId, cancelRun, resetState])
 
-  const prepare = useCallback(async (): Promise<void> => {
-    const token = ++prepareTokenRef.current
-    cancelRun(true)
-    resetState()
-    setStatus('preparing')
-
-    const block = (reason: ProofreadBlockReason): void => {
-      setBlockReason(reason)
-      setStatus('blocked')
-      preparedRef.current = null
-    }
-
-    if (chapterId === null) return block('noChapter')
-    if (chapterStatus === 'done') return block('done')
-    if (chatBusyRef.current) return block('chatBusy')
-    if (editor === null || editor.isDestroyed || !editor.isInitialized) return block('loading')
-    if (!editor.isEditable) {
-      return block(chapterStatus == null ? 'readonly' : 'loading')
-    }
-
-    const nextPlan = buildPlanFromDoc(editor.state.doc)
-    if (nextPlan.segments.length === 0) return block('emptyChapter')
-
-    const config = await checkAiConfig()
-    if (token !== prepareTokenRef.current) return
-    if (config !== 'ok') return block(config)
-
-    setPlan(nextPlan)
-    setBlockReason(null)
-    setStatus('ready')
-    preparedRef.current = {
-      editor,
-      key: `${bookId}|${chapterId}|${chapterStatus ?? ''}`
-    }
-  }, [bookId, chapterId, chapterStatus, editor, cancelRun, resetState])
+  const prepare = useCallback(
+    (): Promise<void> =>
+      prepareProofreadRun({
+        bookId,
+        chapterId,
+        chapterStatus,
+        editor,
+        chatBusyRef,
+        prepareTokenRef,
+        preparedRef,
+        cancelRun,
+        resetState,
+        setBlockReason,
+        setPlan,
+        setStatus
+      }),
+    [bookId, chapterId, chapterStatus, editor, cancelRun, resetState]
+  )
 
   useEffect(() => {
     if (!active) return
@@ -251,77 +178,27 @@ export function useProofreadRun(input: ProofreadRunInput): ProofreadRunControlle
         return
       }
 
-      const source =
-        mode === 'retry'
-          ? target.segments.filter((segment) =>
-              failures.some((failure) => failure.segmentIndex === segment.index)
-            )
-          : target.segments
-      if (source.length === 0) return
-
-      cancelRun(true)
-      const controller = new AbortController()
-      const token = runTokenRef.current + 1
-      runTokenRef.current = token
-      runRef.current = { controller, token }
-      guardRef.current = {
+      launchProofreadRun({
+        mode,
+        target,
+        failures,
+        editor,
         chapterId,
-        expectedChapterId: chapterId,
-        docChildCount: editor.state.doc.childCount
-      }
-
-      setStatus('running')
-      setStopped(false)
-      setConfirmOpen(false)
-      setProgress({ completed: 0, total: source.length, failed: 0 })
-      if (mode === 'full') {
-        issuesRef.current = []
-        setIssues([])
-        setFailures([])
-      }
-      onRunStarted?.(mode)
-
-      void runProofreadBatch({
-        batchId: createBatchId(),
-        segments: source,
         strength,
-        signal: controller.signal,
-        onProgress: (next) => {
-          if (runTokenRef.current === token) setProgress(next)
-        },
-        onSegmentResult: (result) => {
-          if (runTokenRef.current !== token || result.issues.length === 0) return
-          const doc = editor.isDestroyed ? null : editor.state.doc
-          const merged = mergeIssues(issuesRef.current, result.issues)
-          commitIssues(doc === null ? merged : sortIssues(doc, merged))
-        }
-      }).then((result) => {
-        if (runTokenRef.current !== token) return
-        runRef.current = null
-
-        const doc = editor.isDestroyed ? null : editor.state.doc
-        const refreshed =
-          doc === null
-            ? issuesRef.current
-            : sortIssues(doc, refreshIssueStatuses(doc, issuesRef.current))
-        commitIssues(refreshed)
-        setProgress(result.progress)
-        setStopped(result.aborted)
-        const settled = new Set(result.settled)
-        setFailures((previous) =>
-          mode === 'retry'
-            ? [
-                ...previous.filter((failure) => !settled.has(failure.segmentIndex)),
-                ...result.failures
-              ]
-            : result.failures
-        )
-        setStatus('review')
-        onCompleted?.({
-          mode,
-          issues: refreshed,
-          addedIds: new Set(result.issues.map((issue) => issue.id))
-        })
+        cancelRun,
+        issuesRef,
+        runTokenRef,
+        runRef,
+        guardRef,
+        commitIssues,
+        setIssues,
+        setFailures,
+        setProgress,
+        setStopped,
+        setConfirmOpen,
+        setStatus,
+        onRunStarted,
+        onCompleted
       })
     },
     [
@@ -374,43 +251,26 @@ export function useProofreadRun(input: ProofreadRunInput): ProofreadRunControlle
     beginRun('retry')
   }, [beginRun, failures.length, status])
 
-  const rerun = useCallback(async (): Promise<void> => {
-    if (editor === null || editor.isDestroyed || chapterId === null) return
-    const token = ++prepareTokenRef.current
-    cancelRun(true)
-    resetState()
-    setStatus('preparing')
-
-    const block = (reason: ProofreadBlockReason): void => {
-      setBlockReason(reason)
-      setStatus('blocked')
-    }
-    if (chapterStatus === 'done') return block('done')
-    if (chatBusyRef.current) return block('chatBusy')
-    if (!editor.isInitialized || !editor.isEditable) {
-      return block(chapterStatus == null ? 'readonly' : 'loading')
-    }
-
-    const config = await checkAiConfig()
-    if (token !== prepareTokenRef.current) return
-    if (config !== 'ok') return block(config)
-
-    const nextPlan = buildPlanFromDoc(editor.state.doc)
-    if (nextPlan.segments.length === 0) return block('emptyChapter')
-
-    setPlan(nextPlan)
-    setBlockReason(null)
-    setStatus('ready')
-    preparedRef.current = {
-      editor,
-      key: `${bookId}|${chapterId}|${chapterStatus ?? ''}`
-    }
-    if (isLongPlan(nextPlan)) {
-      setConfirmOpen(true)
-      return
-    }
-    beginRun('full', nextPlan)
-  }, [beginRun, bookId, chapterId, chapterStatus, editor, cancelRun, resetState])
+  const rerun = useCallback(
+    (): Promise<void> =>
+      rerunProofreadRun({
+        bookId,
+        chapterId,
+        chapterStatus,
+        editor,
+        chatBusyRef,
+        prepareTokenRef,
+        preparedRef,
+        cancelRun,
+        resetState,
+        setBlockReason,
+        setConfirmOpen,
+        setPlan,
+        setStatus,
+        beginRun
+      }),
+    [beginRun, bookId, chapterId, chapterStatus, editor, cancelRun, resetState]
+  )
 
   const confirmStart = useCallback((): void => {
     setConfirmOpen(false)
@@ -436,39 +296,17 @@ export function useProofreadRun(input: ProofreadRunInput): ProofreadRunControlle
   }, [commitIssues, editor])
 
   const applySelectedIssues = useCallback(
-    (targets: readonly ProofreadIssue[]): { outcome: ApplyOutcome; next: ProofreadIssue[] } => {
-      const guard = guardRef.current
-      if (
-        guard === null ||
-        editor === null ||
-        editor.isDestroyed ||
-        chapterId === null ||
-        targets.length === 0
-      ) {
-        return {
-          outcome: { appliedIds: [], staleIds: [], error: 'chapterChanged' },
-          next: issuesRef.current
-        }
-      }
-
-      setStatus('applying')
-      const outcome = applyIssues(editor, targets, { ...guard, chapterId })
-      if (outcome.error !== null) {
-        // 正文段落数变了：用当前 doc 重新定位，让失效条目标灰。
-        if (outcome.error === 'docChanged') refreshIssues()
-        setStatus('review')
-        return { outcome, next: issuesRef.current }
-      }
-
-      const applied = new Set(outcome.appliedIds)
-      const remaining = issuesRef.current.filter((issue) => !applied.has(issue.id))
-      const next = editor.isDestroyed
-        ? remaining
-        : sortIssues(editor.state.doc, refreshIssueStatuses(editor.state.doc, remaining))
-      commitIssues(next)
-      setStatus('review')
-      return { outcome, next }
-    },
+    (targets: readonly ProofreadIssue[]): { outcome: ApplyOutcome; next: ProofreadIssue[] } =>
+      applyProofreadTargets({
+        targets,
+        editor,
+        chapterId,
+        guardRef,
+        issuesRef,
+        commitIssues,
+        refreshIssues,
+        setStatus
+      }),
     [chapterId, commitIssues, editor, refreshIssues]
   )
 

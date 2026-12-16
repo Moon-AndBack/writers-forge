@@ -20,6 +20,6 @@ body {
 code {
   padding: 0.1rem 0.3rem;
   border-radius: var(--r-lg);
-  background: rgb(0 0 0 / 6%);
+  background: var(--soft-solid);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }

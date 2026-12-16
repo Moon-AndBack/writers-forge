@@ -36,14 +36,6 @@ export function buildSelectionMirror(
   return DecorationSet.create(doc, [Decoration.inline(from, to, { class: className })])
 }
 
-/** 链接面板口径的饰带构建（保留原 API，等价于传 `LINK_SELECTION_MIRROR_CLASS`）。 */
-export function buildLinkSelectionMirror(
-  doc: PMNode,
-  range: { from: number; to: number }
-): DecorationSet {
-  return buildSelectionMirror(doc, range, LINK_SELECTION_MIRROR_CLASS)
-}
-
 function createMirrorPlugin(): Plugin<DecorationSet> {
   return new Plugin<DecorationSet>({
     key: selectionMirrorKey,

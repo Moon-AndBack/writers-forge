@@ -40,12 +40,7 @@ export interface AiSessionsState {
  * 作用域用 `key`（书 id）标记：切书时 `state.key` 与当前 key 不一致，对外立即表现为
  * 「空列表 + 无选中」，避免把上一本书的会话 id 传给对话 hook 误载入。
  */
-export function useAiSessions(input: {
-  bookId: string
-  /** 已不参与会话作用域（会话按书归属）；保留入参兼容现有调用方，下一批移除。 */
-  chapterId: number | null
-  active: boolean
-}): AiSessionsState {
+export function useAiSessions(input: { bookId: string; active: boolean }): AiSessionsState {
   const { bookId, active } = input
   const key = bookId
 

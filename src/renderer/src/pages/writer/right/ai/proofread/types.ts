@@ -75,15 +75,6 @@ export interface ProofreadProgress {
   failed: number
 }
 
-/** 单次运行的批次状态（requestId 前缀 / 进度口径）。 */
-export interface BatchState {
-  batchId: string
-  total: number
-  completed: number
-  failed: number
-  running: boolean
-}
-
 /** 校对视图状态机。 */
 export type ProofreadStatus =
   'idle' | 'blocked' | 'ready' | 'preparing' | 'running' | 'review' | 'applying'

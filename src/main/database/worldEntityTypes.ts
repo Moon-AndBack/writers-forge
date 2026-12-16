@@ -101,7 +101,10 @@ export interface WorldEntityRow {
   gender: string
   /** 别名（`world_aliases.alias`，按 sort_order, id 排序；列表直接透出，供卡片取前 3 展示）。 */
   aliases: string[]
-  /** 长文本正文（`world_texts.body`，无行时为空串；列表经 JOIN 直接透出，供卡片截断用）。 */
+  /**
+   * 长文本正文（`world_texts.body`，无行时为空串）：列表返回前缀截断摘要，
+   * 详情返回完整正文；供卡片 / 关系图摘要 / 加载失败回退展示。
+   */
   body: string
   /**
    * 角色出生年（`world_character_age`，按时间线独立）。
@@ -159,51 +162,6 @@ export interface WorldCustomFieldInput {
 }
 
 /**
- * 世界观五种子类专属字段接口（批 K1）。
- *
- * 每类独立子表强类型列；字段均为字符串。自定义分类无专属字段。
- */
-export interface WorldviewOverviewFields {
-  epoch: string
-  scale: string
-  population: string
-}
-
-export interface WorldviewGeographyFields {
-  climate: string
-  area: string
-  terrain: string
-}
-
-export interface WorldviewCultureFields {
-  language: string
-  customs: string
-  religion: string
-}
-
-export interface WorldviewRaceFields {
-  lifespan: string
-  body_size: string
-  reproduction: string
-  habits: string
-}
-
-export interface WorldviewEconomyFields {
-  currency: string
-  tax_rate: string
-  trade_routes: string
-  resources: string
-}
-
-/** 世界观五种子类专属字段联合入口。 */
-export type WorldviewSubtypeFields =
-  | WorldviewOverviewFields
-  | WorldviewGeographyFields
-  | WorldviewCultureFields
-  | WorldviewRaceFields
-  | WorldviewEconomyFields
-
-/**
  * 子类专属字段白名单：真源为 `src/shared/worldSubtypeFields.ts`（主进程与渲染层共用）。
  * 此处再导出，保持既有 `import { ... } from './worldEntityTypes'` 调用方无需改动。
  */
@@ -248,12 +206,12 @@ export interface WorldEntityDetail extends WorldEntityRow {
   customFields: WorldCustomField[]
   aliases: string[]
   tags: string[]
-  /** 长文本正文纯文本摘要（`world_texts.body`，无行时为空串）。 */
+  /** 长文本正文纯文本（`world_texts.body`，无行时为空串）；详情返回完整正文。 */
   body: string
   /**
    * 长文本正文富文本 JSON（`world_texts.body_json`，无行 / 尚未富文本化时为空串）。
    *
-   * 仅**详情**返回；列表只透出纯文本 `body`，避免传输膨胀。
+   * 仅**详情**返回；列表只透出截断后的纯文本 `body` 摘要，避免传输膨胀。
    */
   bodyJson: string
 }

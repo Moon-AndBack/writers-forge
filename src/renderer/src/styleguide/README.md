@@ -29,8 +29,10 @@
   IconButton / Input / Modal / Progress / SearchInput / Segmented / Select / Splitter /
   Switch / Tag / Textarea / Toast（hook）/ Tooltip（hook）/ Window / EntityStyleCard。
 - **状态组件**（`src/renderer/src/components/`）：EmptyState / LoadErrorState。
-- **死代码专页**：Checkbox / Radio / Accordion / Avatar / Divider / Drawer —— 这些类名只剩
+- **死代码专页**：Radio / Accordion / Avatar / Divider / Drawer —— 这些类名只剩
   CSS，没有 TSX 实现，页面上以「无 TSX 实现 · 请勿使用」醒目标注，仅用于观察与后续清理决策。
+  （`Checkbox` 已恢复真实 TSX 组件并被 proofread / worldMap 使用，不属于死代码；
+  `sections/legacy.tsx` 已将其旧「仅 CSS」示例移出。）
 
 **不包含**应用外壳（活动栏 / 标题栏 / 状态栏）与业务域组件（编辑器、大纲、剧情、时间线、
 设定档案等）。它们依赖页面上下文与数据，不属于「组件样式」范畴。

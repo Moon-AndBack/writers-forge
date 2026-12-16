@@ -2,9 +2,9 @@
 
 Writer's Forge 的渲染层不直接接触 Node / Electron 能力：所有数据读写、系统能力调用都经 `ipcRenderer.invoke` 打到主进程，由 `ipcMain.handle` 承接；主进程主动推送只有 8 个事件。preload 用 `contextBridge` 暴露单个 `window.api` 对象，是渲染层唯一的跨进程入口。
 
-- 主进程通道实现：`src/main/ipc/`（35 个文件、5,557 行）
+- 主进程通道实现：`src/main/ipc/`（36 个文件、6,510 行）
 - 聚合注册：`src/main/ipc/index.ts` 的 `registerIpc(report)`
-- preload 暴露面：`src/preload/index.ts` + `src/preload/api/`（26 个文件、2,224 行）
+- preload 暴露面：`src/preload/index.ts` + `src/preload/api/` + `src/preload/types/` + `src/preload/index.d.ts`（49 个文件、2,593 行；`api/` 22 个实现文件、`types/` 25 个类型声明）
 - 类型真源：`src/preload/index.d.ts` + `src/preload/types/*.d.ts`
 
 > 口径：代码是唯一真源。本文的通道名、事件名、settings 键名、方法数均与源码逐字核对；与代码冲突时以代码为准。
@@ -53,7 +53,7 @@ export function registerIpc(diagnosticsReport: DiagnosticsReport): void {
 | 3   | `registerAiCompleteIpc`          | `aiComplete.ts`    | 1              |
 | 4   | `registerAiCompressionIpc`       | `aiCompression.ts` | 2              |
 | 5   | `registerBackupIpc`              | `backup.ts`        | 8              |
-| 6   | `registerBooksIpc`               | `books.ts`         | 10             |
+| 6   | `registerBooksIpc`               | `books.ts`         | 11             |
 | 7   | `registerCategoriesIpc`          | `categories.ts`    | 1              |
 | 8   | `registerChaptersIpc`            | `chapters.ts`      | 25             |
 | 9   | `registerChapterSearchIpc`       | `chapterSearch.ts` | 3              |
@@ -67,27 +67,28 @@ export function registerIpc(diagnosticsReport: DiagnosticsReport): void {
 | 17  | `registerOneDriveIpc`            | `onedrive.ts`      | 10             |
 | 18  | `registerOutlineIpc`             | `outline.ts`       | 22             |
 | 19  | `registerPlotIpc`                | `plot.ts`          | 12             |
-| 20  | `registerSettingsIpc`            | `settings.ts`      | 4              |
+| 20  | `registerSettingsIpc`            | `settings.ts`      | 5              |
 | 21  | `registerSnapIpc`                | `snap.ts`          | 4              |
 | 22  | `registerStatsIpc`               | `stats.ts`         | 4              |
 | 23  | `registerThemeIpc`               | `theme.ts`         | 2              |
 | 24  | `registerWindowIpc`              | `window.ts`        | 3              |
-| 25  | `registerWorldEntitiesIpc`       | `worldEntities.ts` | 13（另间接 8） |
+| 25  | `registerWorldEntitiesIpc`       | `worldEntities.ts` | 12（另间接 7） |
 | 26  | `registerWorldSubtypesIpc`       | `worldSubtypes.ts` | 5              |
 | 27  | `registerAiProofreadIpc`         | `aiProofread.ts`   | 2              |
 | 28  | `registerAppIpc`                 | `app.ts`           | 1              |
 | 29  | `registerUpdateIpc`              | `update.ts`        | 6              |
 
-35 个文件 = `index.ts` + 上述 29 个注册文件 + `worldRefs.ts`（间接注册，见 §9）+ 4 个无通道的辅助模块：
+36 个文件 = `index.ts` + 上述 29 个注册文件 + `worldRefs.ts`（间接注册，见 §9）+ 5 个无通道的辅助模块（29 个直接注册函数合计 196 个 handler，另 `worldRefs.ts` 间接注册 7 个，共 203）：
 
 - `aiChat.ts`：在途对话表 `activeChats`、租约 `claimChat`、`abortChat`、`sendStreamEvent`（3 个 `ai:chat:*` 推送的唯一出口）。
 - `aiValidate.ts`：AI 域入参校验纯函数集合，零 electron 依赖。
 - `docLimit.ts`：单篇正文上限 `MAX_DOC_CHARS = 200_000` 与有效字数计算。
+- `sanitizedError.ts`：写通道失败时统一抛回的固定脱敏异常（`createSanitizedIpcError()`，message 固定为 `IPC write operation failed`）。
 - `worldSubtypeFields.ts`：子类字段白名单与规范化，只被 `worldSubtypes.ts` 调用。
 
-## 3. 202 个 handle 通道总表
+## 3. 203 个 handle 通道总表
 
-实测 `ipcMain.handle` 共 **202** 个（按通道名去重；含 `onedrive:backup`、`outline:saveContent`、`worldEntity:list` / `saveText` / `listIncomingRefs` 等跨行书写者）。按一级前缀（域）分布：
+实测 `ipcMain.handle` 共 **203** 个（按通道名去重；含 `onedrive:backup`、`outline:saveContent`、`worldEntity:list` / `saveText` / `listIncomingRefs` 等跨行书写者）。按一级前缀（域）分布：
 
 | 域             | 文件                                                                               | 数量    |
 | -------------- | ---------------------------------------------------------------------------------- | ------- |
@@ -107,16 +108,18 @@ export function registerIpc(diagnosticsReport: DiagnosticsReport): void {
 | `onedrive`     | `onedrive.ts`                                                                      | 10      |
 | `outline`      | `outline.ts`                                                                       | 22      |
 | `plot`         | `plot.ts`                                                                          | 12      |
-| `settings`     | `settings.ts`                                                                      | 4       |
+| `settings`     | `settings.ts`                                                                      | 5       |
 | `stats`        | `stats.ts`                                                                         | 4       |
 | `theme`        | `theme.ts`                                                                         | 2       |
 | `update`       | `update.ts`                                                                        | 6       |
 | `window`       | `window.ts` + `snap.ts`                                                            | 7       |
 | `worldEntity`  | `worldEntities.ts` + `worldRefs.ts`                                                | 19      |
 | `worldSubtype` | `worldSubtypes.ts`                                                                 | 5       |
-| **合计**       | 29 个注册文件                                                                      | **202** |
+| **合计**       | 29 个注册文件                                                                      | **203** |
 
-### 3.1 AI / 书稿 / 内容类（88）
+> 注：`chapters:cancelSearch` 走 `ipcMain.on` 单向取消（preload `chapters.cancelSearch` → `ipcRenderer.send`），不属 `ipcMain.handle`，不计入上表 203 个通道。
+
+### 3.1 AI / 书稿 / 内容类（89）
 
 ```text
 # ai（22）
@@ -147,6 +150,7 @@ chapters:nextVolumeTitle · chapters:nextChapterTitle
 chapters:listDeleted · chapters:restore · chapters:restoreVolume
 chapters:purge · chapters:purgeVolume · chapters:purgeAllDeleted
 chapters:search · chapters:replace · chapters:replaceAll
+# 另有 chapters:cancelSearch（ipcMain.on 单向取消，非 handle 通道）
 
 # outline（22）
 outline:listVolumes · outline:list · outline:createVolume · outline:renameVolume
@@ -161,7 +165,7 @@ outline:purge · outline:purgeVolume · outline:purgeAllDeleted
 images:create · images:get · images:getDisplay · images:setThumb · images:delete
 ```
 
-### 3.2 剧情 / 设定库 / 词库类（72）
+### 3.2 剧情 / 设定库 / 词库类（70）
 
 ```text
 # plot（12）
@@ -174,7 +178,7 @@ plot:listSceneEntities · plot:setSceneEntities
 entities:list · entities:get · entities:create · entities:update
 entities:delete · entities:match · entities:matchMany · entities:revision
 
-# worldEntity（19）—— worldEntities.ts 13 + worldRefs.ts 6
+# worldEntity（19）—— worldEntities.ts 12 + worldRefs.ts 7
 worldEntity:list · worldEntity:get · worldEntity:create · worldEntity:update
 worldEntity:delete · worldEntity:listAliases · worldEntity:setAliases
 worldEntity:getText · worldEntity:saveText
@@ -208,7 +212,7 @@ cleanWords:import · cleanWords:toggle · cleanWords:setCategoryEnabled
 cleanWords:delete
 ```
 
-### 3.3 系统 / 设置 / 统计 / 更新类（43）
+### 3.3 系统 / 设置 / 统计 / 更新类（44）
 
 ```text
 # app（1）
@@ -218,8 +222,8 @@ app:getVersion
 backup:list · backup:create · backup:restore · backup:restoreFile
 backup:export · backup:openFolder · backup:rename · backup:delete
 
-# settings（4）
-settings:get · settings:set · settings:all · settings:delete
+# settings（5）—— settings:getMany 供启动预取；settings:all 保留用于全表枚举（已剔除敏感键）
+settings:get · settings:set · settings:getMany · settings:all · settings:delete
 
 # stats（4）
 stats:totalWords · stats:todayWords · stats:streakDays · stats:bookStatsAll
@@ -291,12 +295,13 @@ window:snap:set · window:snap:clear · window:snap:status · window:bounds:get
 | `{ ok: false, code, status? }` | 可预期域内失败（OneDrive）       | `onedrive:signIn`、`onedrive:backup`                                                                     |
 | reject                         | 编程错误 / 数据库异常            | 见下                                                                                                     |
 
-### 5.3 `runWrite` 两种形态
+### 5.3 `runWrite` 两种形态与错误脱敏
 
-写操作统一包在 `runWrite` 里记录 debug / error 日志，但收尾行为分两类，**不可混用**：
+写操作统一记录 debug / error 日志；数据库 / 文件系统异常只落主进程日志，对外统一经 `sanitizedError.ts` 的 `createSanitizedIpcError()` 抛回固定脱敏错误（message 固定为 `IPC write operation failed`，渲染层不直接展示），不把原始异常经 IPC 外泄。`runWrite` 的收尾行为分两类，**不可混用**：
 
-- **3 参数版（记日志后重抛）**：`chapters.ts`、`entities.ts`、`outline.ts`、`plot.ts`、`worldEntities.ts`、`worldRefs.ts`。数据库异常以 reject 形式回到渲染层。
+- **3 参数版（记日志后抛脱敏错误）**：`chapters.ts`、`entities.ts`、`foreshadows.ts`、`inspirations.ts`、`outline.ts`、`plot.ts`、`worldEntities.ts`、`worldRefs.ts`。失败以 reject 形式回到渲染层，原始异常仅记主进程日志；各域本地 `runWrite`（含 `outline.ts`）均调用共享的 `createSanitizedIpcError()`。
 - **4 参数版（返回 fallback）**：`ai.ts`、`cleanWords.ts`、`worldSubtypes.ts`。失败只记日志、返回兜底值，绝不抛异常；`worldSubtypes` 借此把唯一约束冲突（重名）收敛为 `null`。
+- **未走 `runWrite` 的写通道**（`books.ts`、`images.ts`、`settings.ts`、`onedrive.ts` 等）同样在 handler 内 `try/catch` 后用 `createSanitizedIpcError()` 脱敏；可预期域内失败另走 `{ ok: false, code }` 等结构化返回，`chapterSearch.ts` 的 `chapters:replace` / `replaceAll` 则在 handler 内 `try/catch` 记录日志后返回兜底结果（不抛）。
 - **主动抛错只有两处**，理由都是"不能静默假装成功"：`ai:config:set`（入参非法 `TypeError`，写入失败 `Error`）、`ai:chat:start`（入参非法 `TypeError`）。
 
 ### 5.4 `AiError` 结构
@@ -328,7 +333,7 @@ interface AiError {
 
 ## 6. preload 的 25 个命名空间
 
-`contextBridge.exposeInMainWorld('api', api)` 暴露一个对象，含 25 个命名空间 + `versions` / `ping` 两个非 IPC 成员（静态版本号与 `'pong'`）。`export type Api = typeof api` 让渲染层拿到精确签名。
+`contextBridge.exposeInMainWorld('api', api)` 暴露一个对象，含 25 个命名空间 + `versions` / `ping` 两个非 IPC 成员（静态版本号与 `'pong'`）。`api` 对象以 `satisfies Api` 对齐 `types/window.d.ts` 的组合签名，让渲染层拿到精确签名。
 
 | 命名空间         | 成员数 | 代表方法                                            | 对应通道前缀                                      |
 | ---------------- | ------ | --------------------------------------------------- | ------------------------------------------------- |
@@ -336,7 +341,7 @@ interface AiError {
 | `backup`         | 8      | `list` / `create` / `restore` / `rename`            | `backup:*`                                        |
 | `books`          | 12     | `list` / `cover.set` / `statsAll`                   | `books:*`（`statsAll` 复用 `stats:bookStatsAll`） |
 | `categories`     | 1      | `list`                                              | `categories:*`                                    |
-| `chapters`       | 28     | `getParagraphs` / `saveParagraphs` / `replaceAll`   | `chapters:*`                                      |
+| `chapters`       | 29     | `getParagraphs` / `saveParagraphs` / `cancelSearch` | `chapters:*`                                      |
 | `entities`       | 8      | `match` / `matchMany` / `revision`                  | `entities:*`                                      |
 | `worldEntity`    | 19     | `list` / `addRef` / `saveText`                      | `worldEntity:*`                                   |
 | `worldSubtype`   | 5      | `list` / `ensurePresets`                            | `worldSubtype:*`                                  |
@@ -348,7 +353,7 @@ interface AiError {
 | `inspiration`    | 5      | `list` / `tags` / `create`                          | `inspiration:*`                                   |
 | `stats`          | 4      | `totalWords` / `bookStatsAll`                       | `stats:*`                                         |
 | `diagnostics`    | 1      | `get`                                               | `diagnostics:*`                                   |
-| `settings`       | 4      | `get` / `set` / `remove`                            | `settings:*`（`remove` → `settings:delete`）      |
+| `settings`       | 5      | `get` / `set` / `getMany` / `remove`                | `settings:*`（`remove` → `settings:delete`）      |
 | `ai`             | 23     | `config.get` / `proofread.run` / `chat.onStream`    | `ai:*`                                            |
 | `cleanWords`     | 7      | `import` / `toggle` / `setCategoryEnabled`          | `cleanWords:*`                                    |
 | `onedrive`       | 12     | `backup` / `deleteBackup` / `onRestoreProgress`     | `onedrive:*`                                      |
@@ -358,24 +363,25 @@ interface AiError {
 | `windowSnap`     | 4      | `set` / `clear` / `boundsWidth`                     | `window:snap:*`、`window:bounds:get`              |
 | `systemTheme`    | 3      | `apply` / `getAccentColor` / `onAccentChange`       | `theme:*`                                         |
 
-合计 **210 个成员** = 203 个 invoke 调用点 + 5 个订阅方法（`ai.chat.onStream`、`onedrive.onProgress`、`onedrive.onRestoreProgress`、`systemTheme.onAccentChange`、`update.onState`）+ 2 个 `app` 生命周期方法（`onBeforeClose` / `notifyCloseReady`）。调用点比通道多 1，是因为 `stats:bookStatsAll` 同时挂在 `books.statsAll` 与 `stats.bookStatsAll` 两个入口（书架批量取数，避免逐书 N+1）。
+合计 **212 个成员** = 204 个 invoke 调用点 + 2 个 send 调用点（`app:close-ready` / `chapters:cancelSearch`）+ 6 个事件订阅方法（`app.onBeforeClose`、`ai.chat.onStream`、`onedrive.onProgress`、`onedrive.onRestoreProgress`、`systemTheme.onAccentChange`、`update.onState`）。invoke 调用点比通道多 1，是因为 `stats:bookStatsAll` 同时挂在 `books.statsAll` 与 `stats.bookStatsAll` 两个入口（书架批量取数，避免逐书 N+1）。
 
-- 大域拆文件：`ai` / `cleanWords` / `onedrive` / `worldEntity` / `worldSubtype` / `chipColors` 在 `api/*.ts`，用 `satisfies AiApi` / `satisfies Api['worldEntity']` 做结构校验，签名真源在 `types/*.d.ts`。
+- 拆文件组织（G1）：`src/preload/index.ts` 只保留 `api` 对象装配与 `contextBridge.exposeInMainWorld`；全部命名空间实现按域拆到 `src/preload/api/`（22 个文件，如 `app.ts` / `books.ts` / `chapters.ts` / `ai.ts` / `window.ts` 等），用 `satisfies Api['<ns>']` / `satisfies AiApi` 做结构校验。类型声明在 `types/`（25 个 `.d.ts`）：`window.d.ts` 的 `Api` 通过 `extends` 组合 9 个 `api*.d.ts` 分组接口（`apiCore` / `apiBooks` / `apiChapters` / `apiEntities` / `apiWorld` / `apiOutline` / `apiStory` / `apiIntegrations` / `apiWindow`），数据与返回类型由其余域 `.d.ts` 经 `import type` 从主进程取用。
 - preload 可以**收紧**契约：`cleanWords.import` 把 `source: 'user'` 写死，渲染层无法把词写进 `builtin`；`ai` / `onedrive` 不暴露任何密钥明文或 token。
 - 事件订阅一律返回退订函数；组件卸载必须调用，否则 `Set` 持有回调造成泄漏。
 
 ## 7. settings 键与敏感策略
 
-`settings` 是通用键值表（string → string），四条通道全部走同一敏感判定 `isSensitiveKey`：
+`settings` 是通用键值表（string → string），五条通道全部走同一敏感判定 `isSensitiveKey`：
 
-| 通道              | 行为                                                                                                      |
-| ----------------- | --------------------------------------------------------------------------------------------------------- |
-| `settings:get`    | 键非 string → `null`；敏感键 → `null`（与"未设置"不可区分，保持 `Promise<string \| null>` 契约不 reject） |
-| `settings:set`    | 键或值非 string → `false`；敏感键 → `false`；写库异常 → reject                                            |
-| `settings:all`    | 遍历全表，剔除敏感键后返回，并记 `hidden` 条数                                                            |
-| `settings:delete` | 键非 string → `false`；敏感键 → `false`（清理只由主进程授权流程负责）                                     |
+| 通道               | 行为                                                                                                            |
+| ------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `settings:get`     | 键非 string → `null`；敏感键 → `null`（与"未设置"不可区分，保持 `Promise<string \| null>` 契约不 reject）       |
+| `settings:set`     | 键或值非 string → `false`；敏感键 → `false`；写库异常 → reject                                                  |
+| `settings:getMany` | 键数组非数组 / 超过 200 个 → `{}`；含非 string 元素 → `{}`；剔除敏感键后批量读取，缺失键为 `null`（启动预取用） |
+| `settings:all`     | 遍历全表，剔除敏感键后返回，并记 `hidden` 条数（保留全表枚举用途）                                              |
+| `settings:delete`  | 键非 string → `false`；敏感键 → `false`（清理只由主进程授权流程负责）                                           |
 
-敏感前缀登记在 `src/main/ipc/settings.ts:18`：
+敏感前缀登记在 `src/main/ipc/settings.ts:25`：
 
 ```ts
 const SENSITIVE_KEY_PREFIXES = ['ai:', 'onedrive:credentials:'] as const
@@ -385,25 +391,25 @@ const SENSITIVE_KEY_PREFIXES = ['ai:', 'onedrive:credentials:'] as const
 - `onedrive:credentials:`：`onedrive:credentials:v1`（safeStorage 加密的 token 载荷）。
 - **明确放行**：`onedrive:account`（展示用邮箱）。新增敏感域必须在此登记，`startsWith` 对完整键等价。
 
-其余非敏感键由渲染层直接读写，代表：`locale`、`theme`、`windowMaterial`、`activityBarPinned`、`rightPaneHidden`、`typography`、`penName`、`onboardingCompleted`、`timeline:list[:bookId]` / `timeline:active[:bookId]`（书级动态键）。教学书重灌守卫键 `chapterData:v207:migrated` 同样存在此表，但只由主进程读写。
+其余非敏感键由渲染层直接读写，代表：`locale`、`theme`、`windowMaterial`、`activityBarPinned`、`rightPaneHidden`、`typography`、`penName`、`onboardingCompleted`、`timeline:list[:bookId]` / `timeline:active[:bookId]`（书级动态键）。教学书重灌守卫键 `chapterData:v218:migrated` 同样存在此表，但只由主进程读写。
 
 ## 8. 类型真源链路
 
-类型链路是单向的：主进程数据层 → `types/*.d.ts` 的 `import type` → `Api` 接口 → `window.api`。preload 实现处用 `typeof api` / `satisfies` 反查，任何一侧漏改都会在类型检查暴露。
+类型链路是单向的：主进程数据层 → `types/*.d.ts` 的 `import type` → `Api` 接口 → `window.api`。preload 实现处用 `satisfies Api` / `satisfies Api['<ns>']` 约束，任何一侧漏改都会在类型检查暴露。
 
-| 层           | 文件                                                | 职责                                                                  |
-| ------------ | --------------------------------------------------- | --------------------------------------------------------------------- |
-| 主进程       | `src/main/ipc/<域>.ts`                              | `ipcMain.handle('域:动作', …)` 唯一真源；通道名是字符串字面量         |
-| preload 实现 | `src/preload/index.ts` 或 `src/preload/api/<域>.ts` | `ipcRenderer.invoke('域:动作', …)`；大域用 `satisfies` 约束           |
-| preload 类型 | `src/preload/types/window.d.ts` 的 `Api`            | 组装全部命名空间签名；新域在 `types/<域>.d.ts` 定义接口后挂到 `Api`   |
-| 全局声明     | `src/preload/index.d.ts`                            | 只做 `declare global { interface Window { api: Api } }`，不写业务类型 |
-| 渲染层       | `window.api.<ns>.<method>`                          | 类型经 `Api` 推导，禁止自建镜像类型                                   |
+| 层           | 文件                                           | 职责                                                                      |
+| ------------ | ---------------------------------------------- | ------------------------------------------------------------------------- |
+| 主进程       | `src/main/ipc/<域>.ts`                         | `ipcMain.handle('域:动作', …)` 唯一真源；通道名是字符串字面量             |
+| preload 实现 | `src/preload/api/<域>.ts`（`index.ts` 只装配） | `ipcRenderer.invoke('域:动作', …)`；用 `satisfies Api['<ns>']` 约束       |
+| preload 类型 | `src/preload/types/window.d.ts` 的 `Api`       | extends 9 个 `api*.d.ts` 分组接口组装全部签名；域类型放 `types/<域>.d.ts` |
+| 全局声明     | `src/preload/index.d.ts`                       | 只做 `declare global { interface Window { api: Api } }`，不写业务类型     |
+| 渲染层       | `window.api.<ns>.<method>`                     | 类型经 `Api` 推导，禁止自建镜像类型                                       |
 
 ### 改通道的三处同步清单
 
 1. **主进程 handler**：在对应 `ipc/<域>.ts` 的 `register*Ipc()` 内新增 `ipcMain.handle('域:动作', …)`，补 `unknown` 入参校验与失败兜底；若是新域，另建文件并在 `ipc/index.ts` 的 `registerIpc` 内加一行（注意别与间接注册重复，见 §9）。
-2. **preload 方法**：在 `index.ts` 的 `api` 对象或 `api/<域>.ts` 中加同名方法，参数顺序必须与 handler 的实参顺序一致（`invoke(channel, a, b)` 对应 `(_event, a, b)`），并保持现有返回类型约定。
-3. **类型声明**：在 `types/window.d.ts` 的 `Api` 对应命名空间下加签名；新域先建 `types/<域>.d.ts` 再在 `window.d.ts` `import type` 挂载；新增命名空间时同步 `docs/README.md` 的通道计数与本文表格。
+2. **preload 方法**：在 `api/<域>.ts` 加同名方法并挂到 `index.ts` 的 `api` 对象，参数顺序必须与 handler 的实参顺序一致（`invoke(channel, a, b)` 对应 `(_event, a, b)`），并保持现有返回类型约定。
+3. **类型声明**：在 `types/api*.d.ts` 对应分组接口下加签名（`window.d.ts` 的 `Api` 透传）；新域先建 `types/<域>.d.ts` 再挂到对应分组；新增命名空间时同步 `docs/README.md` 的通道计数与本文表格。
 
 验证：`npm run typecheck`（node + web 双端）。通道名字符串目前**没有共享常量**，主进程与 preload 各写一份字面量，改名必须两处同时改——这是本链路唯一的"靠人眼"环节。
 
@@ -412,17 +418,17 @@ const SENSITIVE_KEY_PREFIXES = ['ai:', 'onedrive:credentials:'] as const
 `registerWorldEntitiesIpc()` 在函数末尾自行调用子注册器：
 
 ```ts
-registerWorldRefsIpc() // worldEntity:listRefs / listIncomingRefs / listSemanticCodes / addRef / updateRef / removeRef
+registerWorldRefsIpc() // worldEntity:listRefs / listIncomingRefs / listSemanticCodes / listRefsByBook / addRef / updateRef / removeRef
 ```
 
 `ipc/index.ts` **不再单独注册**这个文件，这是本文最容易写错的一点：
 
 - 若在 `registerIpc` 里再补 `registerWorldRefsIpc()`，Electron 会抛 `Attempted to register a second handler for 'worldEntity:listRefs'`，应用启动即失败。
-- 若删掉 `worldEntities.ts` 末尾的调用，应用能正常启动，但 6 个通道静默消失，渲染层表现为 `No handler registered for 'worldEntity:addRef'`。
+- 若删掉 `worldEntities.ts` 末尾的调用，应用能正常启动，但 7 个通道静默消失，渲染层表现为 `No handler registered for 'worldEntity:addRef'`。
 - 拆分动机是 §3 单文件 500 行上限：两个文件共享 `worldEntity:` 前缀与同一套实体校验，所以"文件拆开、注册入口只有一个"。
 - 排查顺序：`worldEntity:*` 通道缺失时，先看 `worldEntities.ts` 末尾的调用是否存在，再看 `registerWorldEntitiesIpc` 是否被 `registerIpc` 调用。
 
-同理由此产生的计数陷阱：按文件统计会得到 `worldEntities.ts` 13 + `worldRefs.ts` 6 = 19，而 `registerIpc` 只有 29 个直接注册函数、30 个含通道的注册文件（含间接 1 个）——文件数、注册函数数、通道数三者不相等是正常的。
+同理由此产生的计数陷阱：按文件统计会得到 `worldEntities.ts` 12 + `worldRefs.ts` 7 = 19，而 `registerIpc` 只有 29 个直接注册函数、30 个含通道的注册文件（含间接 1 个）——文件数、注册函数数、通道数三者不相等是正常的。
 
 ## 10. 变更与排查速查
 
@@ -445,4 +451,4 @@ registerWorldRefsIpc() // worldEntity:listRefs / listIncomingRefs / listSemantic
 | 类型检查报命名空间缺方法                 | `index.ts` 与 `Api` 不同步，或 `satisfies` 约束未满足                       |
 | 事件回调触发多次                         | 订阅时注册监听而非复用顶层 Set 分发；或组件卸载未调用退订函数               |
 
-最后核对：2026-12-08
+最后核对：2026-12-16

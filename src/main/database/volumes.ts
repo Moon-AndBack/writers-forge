@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3'
 import { getDb } from './index'
+import { invalidateChapterSearchCache } from './chapterSearch'
 import { NOW, nextVolumeSortOrder } from './chapterGroups'
 import { nextVolumeDefaultTitle, normalizeVolumeTitle } from './chapterNaming'
 import {
@@ -94,10 +95,10 @@ export function getVolumeDeleteImpact(volumeId: number): VolumeDeleteImpact | nu
  * `scope='volume'` 行（`kind='entry'`、`volume_id = 新卷 id`、`sort_order = 0`，
  * `title` / `text` 空、正文 `content_json` NULL）。
  *
- * 落在这里而非 `outline/` 域的原因：`createVolume` 必须与建卷原子同事务，而
- * `outline/` 目录属后续批次尚未重建；内联这一条 SQL 既避免跨域 import 造成的循环依赖，
- * 又保持「卷与其卷纲行同时存在」的不变式（与部分唯一索引互为约束）。
- * 大纲域重建时应迁回其侧，此处留单点 SQL 便于届时替换。
+ * 落在这里而非 `outline/` 域的原因：`createVolume` 必须与建卷原子同事务，而 `outline/`
+ * 域（`outline/volumes.ts` / `outline/chapters.ts`）反向依赖本文件的卷写函数；内联这一条
+ * SQL 既避免跨域循环依赖，又保持「卷与其卷纲行同时存在」的不变式（与部分唯一索引互为约束）。
+ * 此处留单点 SQL 便于后续迁移。
  */
 function insertVolumeOutlineRow(volumeId: number, bookId: string): void {
   getDb()
@@ -225,7 +226,7 @@ export function renameVolume(id: number, title: string): VolumeRow | null {
  */
 export function deleteVolume(id: number): boolean {
   const db = getDb()
-  return db.transaction((): boolean => {
+  const deleted = db.transaction((): boolean => {
     const row = db
       .prepare(
         'SELECT book_id AS bookId, deleted_at AS deletedAt, is_unfiled AS isUnfiled FROM volumes WHERE id = ?'
@@ -242,4 +243,7 @@ export function deleteVolume(id: number): boolean {
     ).run(id)
     return true
   })()
+  // 同事务已软删其下章节（章节搜索仅扫描未删章）：成功后失效章节搜索缓存。
+  if (deleted) invalidateChapterSearchCache()
+  return deleted
 }

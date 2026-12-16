@@ -251,11 +251,15 @@ body.is-resizing .splitter {
 [data-theme='sage']
   .editor-pane[data-module='outline']
   :is(.editor-head, .editor-scroll, .editor-foot, .trash-view) {
-  --soft-solid: color-mix(in srgb, rgb(20, 60, 30) 6%, var(--doc-surface));
-  --soft-hover-solid: color-mix(in srgb, rgb(20, 60, 30) 8%, var(--doc-surface));
-  --soft-press-solid: color-mix(in srgb, rgb(20, 60, 30) 11%, var(--doc-surface));
-  --control-on-soft: color-mix(in srgb, rgb(20, 60, 30) 13%, var(--doc-surface));
-  --control-on-soft-hover: color-mix(in srgb, rgb(20, 60, 30) 18%, var(--doc-surface));
+  --soft-solid: color-mix(in srgb, rgb(from var(--soft) r g b / 1) 6%, var(--doc-surface));
+  --soft-hover-solid: color-mix(in srgb, rgb(from var(--soft) r g b / 1) 8%, var(--doc-surface));
+  --soft-press-solid: color-mix(in srgb, rgb(from var(--soft) r g b / 1) 11%, var(--doc-surface));
+  --control-on-soft: color-mix(in srgb, rgb(from var(--soft) r g b / 1) 13%, var(--doc-surface));
+  --control-on-soft-hover: color-mix(
+    in srgb,
+    rgb(from var(--soft) r g b / 1) 18%,
+    var(--doc-surface)
+  );
 }
 
 [data-theme='honey']
@@ -264,11 +268,15 @@ body.is-resizing .splitter {
 [data-theme='honey']
   .editor-pane[data-module='outline']
   :is(.editor-head, .editor-scroll, .editor-foot, .trash-view) {
-  --soft-solid: color-mix(in srgb, rgb(80, 60, 10) 6%, var(--doc-surface));
-  --soft-hover-solid: color-mix(in srgb, rgb(80, 60, 10) 7%, var(--doc-surface));
-  --soft-press-solid: color-mix(in srgb, rgb(80, 60, 10) 10%, var(--doc-surface));
-  --control-on-soft: color-mix(in srgb, rgb(80, 60, 10) 13%, var(--doc-surface));
-  --control-on-soft-hover: color-mix(in srgb, rgb(80, 60, 10) 18%, var(--doc-surface));
+  --soft-solid: color-mix(in srgb, rgb(from var(--soft) r g b / 1) 6%, var(--doc-surface));
+  --soft-hover-solid: color-mix(in srgb, rgb(from var(--soft) r g b / 1) 7%, var(--doc-surface));
+  --soft-press-solid: color-mix(in srgb, rgb(from var(--soft) r g b / 1) 10%, var(--doc-surface));
+  --control-on-soft: color-mix(in srgb, rgb(from var(--soft) r g b / 1) 13%, var(--doc-surface));
+  --control-on-soft-hover: color-mix(
+    in srgb,
+    rgb(from var(--soft) r g b / 1) 18%,
+    var(--doc-surface)
+  );
 }
 
 .rightpane {

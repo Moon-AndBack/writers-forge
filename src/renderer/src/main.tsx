@@ -31,14 +31,26 @@ import './styles/index.css'
 registerGlobalErrorHandlers()
 
 /**
- * 批量读取「其余」启动设置（主题 / 窗口材质 / 活动栏固定态 / 稿纸横线）：一次 `settings:all` IPC
- * 替代 4 次 `settings:get`。主进程该通道已剔除 `ai:*` / `onedrive:credentials:*` 敏感键，
- * 故本函数只用于取非敏感键（`theme` / `windowMaterial` / `activityBarPinned` / `paperLines`）。
+ * 启动阶段批量读取的偏好键（主题 / 窗口材质 / 活动栏固定态 / 稿纸横线 / 默认打开视图）。
+ * 仅取这 5 个键：一次 `settings:getMany` IPC，替代 `settings:all` 全表拉取（全表含可能很大的
+ * `timeline:list:<bookId>` 富文本 JSON）。
+ */
+const BOOT_SETTING_KEYS = [
+  THEME_SETTING_KEY,
+  WINDOW_MATERIAL_SETTING_KEY,
+  ACTIVITY_PINNED_SETTING_KEY,
+  PAPER_LINES_SETTING_KEY,
+  DEFAULT_VIEW_SETTING_KEY
+] as const
+
+/**
+ * 批量读取「其余」启动设置：一次 `settings:getMany` IPC 只取 `BOOT_SETTING_KEYS`。
+ * 主进程该通道已剔除 `ai:*` / `onedrive:credentials:*` 敏感键；未设置的键返回 null。
  * 无 window.api（纯浏览器预览）/ IPC 异常时返回空对象，由调用方回退各自默认值。
  */
-async function readBootSettings(): Promise<Record<string, string>> {
+async function readBootSettings(): Promise<Record<string, string | null>> {
   try {
-    return (await window.api?.settings.all()) ?? {}
+    return (await window.api?.settings.getMany([...BOOT_SETTING_KEYS])) ?? {}
   } catch {
     return {}
   }

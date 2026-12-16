@@ -76,7 +76,7 @@
 }
 
 .wf-iconbtn--danger.wf-iconbtn--solid:hover:not(:disabled) {
-  color: #fff;
+  color: var(--on-danger);
   background: var(--danger);
 }
 

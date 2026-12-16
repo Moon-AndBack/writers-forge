@@ -4,10 +4,10 @@
  * `bookId` 真源：从 `useLocation().pathname` 解析 `/write/:bookId`（活动栏是 `Routes`
  * 的兄弟节点，`useParams()` 在此为空；解析口径与 `DossierFilterProvider` 一致）。
  *
- * 标签集合也在此维护：一次按书拉取 `inspiration.tags`，供活动栏浮层展示
- * 「预置 ∪ 已用标签」；装配 hook 在写操作后调用 `refreshTags` 同步最新结果。
+ * 标签集合也在此维护：按需（灵感模块激活 / 写操作后经 `refreshTags`）拉取
+ * `inspiration.tags`，供筛选行展示「预置 ∪ 已用标签」；不再随进入写作页无条件请求。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { createLogger } from '@renderer/lib/log'
@@ -91,28 +91,22 @@ export function InspirationFilterProvider({ children }: { children: ReactNode })
     }
   }, [bookId])
 
-  /** 写操作后刷新标签（装配 hook 调用）；换书途中返回的旧结果直接丢弃。 */
+  // 记录当前路由书 id：异步返回时若已换书则丢弃旧结果。
+  const bookIdRef = useRef(bookId)
+  useEffect(() => {
+    bookIdRef.current = bookId
+  }, [bookId])
+
+  /** 拉取标签（灵感模块激活 / 写操作后由装配 hook 调用）；响应落地时同步 store 书 id。 */
   const refreshTags = useCallback(async (): Promise<void> => {
     const next = await fetchTags()
     if (next === null) return
-    setStore((prev) => (prev.bookId === bookId ? { ...prev, tags: next } : prev))
-  }, [bookId, fetchTags])
-
-  // 按书拉取一次标签：响应落地时顺带把 store 的书 id 切到当前书（保留同书条件）。
-  useEffect(() => {
-    if (bookId === '') return undefined
-    let cancelled = false
-    void fetchTags().then((next) => {
-      if (cancelled || next === null) return
-      setStore((prev) => ({
-        bookId,
-        filters: prev.bookId === bookId ? prev.filters : EMPTY_INSPIRATION_FILTER,
-        tags: next
-      }))
-    })
-    return () => {
-      cancelled = true
-    }
+    if (bookIdRef.current !== bookId) return
+    setStore((prev) => ({
+      bookId,
+      filters: prev.bookId === bookId ? prev.filters : EMPTY_INSPIRATION_FILTER,
+      tags: next
+    }))
   }, [bookId, fetchTags])
 
   const value = useMemo<InspirationFilterContextValue>(
