@@ -244,7 +244,8 @@ export default function ChaptersView({
   // 输入写进新目标；读取失败时旧内容不可保存，必须保持只读等待重试）；保留滚动与实体高亮 / 悬停弹窗。
   useEffect(() => {
     if (!editor) return
-    editor.setEditable(!isDone && docStatus !== 'loading' && !loadError)
+    // 第二参数 false：只读切换不得发出伪 update（默认 emitUpdate=true 会触发自动保存）。
+    editor.setEditable(!isDone && docStatus !== 'loading' && !loadError, false)
   }, [editor, isDone, docStatus, loadError])
 
   // 「复制全文」：读当前 doc（含防抖窗口内未落盘改动）；空正文提示、失败回退 execCommand。

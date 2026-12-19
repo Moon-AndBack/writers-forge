@@ -2,7 +2,7 @@ import { seedBulletList, seedHeading, seedOutlineDoc, seedParagraph } from '../s
 import type { SeedOutlineGroup } from './outline'
 
 /**
- * 教学书大纲域 · 伏笔与灵感 + AI 助手 + 界面与设置（20 条）。
+ * 教学书大纲域 · 伏笔与灵感 + AI 助手 + 界面与设置（21 条）。
  *
  * 大纲条目是功能速查：只讲规则与边界，流程细节见同书章节正文。
  * 维护约定见 `./outline.ts` 与 AGENTS §7.5。
@@ -260,8 +260,24 @@ export const OUTLINE_TOOLS_GROUPS: readonly SeedOutlineGroup[] = [
           seedParagraph('设置底栏的「重置为默认」只把五项界面偏好写回默认值，不是清空数据。'),
           seedBulletList([
             '五项：界面语言 / 自动保存 / 默认打开视图 / 主题 / 稿纸横线。',
-            '不动笔名、排版、栏宽、窗口尺寸、窗口材质、AI 配置、OneDrive 登录、书籍数据与备份文件。',
+            '不动笔名、排版、栏宽、窗口尺寸、窗口材质、MCP 服务总开关与 MCP 写操作确认开关、AI 配置、OneDrive 登录、书籍数据与备份文件。',
             '重置后四项立即生效，默认打开视图要下次启动才体现。'
+          ])
+        ])
+      },
+      {
+        title: 'MCP 服务与写操作确认',
+        doc: seedOutlineDoc([
+          seedHeading('要点'),
+          seedParagraph(
+            'MCP 是「设置 → MCP」独立分区，包含 MCP 服务总开关与 MCP 写操作确认；总开关默认关闭，确认开关默认开启。'
+          ),
+          seedBulletList([
+            '开启 MCP 服务：立即启动本机桥接，可通过 MCP 读写书架书籍、卷章正文与回收站、搜索替换、大纲、剧情与时间线、设定库、伏笔、灵感与违禁词等业务数据（完整工具清单见 docs/mcp.md）；关闭立即停止监听、断开现有连接并清理发现文件，无需重启应用。',
+            'MCP 写操作确认仅在服务开启时可用（关闭时置灰、值保留）：开启时每次写前弹原生确认框，取消则拒绝；关闭后直接执行。',
+            '写前先让界面保存未落库草稿，写完后自动刷新界面；界面未完成保存或确认框不可用时会拒绝写入。',
+            '开发兜底可用 --mcp-bridge 启动（设置值存在时设置优先）；旧 --mcp-allow-write 与客户端 --allow-write 仅兼容保留，不再必需。',
+            '重置为默认不会改动 MCP 服务总开关与 MCP 写操作确认开关。'
           ])
         ])
       },

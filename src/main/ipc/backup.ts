@@ -1,5 +1,6 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, shell } from 'electron'
 import type { IpcMainInvokeEvent, OpenDialogOptions, SaveDialogOptions } from 'electron'
+import { handleTrusted } from './trustedSender'
 import { realpath, rm, stat } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { logger } from '../logger'
@@ -121,7 +122,7 @@ function senderWindow(event: IpcMainInvokeEvent): BrowserWindow | null {
 
 /** 注册本地备份 / 恢复域 IPC。 */
 export function registerBackupIpc(): void {
-  ipcMain.handle('backup:list', async (): Promise<BackupListResult> => {
+  handleTrusted('backup:list', async (): Promise<BackupListResult> => {
     try {
       const items = await listBackups()
       log.debug('backup:list 完成', { count: items.length })
@@ -132,7 +133,7 @@ export function registerBackupIpc(): void {
     }
   })
 
-  ipcMain.handle('backup:create', async (): Promise<BackupCreateResult> => {
+  handleTrusted('backup:create', async (): Promise<BackupCreateResult> => {
     if (isBackupRunning() || !tryStartBackupJob('create')) {
       log.warn('backup:create 重复调用（已有任务进行中）')
       return { ok: false, code: 'backup_in_progress' }
@@ -151,7 +152,7 @@ export function registerBackupIpc(): void {
     }
   })
 
-  ipcMain.handle(
+  handleTrusted(
     'backup:restore',
     async (_event, payload: unknown): Promise<BackupRestoreResult> => {
       const folder = readBackupFolder(payload)
@@ -172,7 +173,7 @@ export function registerBackupIpc(): void {
     }
   )
 
-  ipcMain.handle('backup:restoreFile', async (event): Promise<BackupRestoreResult> => {
+  handleTrusted('backup:restoreFile', async (event): Promise<BackupRestoreResult> => {
     const win = senderWindow(event)
     const options: OpenDialogOptions = {
       properties: ['openFile'],
@@ -192,7 +193,7 @@ export function registerBackupIpc(): void {
     return result
   })
 
-  ipcMain.handle('backup:export', async (event): Promise<BackupExportResult> => {
+  handleTrusted('backup:export', async (event): Promise<BackupExportResult> => {
     if (isRestoreRunning() || isBackupRunning()) {
       log.warn('backup:export 被拒绝：OneDrive 备份或恢复进行中')
       return { ok: false, code: 'backup_in_progress' }
@@ -233,7 +234,7 @@ export function registerBackupIpc(): void {
     }
   })
 
-  ipcMain.handle('backup:openFolder', async (): Promise<BackupOkResult> => {
+  handleTrusted('backup:openFolder', async (): Promise<BackupOkResult> => {
     try {
       const message = await shell.openPath(getBackupDir())
       if (message) {
@@ -247,7 +248,7 @@ export function registerBackupIpc(): void {
     }
   })
 
-  ipcMain.handle('backup:rename', (_event, payload: unknown): BackupRenameResult => {
+  handleTrusted('backup:rename', (_event, payload: unknown): BackupRenameResult => {
     const input = readRenamePayload(payload)
     if (input === null) {
       log.warn('backup:rename 入参非法')
@@ -263,7 +264,7 @@ export function registerBackupIpc(): void {
     return result
   })
 
-  ipcMain.handle('backup:delete', async (_event, payload: unknown): Promise<BackupOkResult> => {
+  handleTrusted('backup:delete', async (_event, payload: unknown): Promise<BackupOkResult> => {
     const folder = readBackupFolder(payload)
     if (folder === null) {
       log.warn('backup:delete 入参非法')

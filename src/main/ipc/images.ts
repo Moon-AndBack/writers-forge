@@ -1,9 +1,7 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedSender'
 import { logger } from '../logger'
 import {
   createImage,
-  deleteImage,
-  getImage,
   getImageDisplay,
   isImageMime,
   isThumbDimension,
@@ -60,23 +58,17 @@ function readThumb(input: unknown): ThumbInput | null {
  *     （写入一张图片，返回元信息行；mime 白名单 / 20 MB 上限在**本层先拦一次**，
  *      数据层 `database/images.ts` 再校验一次——双层守门；书不存在由外键约束抛错。
  *      `thumb` 可选，同事务写入缩略图）
- * - images:get         (id: number)                                          → ImagePayload | null
- *     （`{ id, bookId, mime, bytes, createdAt, data: Uint8Array }`；`data` 显式转 Uint8Array，
- *      Buffer 会在 structured clone 中被降级且渲染层拿不到 Buffer 方法。**始终原图**）
  * - images:getDisplay  (id: number)                                          → ImageDisplay | null
  *     （`{ kind: 'thumb' | 'original', mime, bytes, width?, height?, data: Uint8Array }`；
  *      有缩略图返回缩略图，否则回退原图。`kind='original'` 即渲染层「待回填」信号）
  * - images:setThumb    (id: number, thumb: ImageThumbInput)                  → boolean
  *     （写入缩略图；`INSERT OR IGNORE` 已存在不覆盖，实际写入才为 true）
- * - images:delete      (id: number)                                          → boolean
- *     （物理删除，不级联清理正文里的 id 引用——悬空 id 由渲染层按缺图占位容忍；
- *      缩略图由 `image_thumbs` 外键级联删除）
  *
  * ⚠️ `images:create` 须由调用方提供 `bookId`：图片按书隔离（删书级联删图），
  * 渲染层在大纲编辑器内已持有 `bookId`（`OutlineEditor` 的 `bookId` prop），无需从 itemId 反查。
  */
 export function registerImagesIpc(): void {
-  ipcMain.handle(
+  handleTrusted(
     'images:create',
     (_event, bookId: unknown, mime: unknown, data: unknown, thumb: unknown) => {
       if (typeof bookId !== 'string' || bookId === '') {
@@ -118,23 +110,15 @@ export function registerImagesIpc(): void {
     }
   )
 
-  ipcMain.handle('images:get', (_event, id: unknown) => {
-    if (!isPositiveInt(id)) return null
-    const image = getImage(id)
-    if (!image) return null
-    // 转 Uint8Array 以便 structured clone 跨 IPC 传输（与 books:cover:get 同款）。
-    return { ...image, data: new Uint8Array(image.data) }
-  })
-
-  ipcMain.handle('images:getDisplay', (_event, id: unknown) => {
+  handleTrusted('images:getDisplay', (_event, id: unknown) => {
     if (!isPositiveInt(id)) return null
     const display = getImageDisplay(id)
     if (!display) return null
-    // 同 `images:get`：BLOB 跨 IPC 一律以 Uint8Array 出站。
+    // BLOB 跨 IPC 一律以 Uint8Array 出站。
     return { ...display, data: new Uint8Array(display.data) }
   })
 
-  ipcMain.handle('images:setThumb', (_event, id: unknown, thumb: unknown) => {
+  handleTrusted('images:setThumb', (_event, id: unknown, thumb: unknown) => {
     if (!isPositiveInt(id)) return false
     const parsed = readThumb(thumb)
     if (!parsed) {
@@ -148,19 +132,6 @@ export function registerImagesIpc(): void {
       return ok
     } catch (error) {
       log.error('images:setThumb 失败', { id, bytes: parsed.data.byteLength, error })
-      throw createSanitizedIpcError()
-    }
-  })
-
-  ipcMain.handle('images:delete', (_event, id: unknown) => {
-    if (!isPositiveInt(id)) return false
-    try {
-      const ok = deleteImage(id)
-      if (ok) log.debug('images:delete 成功', { id })
-      else log.warn('images:delete 未命中', { id })
-      return ok
-    } catch (error) {
-      log.error('images:delete 失败', { id, error })
       throw createSanitizedIpcError()
     }
   })

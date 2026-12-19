@@ -1,43 +1,21 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedSender'
 import { logger } from '../logger'
 import {
   createWorldSubtype,
   deleteWorldSubtype,
-  ensurePresetSubtypes,
   listWorldSubtypes,
   updateWorldSubtype
 } from '../database/worldSubtypes'
-import type {
-  CreateWorldSubtypeInput,
-  UpdateWorldSubtypePatch,
-  WorldSubtypeDeleteOutcome,
-  WorldSubtypeRow
-} from '../database/worldSubtypes'
-import { WORLD_ENTITY_TYPES } from '../database/worldEntityTypes'
-import type { WorldEntityType } from '../database/worldEntityTypes'
+import type { WorldSubtypeDeleteOutcome, WorldSubtypeRow } from '../database/worldSubtypes'
+import {
+  isPositiveInt,
+  isWorldEntityType,
+  parseCreateInput,
+  parseUpdatePatch
+} from '../validation/worldSubtypeInput'
 
 /** 子类分类日志 scope。 */
 const log = logger.scope('worldSubtypes')
-
-/** 判断是否为普通对象（用于校验 IPC 入参）。 */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/** 正整数（子类 id）。 */
-function isPositiveInt(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value > 0
-}
-
-/** 非负整数（排序）。 */
-function isNonNegativeInt(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0
-}
-
-/** 实体类型白名单（五类）。 */
-function isEntityType(value: unknown): value is WorldEntityType {
-  return typeof value === 'string' && WORLD_ENTITY_TYPES.includes(value as WorldEntityType)
-}
 
 /** 写操作兜底：失败只记日志并返回 fallback，绝不向渲染层抛异常。 */
 function runWrite<T>(
@@ -57,45 +35,6 @@ function runWrite<T>(
   }
 }
 
-/** 解析创建入参；必填缺失或字段非法返回 null。用户创建强制为自定义分类（不信任渲染层）。 */
-function parseCreateInput(input: unknown): CreateWorldSubtypeInput | null {
-  if (!isRecord(input)) return null
-  if (typeof input.bookId !== 'string' || input.bookId.trim() === '') return null
-  if (!isEntityType(input.entityType)) return null
-  if (typeof input.name !== 'string' || input.name.trim() === '') return null
-
-  const parsed: CreateWorldSubtypeInput = {
-    bookId: input.bookId,
-    entityType: input.entityType,
-    name: input.name.trim(),
-    isCustom: 1,
-    presetKey: ''
-  }
-  if (input.sortOrder !== undefined) {
-    if (!isNonNegativeInt(input.sortOrder)) return null
-    parsed.sortOrder = input.sortOrder
-  }
-  return parsed
-}
-
-/** 解析更新补丁；字段非法、尝试修改路由键或补丁为空返回 null。 */
-function parseUpdatePatch(input: unknown): UpdateWorldSubtypePatch | null {
-  if (!isRecord(input)) return null
-  const patch: UpdateWorldSubtypePatch = {}
-
-  if (input.name !== undefined) {
-    if (typeof input.name !== 'string' || input.name.trim() === '') return null
-    patch.name = input.name.trim()
-  }
-  if (input.sortOrder !== undefined) {
-    if (!isNonNegativeInt(input.sortOrder)) return null
-    patch.sortOrder = input.sortOrder
-  }
-  if (input.presetKey !== undefined) return null
-
-  return Object.keys(patch).length > 0 ? patch : null
-}
-
 /**
  * 子类分类 IPC：通道前缀 `worldSubtype:`。
  *
@@ -104,16 +43,15 @@ function parseUpdatePatch(input: unknown): UpdateWorldSubtypePatch | null {
  * - worldSubtype:update        (id, patch)          → WorldSubtypeRow | null
  * - worldSubtype:delete        (id)                 → WorldSubtypeDeleteOutcome
  *   （`{ ok: true }` / `inUse` 占用条数 / `notCustom` / `notFound` / `failed`）
- * - worldSubtype:ensurePresets (bookId)             → boolean（是否新建了预设行）
  */
 export function registerWorldSubtypesIpc(): void {
-  ipcMain.handle('worldSubtype:list', (_event, bookId: unknown, entityType: unknown) => {
+  handleTrusted('worldSubtype:list', (_event, bookId: unknown, entityType: unknown) => {
     if (typeof bookId !== 'string' || bookId.trim() === '') return []
-    if (entityType !== undefined && !isEntityType(entityType)) return []
+    if (entityType !== undefined && !isWorldEntityType(entityType)) return []
     return listWorldSubtypes(bookId, entityType)
   })
 
-  ipcMain.handle('worldSubtype:create', (_event, input: unknown) => {
+  handleTrusted('worldSubtype:create', (_event, input: unknown) => {
     const parsed = parseCreateInput(input)
     if (!parsed) {
       log.warn('worldSubtype:create 入参非法')
@@ -127,7 +65,7 @@ export function registerWorldSubtypesIpc(): void {
     )
   })
 
-  ipcMain.handle('worldSubtype:update', (_event, id: unknown, patch: unknown) => {
+  handleTrusted('worldSubtype:update', (_event, id: unknown, patch: unknown) => {
     if (!isPositiveInt(id)) return null
     const parsed = parseUpdatePatch(patch)
     if (!parsed) {
@@ -142,7 +80,7 @@ export function registerWorldSubtypesIpc(): void {
     )
   })
 
-  ipcMain.handle('worldSubtype:delete', (_event, id: unknown): WorldSubtypeDeleteOutcome => {
+  handleTrusted('worldSubtype:delete', (_event, id: unknown): WorldSubtypeDeleteOutcome => {
     if (!isPositiveInt(id)) {
       log.warn('worldSubtype:delete 入参非法', { id })
       return { ok: false, reason: 'notFound' }
@@ -157,15 +95,5 @@ export function registerWorldSubtypesIpc(): void {
       log.error('worldSubtype:delete 失败', { id, error })
       return { ok: false, reason: 'failed' }
     }
-  })
-
-  ipcMain.handle('worldSubtype:ensurePresets', (_event, bookId: unknown) => {
-    if (typeof bookId !== 'string' || bookId.trim() === '') return false
-    return runWrite(
-      'worldSubtype:ensurePresets',
-      { bookId },
-      () => ensurePresetSubtypes(bookId),
-      false
-    )
   })
 }

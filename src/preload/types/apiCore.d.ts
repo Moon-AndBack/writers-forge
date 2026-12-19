@@ -8,12 +8,6 @@ import type { DiagnosticsReport } from './diagnostics'
  * 组合导出；与 `index.ts` 的 `api` 对象逐一对应。
  */
 export interface CoreApi {
-  versions: {
-    node: string
-    chrome: string
-    electron: string
-  }
-  ping: () => string
   /** 应用级通道：版本号读取与关闭前落盘流程 */
   app: {
     /** 应用版本号（主进程 `app.getVersion()`，不硬编码） */
@@ -22,6 +16,10 @@ export interface CoreApi {
     onBeforeClose: (callback: () => void) => () => void
     /** 落盘完成回执；主进程收到后才关窗（约 3 秒未回执则超时强制关闭） */
     notifyCloseReady: () => void
+    /** 订阅 MCP 写前统一落盘请求（回调参数为请求 id），返回取消订阅函数 */
+    onMcpFlush: (callback: (requestId: string) => void) => () => void
+    /** MCP 写前统一落盘完成回执（带回请求 id 与是否成功） */
+    notifyMcpFlushReady: (requestId: string, ok: boolean) => void
   }
   stats: {
     /** 全书累计有效字数 */
@@ -44,6 +42,5 @@ export interface CoreApi {
     getMany: (keys: string[]) => Promise<Record<string, string | null>>
     /** ⚠️ 不回传 `ai:*` 前缀键（其中含加密后的密钥；主进程侧已过滤） */
     all: () => Promise<Record<string, string>>
-    remove: (key: string) => Promise<boolean>
   }
 }

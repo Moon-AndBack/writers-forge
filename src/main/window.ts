@@ -1,7 +1,11 @@
 import { app, BrowserWindow, ipcMain, shell, type Input, type IpcMainEvent } from 'electron'
 import { join } from 'node:path'
 import { logger } from './logger'
-import { installContentSecurityPolicy, installNavigationGuards } from './security'
+import {
+  installContentSecurityPolicy,
+  installNavigationGuards,
+  installPermissionHandlers
+} from './security'
 import {
   DEFAULT_WINDOW_HEIGHT,
   DEFAULT_WINDOW_WIDTH,
@@ -245,6 +249,9 @@ export function createMainWindow(): BrowserWindow {
 
   // 导航守卫：只允许应用自身来源（dev server 源 / 打包入口），其余一律拦截（见 security.ts）
   installNavigationGuards(mainWindow, rendererUrl)
+
+  // session 权限：默认拒绝，仅放行剪贴板写入（开发 / 生产都安装，见 security.ts）
+  installPermissionHandlers()
 
   if (rendererUrl) {
     registerDevToolsShortcut(mainWindow)

@@ -19,7 +19,6 @@ import type { Api } from '../types/window'
  */
 export const foreshadowApi = {
   list: (bookId: string): Promise<ForeshadowRow[]> => ipcRenderer.invoke('foreshadow:list', bookId),
-  get: (id: number): Promise<ForeshadowRow | null> => ipcRenderer.invoke('foreshadow:get', id),
   create: (bookId: string, payload: ForeshadowCreatePayload): Promise<ForeshadowRow | null> =>
     ipcRenderer.invoke('foreshadow:create', bookId, payload),
   update: (id: number, patch: ForeshadowUpdatePatch): Promise<ForeshadowRow | null> =>

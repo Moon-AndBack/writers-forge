@@ -9,6 +9,7 @@ import { logger } from '../logger'
 import { countOccurrences, replaceOccurrences } from './chapterSearchCore'
 import type {
   ChapterReplaceAllInput,
+  ChapterReplaceAllOptions,
   ChapterReplaceAllResult,
   ChapterReplaceInput,
   ChapterReplaceResult,
@@ -165,9 +166,11 @@ function listScopeChapters(
  */
 export function replaceAllChapters(
   bookId: string,
-  input: ChapterReplaceAllInput
+  input: ChapterReplaceAllInput,
+  options?: ChapterReplaceAllOptions
 ): ChapterReplaceAllResult {
   if (bookId === '' || input.query === '') return { replaced: 0, chapters: 0, chapterIds: [] }
+  if (options?.signal?.aborted) return { replaced: 0, chapters: 0, chapterIds: [] }
 
   const scopeChapters = listScopeChapters(bookId, input.scope, input.currentChapterId)
   const db = getDb()
@@ -175,6 +178,7 @@ export function replaceAllChapters(
     const chapterIds: number[] = []
     let replaced = 0
     for (const chapter of scopeChapters) {
+      if (options?.skipChapterIds?.has(chapter.chapterId)) continue
       const rows = getParagraphs(chapter.chapterId)
       const paragraphs = rows.map((row) => ({ text: row.text, contentJson: row.contentJson }))
       const texts = paragraphs.map((item) => item.text)

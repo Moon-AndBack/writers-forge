@@ -1,4 +1,4 @@
-import type { BookRow, BookStats, CreateBookInput, UpdateBookPatch } from './database'
+import type { BookRow, CreateBookInput, UpdateBookPatch } from './database'
 import type { CoverDisplayPayload, CoverPayload, CoverThumbInput } from './plot'
 import type { CategoryRow } from './categories'
 import type { GuideBookRestoreResult } from '../../shared/guideBook'
@@ -18,8 +18,6 @@ export interface BooksApi {
     delete: (id: string) => Promise<boolean>
     /** 恢复教学书（幂等）：书行已存在时不重复灌入 */
     restoreGuide: () => Promise<GuideBookRestoreResult>
-    /** 批量取全部书籍真实统计（章数 / 定稿数 / 有效字数 / 进度），键为 bookId */
-    statsAll: () => Promise<Record<string, BookStats>>
     cover: {
       get: (bookId: string) => Promise<CoverPayload | null>
       /** 取封面：有缩略图返回缩略图，否则原图；`kind='original'` 即待回填信号 */

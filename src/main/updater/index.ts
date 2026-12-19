@@ -179,7 +179,10 @@ function applyUpdateInfo(info: UpdateInfo): void {
   state.releaseDate = info.releaseDate ?? null
 }
 
-/** 发布说明归一化：数组拼接为纯文本，超长截断。 */
+/**
+ * 发布说明归一化：原文为 Markdown（由 latest.yml 的 releaseNotes 提供；Atom 回退可能为 HTML），
+ * 数组拼接，超长截断；此处不改写格式，由渲染层安全渲染。
+ */
 function normalizeReleaseNotes(notes: UpdateInfo['releaseNotes']): string | null {
   if (notes === null || notes === undefined) return null
   const text =

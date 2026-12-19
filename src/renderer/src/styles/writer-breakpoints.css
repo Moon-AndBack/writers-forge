@@ -1,0 +1,31 @@
+/* ---------- 断点（对齐原型） ---------- */
+/* 右栏在 ≤1240px 隐藏：左栏默认 300px、右栏默认 600px，可见最小视口 1241px 时
+   中栏约 297px（悬浮活动栏）/ 253px（固定活动栏，被 .editor-pane 的 280px 下限兜住，
+   超出部分由 .app-viewport 的 overflow 裁掉）。该断点同时是「窄窗下右栏自动让位」
+   的用户可见边界。 */
+@media (max-width: 1240px) {
+  .rightpane {
+    display: none;
+  }
+  /* 仅隐藏三栏外壳的直接子级分隔条；回收站等嵌套分栏拥有自己的 8px 分隔条，
+     不受三栏断点影响（否则窄窗下回收站分隔条会被误隐藏）。 */
+  .workspace > .splitter.splitter-right {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .sidepane {
+    display: none;
+  }
+  /* 同上：只命中 `.workspace` 的直接子级，回收站分隔条保持可用。 */
+  .workspace > .splitter.splitter-left {
+    display: none;
+  }
+  .writer-view {
+    padding-left: 16px;
+  }
+  body.act-pinned .writer-view {
+    padding-left: 64px;
+  }
+}

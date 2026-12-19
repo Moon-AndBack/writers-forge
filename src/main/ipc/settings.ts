@@ -1,12 +1,7 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { type IpcMainInvokeEvent } from 'electron'
+import { handleTrusted } from './trustedSender'
 import { logger } from '../logger'
-import {
-  deleteSetting,
-  getAllSettings,
-  getSetting,
-  getSettings,
-  setSetting
-} from '../database/settings'
+import { getAllSettings, getSetting, getSettings, setSetting } from '../database/settings'
 import { createSanitizedIpcError } from './sanitizedError'
 
 /** 设置域日志 scope。 */
@@ -30,22 +25,24 @@ function isSensitiveKey(key: string): boolean {
 }
 
 /**
- * 渲染层可写的**精确键**白名单（`settings:set` / `settings:delete` 共用）。
+ * 渲染层可写的**精确键**白名单（`settings:set` 专用）。
  *
  * 依据：全仓 `window.api.settings.set` 调用点（新增写路径必须同步在此登记）。
- * - 纯偏好 / 界面状态：`locale` / `autoSave` / `defaultView` / `theme` / `paperLines` /
- *   `penName` / `windowMaterial` / `typography` / `rightPaneHidden` / `activityBarPinned` /
- *   `workspaceWidths` / `trashListWidth` / `aiAssistantEnabled` / `cloudBackupProvider` /
- *   `onboardingCompleted` / `update:autoCheck`；
+ * - 纯偏好 / 界面状态：`locale` / `autoSave` / `defaultView` / `mcp:confirmWrites` / `theme` /
+ *   `paperLines` / `penName` / `windowMaterial` / `typography` / `rightPaneHidden` /
+ *   `activityBarPinned` / `workspaceWidths` / `trashListWidth` / `aiAssistantEnabled` /
+ *   `cloudBackupProvider` / `onboardingCompleted` / `update:autoCheck`；
  * - 无书上下文（预览 / `bookId` 为空）时渲染层回退的裸键，见下方前缀白名单。
  *
- * 主进程自有键（`windowSize`、`ai:*`、`onedrive:*`、`update:skippedVersion`、迁移 / 种子守卫等）
- * 一律不在此列；`update:autoDownload` 为预留键，当前不开放渲染层写入。
+ * 主进程自有键（`windowSize`、`ai:*`、`onedrive:*`、`update:skippedVersion`、`mcp:enabled`
+ * （仅专用 IPC `mcp:setEnabled` 写入）、迁移 / 种子守卫等）一律不在此列；
+ * `update:autoDownload` 为预留键，当前不开放渲染层写入。
  */
 const WRITABLE_KEYS: ReadonlySet<string> = new Set([
   'locale',
   'autoSave',
   'defaultView',
+  'mcp:confirmWrites',
   'theme',
   'paperLines',
   'penName',
@@ -105,6 +102,19 @@ function isWritableKey(key: string): boolean {
 }
 
 /**
+ * 渲染层是否可读该键（`settings:get` / `settings:getMany` 共用）。
+ *
+ * 读取面与可写白名单一致：渲染层写入的偏好键必然需要回读（启动 BOOT 键、
+ * `locale`、`chapter:last:<bookId>`、`timeline:list/active:<bookId>` 等），
+ * 再叠加敏感前缀与内部键的拒绝。`mcp:enabled` 不在放行范围：渲染层经专用
+ * `mcp:getStatus` 获取 MCP 状态，不通过 `settings:get` 读取。
+ */
+function isReadableKey(key: string): boolean {
+  if (isSensitiveKey(key)) return false
+  return isWritableKey(key)
+}
+
+/**
  * 单个 settings 值的长度上限（字符数，按 `string.length` 计）。
  *
  * 现网最大的合法值是 `timeline:list:<bookId>`（JSON 数组，内含每条时间线的
@@ -124,17 +134,18 @@ function senderSource(event: IpcMainInvokeEvent): string | null {
 
 /** 通用键值设置域 IPC：通道前缀 `settings:`。 */
 export function registerSettingsIpc(): void {
-  ipcMain.handle('settings:get', (_event, key: unknown) => {
+  handleTrusted('settings:get', (_event, key: unknown) => {
     if (typeof key !== 'string') return null
-    // 敏感键返回 null（与「未设置」不可区分），不抛错以免破坏 `Promise<string | null>` 契约。
-    if (isSensitiveKey(key)) {
-      log.warn('settings:get 拒绝读取敏感键', { key })
+    // 未授权键（敏感 / 内部 / 白名单之外）返回 null（与「未设置」不可区分），
+    // 不抛错以免破坏 `Promise<string | null>` 契约。
+    if (!isReadableKey(key)) {
+      log.warn('settings:get 拒绝读取未授权键', { key, sensitive: isSensitiveKey(key) })
       return null
     }
     return getSetting(key)
   })
 
-  ipcMain.handle('settings:set', (event, key: unknown, value: unknown) => {
+  handleTrusted('settings:set', (event, key: unknown, value: unknown) => {
     if (typeof key !== 'string' || typeof value !== 'string') {
       // 非法入参可能携带任意内容：仅记录键名与值的类型 / 长度，绝不记录完整 value。
       log.warn('settings:set 入参非法', {
@@ -180,8 +191,8 @@ export function registerSettingsIpc(): void {
   })
 
   // 按指定键批量读取（渲染层启动阶段 main.tsx 用，避免 `settings:all` 全表拉取）。
-  // 入参非法（非数组 / 元素非字符串 / 超过上限）返回空对象；敏感键即使被请求也不出现在结果中。
-  ipcMain.handle('settings:getMany', (_event, keys: unknown) => {
+  // 入参非法（非数组 / 元素非字符串 / 超过上限）返回空对象；不可读键即使被请求也不出现在结果中。
+  handleTrusted('settings:getMany', (_event, keys: unknown) => {
     if (!Array.isArray(keys) || keys.length > MAX_GET_MANY_KEYS) {
       log.warn('settings:getMany 入参非法', {
         isArray: Array.isArray(keys),
@@ -198,19 +209,19 @@ export function registerSettingsIpc(): void {
     const requested = new Set<string>()
     let hidden = 0
     for (const key of keys as string[]) {
-      if (isSensitiveKey(key)) {
+      if (!isReadableKey(key)) {
         hidden += 1
         continue
       }
       requested.add(key)
     }
-    if (hidden > 0) log.warn('settings:getMany 已跳过敏感键', { hidden })
+    if (hidden > 0) log.warn('settings:getMany 已跳过不可读键', { hidden })
     return getSettings([...requested])
   })
 
   // 全量回传前剔除敏感键（`ai:*` 密钥 / OneDrive 凭据）。
   // 保留以兼容其它调用方；渲染层启动阶段已改用 `settings:getMany`。
-  ipcMain.handle('settings:all', () => {
+  handleTrusted('settings:all', () => {
     const all = getAllSettings()
     const visible: Record<string, string> = {}
     let hidden = 0
@@ -223,31 +234,5 @@ export function registerSettingsIpc(): void {
     }
     if (hidden > 0) log.debug('settings:all 已剔除敏感键', { hidden })
     return visible
-  })
-
-  ipcMain.handle('settings:delete', (event, key: unknown) => {
-    if (typeof key !== 'string') return false
-    // 敏感键的清理由主进程授权流程负责，禁止渲染层删除（避免绕过状态机静默登出）。
-    if (isSensitiveKey(key)) {
-      log.warn('settings:delete 拒绝删除敏感键', { key })
-      return false
-    }
-    // 内部键（迁移守卫 / 种子标记）与主进程自有键只能由主进程删除。
-    if (!isWritableKey(key)) {
-      log.warn('settings:delete 拒绝删除不可写键', {
-        key,
-        internal: isInternalKey(key),
-        source: senderSource(event)
-      })
-      return false
-    }
-    try {
-      const ok = deleteSetting(key)
-      log.debug('settings:delete 完成', { key, ok })
-      return ok
-    } catch (error) {
-      log.error('settings:delete 失败', { key, error })
-      throw createSanitizedIpcError()
-    }
   })
 }

@@ -54,6 +54,9 @@ const update = {
     detail: '{{percent}}% · {{transferred}} / {{total}}',
     speed: '{{speed}}/s'
   },
+  notes: {
+    label: 'Release notes'
+  },
   installConfirm: {
     title: 'Install update',
     message: 'The app will quit and restart to finish installing. Save your current work first.',
@@ -62,7 +65,7 @@ const update = {
   errors: {
     network: 'Network connection failed. Check your network and try again.',
     http: 'The update server returned an error. Please try again later.',
-    'not-found': 'The update file (latest.yml) was not found. Download it from the releases page.',
+    notFound: 'The update file (latest.yml) was not found. Download it from the releases page.',
     checksum: 'The update package failed verification. Please download it again.',
     signature: 'The installer signature check failed. Installation was stopped.',
     disk: 'Not enough disk space or no write permission. Free up space and try again.',

@@ -1,10 +1,11 @@
-import { BrowserWindow, ipcMain, nativeTheme } from 'electron'
+import { BrowserWindow, nativeTheme } from 'electron'
+import { handleTrusted } from './trustedSender'
 import { applyThemeSource, getAccentColor, isThemeId, setupThemeWatchers } from '../theme'
 import { reapplyWindowMaterialForTheme } from '../windowMaterial'
 
 /** 主题 / 系统强调色域 IPC：通道前缀 `theme:`。 */
 export function registerThemeIpc(): void {
-  ipcMain.handle('theme:accent:get', () => getAccentColor())
+  handleTrusted('theme:accent:get', () => getAccentColor())
 
   /**
    * 应用主题 → `nativeTheme.themeSource`（仅 Windows），返回解析后的权威明暗。
@@ -13,7 +14,7 @@ export function registerThemeIpc(): void {
    * 明暗变化后重新解析云母材质（浅色 Mica Alt / 深色 Mica），同值由窗口材质
    * 模块的缓存比较短路。
    */
-  ipcMain.handle('theme:apply', (event, theme: unknown) => {
+  handleTrusted('theme:apply', (event, theme: unknown) => {
     if (!isThemeId(theme)) return null
     const resolvedTheme = applyThemeSource(theme)
     const win = BrowserWindow.fromWebContents(event.sender)

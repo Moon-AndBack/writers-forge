@@ -1,0 +1,120 @@
+/* ---------- 页面外壳 ----------
+   `.app-view` 在本项目仅为路由标记类（无定位样式），故需自带
+   flex 列布局 + 高度，与 .bookshelf-view 同范式。 */
+.writer-view {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 8px 6px 20px;
+  transition: padding-left 0.32s var(--ease);
+}
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 0;
+  /* 为三栏向外扩 1px 的描边环留出可见空间，避免顶部被 .app-viewport 的 overflow 裁掉 */
+  padding-top: 1px;
+  /* 三栏宽度真源在 WorkspaceLayout（React state）：拖拽逐帧只由该组件更新这两条
+     自定义属性（React `style` prop 下发），由 .sidepane / .rightpane 消费，三栏与页面
+     本身不参与重渲染。此处为兜底初值，与 WorkspaceLayout 的 SIDE_DEFAULT（300px）/
+     RIGHT_DEFAULT（600px）一致，只在变量尚未注入时生效；下方 .sidepane / .rightpane
+     的 px 兜底值同理。 */
+  --wf-side-width: 300px;
+  --wf-right-width: 600px;
+}
+
+/* ---------- 分隔条 ---------- */
+.splitter {
+  flex: none;
+  width: 8px;
+  position: relative;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 5;
+  /* 与 .rightpane 的 width 过渡同档（--dur-slow），右栏展开时分隔条不错拍。 */
+  transition: width var(--dur-slow) var(--ease);
+}
+
+.splitter::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 3px;
+  height: 36px;
+  border-radius: var(--r-pill);
+  background: transparent;
+  transition:
+    background 0.16s var(--ease),
+    height 0.18s var(--ease);
+}
+
+.splitter:hover::before,
+.splitter.is-dragging::before,
+.splitter:focus-visible::before {
+  background: var(--brand);
+  height: 52px;
+}
+
+/* 上下分栏的水平分隔条：8px 高命中区与侧栏同宽，中央圆条横置。
+   与 vertical 共用拖拽逻辑，只换轴 / 光标 / 圆条方向（AGENTS §9 无平行实现）。 */
+.splitter-horizontal {
+  width: auto;
+  height: 8px;
+  cursor: row-resize;
+  transition: height var(--dur-slow) var(--ease);
+}
+
+.splitter-horizontal::before {
+  width: 36px;
+  height: 3px;
+  transition:
+    background 0.16s var(--ease),
+    width 0.18s var(--ease);
+}
+
+.splitter-horizontal:hover::before,
+.splitter-horizontal.is-dragging::before,
+.splitter-horizontal:focus-visible::before {
+  width: 52px;
+  height: 3px;
+}
+
+/* 键盘聚焦：不画默认矩形焦点环，改由品牌色圆条提示（与 hover 同口径）。 */
+.splitter:focus-visible {
+  outline: none;
+}
+
+.splitter.is-hidden {
+  width: 0;
+  pointer-events: none;
+}
+
+.splitter-horizontal.is-hidden {
+  width: auto;
+  height: 0;
+}
+
+body.is-resizing,
+body.is-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+body.is-resizing-y,
+body.is-resizing-y * {
+  cursor: row-resize !important;
+}
+
+/* 拖拽期间禁用宽度过渡：三栏与分隔条在拖拽时不做 transition，
+   避免每次宽度变更都走 --dur-slow（240ms）的缓动，造成拖拽「迟滞 / 拖影」；
+   拖拽结束移除 body.is-resizing 后恢复原过渡。 */
+body.is-resizing .sidepane,
+body.is-resizing .rightpane,
+body.is-resizing .splitter {
+  transition: none;
+}

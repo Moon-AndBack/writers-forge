@@ -1,4 +1,4 @@
-import type { SnapConfig, SnapStatus, TitleBarOverlayOptions, WindowMaterial } from './plot'
+import type { SnapConfig, TitleBarOverlayOptions, WindowMaterial } from './plot'
 
 /**
  * preload 类型域 · 窗口 / 磁吸 / 系统主题通道签名。
@@ -21,8 +21,6 @@ export interface WindowChannelsApi {
     set: (config: SnapConfig) => Promise<boolean>
     /** 关闭磁吸（离开书籍页时调用） */
     clear: () => Promise<boolean>
-    /** 读取当前吸附状态 */
-    status: () => Promise<SnapStatus | null>
     /** 当前窗口外宽（DIP） */
     boundsWidth: () => Promise<number>
   }

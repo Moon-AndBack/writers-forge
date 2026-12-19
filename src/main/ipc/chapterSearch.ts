@@ -1,45 +1,20 @@
-import { ipcMain } from 'electron'
+import { handleTrusted, onTrusted } from './trustedSender'
 import { logger } from '../logger'
 import {
   replaceAllChapters,
   replaceHit,
   searchChapters,
   type ChapterReplaceAllInput,
-  type ChapterReplaceInput,
-  type ChapterSearchInput,
-  type ChapterSearchScope
+  type ChapterSearchInput
 } from '../database/chapterSearch'
+import {
+  isReplaceInput,
+  parseChapterReplaceAllIpcInput,
+  parseChapterSearchIpcInput
+} from '../validation/chapterSearchInput'
 
 /** 章节搜索域日志 scope。 */
 const log = logger.scope('chapterSearch')
-
-/** 校验搜索范围。 */
-function isScope(value: unknown): value is ChapterSearchScope {
-  return value === 'chapter' || value === 'book'
-}
-
-/** 校验可选整数（undefined / 整数）。 */
-function isOptionalInt(value: unknown): value is number | undefined {
-  return value === undefined || (typeof value === 'number' && Number.isInteger(value))
-}
-
-/** 校验单条替换入参。 */
-function isReplaceInput(value: unknown): value is ChapterReplaceInput {
-  if (typeof value !== 'object' || value === null) return false
-  const input = value as Record<string, unknown>
-  return (
-    typeof input.query === 'string' &&
-    typeof input.replacement === 'string' &&
-    typeof input.chapterId === 'number' &&
-    Number.isInteger(input.chapterId) &&
-    typeof input.paragraphIdx === 'number' &&
-    Number.isInteger(input.paragraphIdx) &&
-    typeof input.start === 'number' &&
-    Number.isInteger(input.start) &&
-    typeof input.end === 'number' &&
-    Number.isInteger(input.end)
-  )
-}
 
 /**
  * 章节搜索 / 替换 IPC：通道前缀 `chapters:`。
@@ -74,7 +49,7 @@ function cancelActiveSearch(senderId: number, bookId?: string): void {
 }
 
 export function registerChapterSearchIpc(): void {
-  ipcMain.handle('chapters:search', async (event, bookId: unknown, input: unknown) => {
+  handleTrusted('chapters:search', async (event, bookId: unknown, input: unknown) => {
     const empty = {
       items: [],
       total: 0,
@@ -86,18 +61,8 @@ export function registerChapterSearchIpc(): void {
     const senderId = event.sender.id
     cancelActiveSearch(senderId)
     if (typeof bookId !== 'string' || bookId === '') return empty
-    if (typeof input !== 'object' || input === null) return empty
-    const raw = input as Record<string, unknown>
-    if (typeof raw.query !== 'string' || !isScope(raw.scope)) return empty
-    if (raw.currentChapterId !== null && !isOptionalInt(raw.currentChapterId)) return empty
-    if (!isOptionalInt(raw.offset) || !isOptionalInt(raw.limit)) return empty
-    const parsed: ChapterSearchInput = {
-      query: raw.query,
-      scope: raw.scope,
-      currentChapterId: (raw.currentChapterId as number | null | undefined) ?? null,
-      offset: raw.offset,
-      limit: raw.limit
-    }
+    const parsed: ChapterSearchInput | null = parseChapterSearchIpcInput(input)
+    if (!parsed) return empty
     const controller = new AbortController()
     activeSearches.set(senderId, { bookId, controller })
     try {
@@ -117,12 +82,12 @@ export function registerChapterSearchIpc(): void {
     }
   })
 
-  ipcMain.on('chapters:cancelSearch', (event, bookId: unknown) => {
+  onTrusted('chapters:cancelSearch', (event, bookId: unknown) => {
     if (typeof bookId !== 'string' || bookId === '') return
     cancelActiveSearch(event.sender.id, bookId)
   })
 
-  ipcMain.handle('chapters:replace', (_event, bookId: unknown, input: unknown) => {
+  handleTrusted('chapters:replace', (_event, bookId: unknown, input: unknown) => {
     if (typeof bookId !== 'string' || bookId === '' || !isReplaceInput(input)) {
       return { replaced: 0, chapterId: null }
     }
@@ -141,26 +106,13 @@ export function registerChapterSearchIpc(): void {
     }
   })
 
-  ipcMain.handle('chapters:replaceAll', (_event, bookId: unknown, input: unknown) => {
+  handleTrusted('chapters:replaceAll', (_event, bookId: unknown, input: unknown) => {
     if (typeof bookId !== 'string' || bookId === '') {
       return { replaced: 0, chapters: 0, chapterIds: [] }
     }
-    if (typeof input !== 'object' || input === null) {
+    const parsed: ChapterReplaceAllInput | null = parseChapterReplaceAllIpcInput(input)
+    if (!parsed) {
       return { replaced: 0, chapters: 0, chapterIds: [] }
-    }
-    const raw = input as Record<string, unknown>
-    if (
-      typeof raw.query !== 'string' ||
-      typeof raw.replacement !== 'string' ||
-      !isScope(raw.scope)
-    ) {
-      return { replaced: 0, chapters: 0, chapterIds: [] }
-    }
-    const parsed: ChapterReplaceAllInput = {
-      query: raw.query,
-      replacement: raw.replacement,
-      scope: raw.scope,
-      currentChapterId: (raw.currentChapterId as number | null | undefined) ?? null
     }
     try {
       const result = replaceAllChapters(bookId, parsed)

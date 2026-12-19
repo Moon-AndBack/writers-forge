@@ -302,6 +302,11 @@ function readRef(id: number): WorldRefRow | null {
   )
 }
 
+/** 按 id 读取单条引用（含端点名 / 语义码展示名）；不存在或端点已删返回 null。 */
+export function getWorldRef(id: number): WorldRefRow | null {
+  return readRef(id)
+}
+
 /**
  * 新增通用引用；两端须同书、未软删、非自指，语义码须存在且端点类型匹配，否则返回 null。
  * 两端均为角色时另做「同一对人物只允许一条关系」校验（正 / 反向 / 对称镜像都算已存在）。

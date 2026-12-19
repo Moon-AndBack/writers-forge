@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedSender'
 import {
   MODEL_CACHE_TTL_MS,
   getAiConfig,
@@ -118,9 +118,9 @@ type TestResult = { ok: boolean; latencyMs: number; error?: AiError }
  * - ai:chat:error        { requestId, error }
  */
 export function registerAiIpc(): void {
-  ipcMain.handle('ai:config:get', () => getAiConfig())
+  handleTrusted('ai:config:get', () => getAiConfig())
 
-  ipcMain.handle('ai:config:set', (_event, input: unknown) => {
+  handleTrusted('ai:config:set', (_event, input: unknown) => {
     const patch = readConfigPatch(input)
     if (!patch) {
       // 无「入参非法」错误码可用：按编程错误处理（reject），避免静默假装保存成功。
@@ -144,7 +144,7 @@ export function registerAiIpc(): void {
     return result
   })
 
-  ipcMain.handle('ai:models:list', async (_event, input: unknown): Promise<ModelsResult> => {
+  handleTrusted('ai:models:list', async (_event, input: unknown): Promise<ModelsResult> => {
     const parsed = readModelsListInput(input)
     if (!parsed) {
       log.warn('ai:models:list 入参非法')
@@ -209,7 +209,7 @@ export function registerAiIpc(): void {
     }
   })
 
-  ipcMain.handle('ai:test', async (_event, input: unknown): Promise<TestResult> => {
+  handleTrusted('ai:test', async (_event, input: unknown): Promise<TestResult> => {
     const provider = readProviderInput(input)
     if (!provider) {
       log.warn('ai:test 入参非法')
@@ -234,7 +234,7 @@ export function registerAiIpc(): void {
     }
   })
 
-  ipcMain.handle('ai:chat:start', (event, input: unknown) => {
+  handleTrusted('ai:chat:start', (event, input: unknown) => {
     const parsed = readChatStartInput(input)
     if (!parsed) {
       log.warn('ai:chat:start 入参非法')
@@ -283,7 +283,7 @@ export function registerAiIpc(): void {
     })
   })
 
-  ipcMain.handle('ai:chat:abort', (event, input: unknown) => {
+  handleTrusted('ai:chat:abort', (event, input: unknown) => {
     if (!isRecord(input)) return false
     const requestId = readOpaqueId(input.requestId)
     if (!requestId) return false
@@ -291,14 +291,14 @@ export function registerAiIpc(): void {
     return abortChat(event.sender.id, requestId)
   })
 
-  ipcMain.handle('ai:sessions:list', (_event, input: unknown) => {
+  handleTrusted('ai:sessions:list', (_event, input: unknown) => {
     if (!isRecord(input)) return []
     const { bookId } = input
     if (!isTextWithin(bookId, MAX_ID_CHARS) || bookId === '') return []
     return listAiSessions(bookId)
   })
 
-  ipcMain.handle('ai:sessions:create', (_event, input: unknown): AiChatSessionRow | null => {
+  handleTrusted('ai:sessions:create', (_event, input: unknown): AiChatSessionRow | null => {
     if (!isRecord(input)) return null
     const { bookId, model, title } = input
     const provider = input.provider
@@ -321,13 +321,13 @@ export function registerAiIpc(): void {
     )
   })
 
-  ipcMain.handle('ai:sessions:delete', (_event, input: unknown) => {
+  handleTrusted('ai:sessions:delete', (_event, input: unknown) => {
     if (!isRecord(input) || !isPositiveInt(input.id)) return false
     const { id } = input
     return runWrite('ai:sessions:delete', { id }, () => deleteAiSession(id), false)
   })
 
-  ipcMain.handle('ai:sessions:rename', (_event, input: unknown) => {
+  handleTrusted('ai:sessions:rename', (_event, input: unknown) => {
     if (!isRecord(input) || !isPositiveInt(input.id)) return false
     const { id, title } = input
     if (!isTextWithin(title, MAX_ID_CHARS)) return false
@@ -335,7 +335,7 @@ export function registerAiIpc(): void {
   })
 
   // 自动命名专用：空标题守卫在 SQL 内原子完成，不会覆盖用户手动改的名。
-  ipcMain.handle('ai:sessions:renameIfEmpty', (_event, input: unknown) => {
+  handleTrusted('ai:sessions:renameIfEmpty', (_event, input: unknown) => {
     if (!isRecord(input) || !isPositiveInt(input.id)) return false
     const { id, title } = input
     if (!isTextWithin(title, MAX_ID_CHARS) || title === '') return false
@@ -347,12 +347,12 @@ export function registerAiIpc(): void {
     )
   })
 
-  ipcMain.handle('ai:messages:list', (_event, input: unknown) => {
+  handleTrusted('ai:messages:list', (_event, input: unknown) => {
     if (!isRecord(input) || !isPositiveInt(input.sessionId)) return []
     return listAiMessages(input.sessionId)
   })
 
-  ipcMain.handle('ai:messages:append', (_event, input: unknown): AiChatMessageRow | null => {
+  handleTrusted('ai:messages:append', (_event, input: unknown): AiChatMessageRow | null => {
     if (!isRecord(input)) return null
     const { sessionId, chapterId, role, content, status, action, usageJson } = input
     if (!isPositiveInt(sessionId)) return null

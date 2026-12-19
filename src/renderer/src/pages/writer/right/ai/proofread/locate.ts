@@ -2,6 +2,7 @@ import type { Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
 import { AI_APPLY_META } from '@renderer/shell/writingSession'
+import { applyOverlapStatuses } from '../../../../../../../shared/ai/proofread/rules'
 import { countOccurrences } from './parse'
 import type { ProofreadIssue, ProofreadIssueStatus } from './types'
 
@@ -86,26 +87,7 @@ export function refreshIssueStatuses(
     return { ...issue, status: located.status }
   })
 
-  const byParagraph = new Map<number, ProofreadIssue[]>()
-  for (const issue of next) {
-    if (issue.status !== 'ok') continue
-    const list = byParagraph.get(issue.paragraphIndex)
-    if (list === undefined) byParagraph.set(issue.paragraphIndex, [issue])
-    else list.push(issue)
-  }
-
-  for (const list of byParagraph.values()) {
-    list.sort((a, b) => (ranges.get(a.id)?.from ?? 0) - (ranges.get(b.id)?.from ?? 0))
-    let lastTo = -1
-    for (const issue of list) {
-      const range = ranges.get(issue.id)
-      if (range === undefined) continue
-      if (range.from < lastTo) issue.status = 'overlap'
-      else lastTo = range.to
-    }
-  }
-
-  return next
+  return applyOverlapStatuses(next, (issue) => ranges.get(issue.id) ?? null)
 }
 
 /**

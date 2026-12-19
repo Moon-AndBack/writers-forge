@@ -15,12 +15,6 @@ export const worldEntityApi = {
   create: (input) => ipcRenderer.invoke('worldEntity:create', input),
   update: (id, patch) => ipcRenderer.invoke('worldEntity:update', id, patch),
   delete: (id) => ipcRenderer.invoke('worldEntity:delete', id),
-  listAliases: (id) => ipcRenderer.invoke('worldEntity:listAliases', id),
-  setAliases: (id, aliases) => ipcRenderer.invoke('worldEntity:setAliases', id, aliases),
-  getText: (id) => ipcRenderer.invoke('worldEntity:getText', id),
-  saveText: (id, body, bodyJson) => ipcRenderer.invoke('worldEntity:saveText', id, body, bodyJson),
-  listTags: (bookId) => ipcRenderer.invoke('worldEntity:listTags', bookId),
-  setTags: (id, names) => ipcRenderer.invoke('worldEntity:setTags', id, names),
   listRefs: (id, semanticCode) => ipcRenderer.invoke('worldEntity:listRefs', id, semanticCode),
   listIncomingRefs: (id, semanticCode) =>
     ipcRenderer.invoke('worldEntity:listIncomingRefs', id, semanticCode),

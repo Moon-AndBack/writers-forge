@@ -46,6 +46,49 @@ const RENDERER_ENTRY = pathToFileURL(join(__dirname, '../renderer/index.html'))
 let cspInstalled = false
 
 /**
+ * 允许的 session 权限：仅剪贴板写入。
+ *
+ * 全仓渲染层唯一的权限相关能力是 `navigator.clipboard.writeText`
+ * （`ErrorBoundary.tsx` 复制错误详情、`useChapterCopy.ts` 复制章节），
+ * 对应 Electron 权限名 `clipboard-sanitized-write`。粘贴事件
+ * （`ChipInput.tsx` 的 `clipboardData.getData`）不属于权限体系。
+ * 其余权限（媒体 / 通知 / 全屏 / 剪贴板读 / 定位等）渲染层均未使用，全部拒绝。
+ */
+const ALLOWED_PERMISSIONS: ReadonlySet<string> = new Set(['clipboard-sanitized-write'])
+
+/** 权限处理器是否已安装：session 级处理器只挂一次，macOS 重建窗口不重复挂钩。 */
+let permissionsInstalled = false
+
+/**
+ * 安装 session 权限处理器（`setPermissionRequestHandler` / `setPermissionCheckHandler`）：
+ * 默认拒绝，仅放行 {@link ALLOWED_PERMISSIONS}。
+ *
+ * 日志只记权限名、结果与来源，不记请求内容。开发 / 生产均安装（与仅生产生效的 CSP 不同）。
+ */
+export function installPermissionHandlers(): void {
+  if (permissionsInstalled) return
+  permissionsInstalled = true
+
+  const ses = session.defaultSession
+
+  ses.setPermissionRequestHandler((_webContents, permission, callback, details) => {
+    const granted = ALLOWED_PERMISSIONS.has(permission)
+    if (granted) {
+      log.debug('已允许权限请求', { permission, origin: details.requestingUrl })
+    } else {
+      log.warn('已拒绝权限请求', { permission, origin: details.requestingUrl })
+    }
+    callback(granted)
+  })
+
+  ses.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => {
+    const granted = ALLOWED_PERMISSIONS.has(permission)
+    log.debug('权限检查', { permission, origin: requestingOrigin, granted })
+    return granted
+  })
+}
+
+/**
  * 为 `session.defaultSession` 的所有响应注入 CSP 响应头（**仅生产**调用）。
  *
  * 为何用响应头而非 `index.html` 的 `<meta>`：`<meta>` 无法区分环境，会一并作用于开发模式，
@@ -94,7 +137,7 @@ export function installNavigationGuards(win: BrowserWindow, rendererUrl: string 
 }
 
 /** 判定目标 URL 是否属于应用自身来源（dev server 源或打包入口）。 */
-function isAppNavigation(targetUrl: string, rendererUrl: string | undefined): boolean {
+export function isAppNavigation(targetUrl: string, rendererUrl: string | undefined): boolean {
   try {
     const target = new URL(targetUrl)
 

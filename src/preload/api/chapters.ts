@@ -2,7 +2,6 @@ import { ipcRenderer } from 'electron'
 import type {
   ChapterPin,
   ChapterRow,
-  ChapterStats,
   ChapterStatus,
   CreateChapterInput,
   CreateVolumeInput,
@@ -67,12 +66,6 @@ export const chaptersApi = {
     paragraphs: Array<{ text: string; contentJson?: string | null }>
   ): Promise<{ ok: boolean; count?: number }> =>
     ipcRenderer.invoke('chapters:saveParagraphs', chapterId, paragraphs),
-  stats: (bookId: string): Promise<ChapterStats> => ipcRenderer.invoke('chapters:stats', bookId),
-  nextVolumeTitle: (bookId: string): Promise<string> =>
-    ipcRenderer.invoke('chapters:nextVolumeTitle', bookId),
-  /** 下一个默认章名（卷内独立编号）；达卷内上限返回空串 */
-  nextChapterTitle: (bookId: string, volumeId: number): Promise<string> =>
-    ipcRenderer.invoke('chapters:nextChapterTitle', bookId, volumeId),
   listDeleted: (bookId: string): Promise<DeletedContent> =>
     ipcRenderer.invoke('chapters:listDeleted', bookId),
   restore: (id: number): Promise<boolean> => ipcRenderer.invoke('chapters:restore', id),

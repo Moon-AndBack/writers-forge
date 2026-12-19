@@ -5,15 +5,12 @@ import type {
   EntityAppearances,
   UpdateWorldEntityPatch,
   UpdateWorldRefPatch,
-  WorldAliasRow,
   WorldEntityDetail,
   WorldEntityRow,
   WorldEntityType,
   WorldRefInput,
   WorldRefRow,
-  WorldSemanticCodeRow,
-  WorldTagRow,
-  WorldTextContent
+  WorldSemanticCodeRow
 } from './worldEntity'
 import type {
   CreateWorldSubtypeInput,
@@ -37,15 +34,6 @@ export interface WorldApi {
     update: (id: number, patch: UpdateWorldEntityPatch) => Promise<WorldEntityDetail | null>
     /** 软删除（仅置 deleted_at），命中返回 true */
     delete: (id: number) => Promise<boolean>
-    listAliases: (id: number) => Promise<WorldAliasRow[]>
-    /** 整体替换别名，实体不存在 / 已软删返回 false */
-    setAliases: (id: number, aliases: string[]) => Promise<boolean>
-    getText: (id: number) => Promise<WorldTextContent>
-    /** 写入长文本（body 纯文本摘要 + bodyJson 富文本 JSON），实体不存在 / 已软删返回 false */
-    saveText: (id: number, body: string, bodyJson?: string) => Promise<boolean>
-    listTags: (bookId: string) => Promise<WorldTagRow[]>
-    /** 整体替换实体标签，返回写入后的标签名；实体不存在 / 已软删返回 null */
-    setTags: (id: number, names: string[]) => Promise<string[] | null>
     /** 出边关系（可按语义码筛选） */
     listRefs: (id: number, semanticCode?: string) => Promise<WorldRefRow[]>
     /** 入边关系（引用当前实体的关系，可按语义码筛选） */
@@ -71,8 +59,6 @@ export interface WorldApi {
     update: (id: number, patch: UpdateWorldSubtypePatch) => Promise<WorldSubtypeRow | null>
     /** 删除子类（软删）；非空拒绝 → `inUse`，预设分类 → `notCustom`，异常 → `failed` */
     delete: (id: number) => Promise<WorldSubtypeDeleteOutcome>
-    /** 幂等补齐 21 条预设，返回是否新建了至少一行 */
-    ensurePresets: (bookId: string) => Promise<boolean>
   }
   /** 胶囊配色表（26 行：21 预设子类 + 5 模块兜底），全局只读 */
   chipColors: {

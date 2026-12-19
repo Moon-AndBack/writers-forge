@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedSender'
 import { logger } from '../logger'
 import { bookStatsAll, streakDays, todayWords, totalWords } from '../database/stats'
 
@@ -17,10 +17,10 @@ const log = logger.scope('stats')
  * 设计：读操作，无入参、无副作用；批量 `bookStatsAll` 避免书架逐书 IPC（N+1）。
  */
 export function registerStatsIpc(): void {
-  ipcMain.handle('stats:totalWords', () => totalWords())
-  ipcMain.handle('stats:todayWords', () => todayWords())
-  ipcMain.handle('stats:streakDays', () => streakDays())
-  ipcMain.handle('stats:bookStatsAll', () => {
+  handleTrusted('stats:totalWords', () => totalWords())
+  handleTrusted('stats:todayWords', () => todayWords())
+  handleTrusted('stats:streakDays', () => streakDays())
+  handleTrusted('stats:bookStatsAll', () => {
     try {
       return bookStatsAll()
     } catch (error) {

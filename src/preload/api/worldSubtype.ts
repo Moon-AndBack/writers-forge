@@ -11,6 +11,5 @@ export const worldSubtypeApi = {
   list: (bookId, entityType) => ipcRenderer.invoke('worldSubtype:list', bookId, entityType),
   create: (input) => ipcRenderer.invoke('worldSubtype:create', input),
   update: (id, patch) => ipcRenderer.invoke('worldSubtype:update', id, patch),
-  delete: (id) => ipcRenderer.invoke('worldSubtype:delete', id),
-  ensurePresets: (bookId) => ipcRenderer.invoke('worldSubtype:ensurePresets', bookId)
+  delete: (id) => ipcRenderer.invoke('worldSubtype:delete', id)
 } satisfies Api['worldSubtype']

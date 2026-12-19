@@ -10,7 +10,7 @@
 
 ## 1. 单一真源与文件结构
 
-`theme.css` 是**主题 / 语义令牌**的单一真源（颜色、字号、圆角、字体、动效、层级、光斑）；其他样式一律 `var(--x)` 取用，组件样式不得重定义同名主题令牌。注意：领域色板 / 组件局部变量不在本文件范围内——`chip-pill-tokens.css`（26 条胶囊色板）、`entity-highlight-tokens.css`（8 条实体基色）、`theme-switcher.css`（28 条 `--mini-*` 预览镜像）各自定义领域令牌；`material.css` 另派生材质态专用的 `--surface-pane*` / `--surface-panel-shadow`；`shell.css`、`window.css`、`clean-words.css`、`writer-ai.css` 等另有局部变量。间距 / 控件高度 / 选中态等视觉规则不在本文件，见 [`design-language.md`](./design-language.md)。
+`theme.css` 是**主题 / 语义令牌**的单一真源（颜色、字号、圆角、字体、动效、层级、光斑）；其他样式一律 `var(--x)` 取用，组件样式不得重定义同名主题令牌。注意：领域色板 / 组件局部变量不在本文件范围内——`chip-pill-tokens.css`（29 条 `--*:` 声明 / 8 个唯一自定义属性）、`entity-highlight-tokens.css`（9 条声明 / 9 个唯一属性：5 基色 + 3 旧别名 + 1 hover ring）、`theme-switcher.css`（28 条 `--mini-*` 预览镜像）各自定义领域令牌；`material.css` 另派生材质态专用的 `--surface-pane*` / `--surface-panel-shadow`；`shell.css`、`window.css`、`clean-words.css`、`writer-ai.css` 等另有局部变量。间距 / 控件高度 / 选中态等视觉规则不在本文件，见 [`design-language.md`](./design-language.md)。
 
 | 区块         | 选择器                        | 行号    | 声明数  | 作用                                                                                                          |
 | ------------ | ----------------------------- | ------- | ------- | ------------------------------------------------------------------------------------------------------------- |
@@ -362,4 +362,4 @@ system 档：
 8. **兼容层已删除**：`--bg` / `--fg` 已从四套主题移除，`body` 改用 `--desk-1` / `--text`；同组原 `--accent` / `--border` 已随更早批次清理删除。
 9. 改令牌后核对四套主题的正文 / 次要文字 / 控件描边 / 选区对比度，并在窗口材质（亚克力 / 云母）开、关两种状态下各看一遍；若涉及主题或外观描述，同步教学书种子（`seedGuideBook/`）。
 
-最后核对：2026-11-25
+最后核对：2026-12-18

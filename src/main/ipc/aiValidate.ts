@@ -1,5 +1,8 @@
 import { isAiProviderId } from '../ai'
 import type { AiChatMessage, AiConfigPatch, AiModelsListMode, AiProviderId } from '../ai/types'
+import { MAX_MESSAGE_CHARS } from '../../shared/ai/limits'
+
+export { MAX_MESSAGE_CHARS }
 
 /**
  * AI 域 IPC 入参校验（自 `ai.ts` 迁出的纯函数集合，零 electron 依赖）。
@@ -24,9 +27,6 @@ const MAX_COMPLETE_MESSAGES = 400
  * 1–4 条足够；单条正文仍沿用 10 万字符上限。
  */
 const MAX_PROOFREAD_MESSAGES = 4
-
-/** 单条消息正文上限（`ai:messages:append` 复用）。 */
-export const MAX_MESSAGE_CHARS = 100_000
 
 /**
  * 对话请求全部消息正文的总字符上限（`ai:chat:start` / `ai:proofread:run` 共用）。

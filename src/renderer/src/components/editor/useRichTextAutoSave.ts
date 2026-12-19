@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Content, Editor } from '@tiptap/core'
+import type { Content, Editor, EditorEvents } from '@tiptap/core'
 import { createLogger } from '@renderer/lib/log'
 import { useAutoSaveEnabled } from '@renderer/shell/settings/useAutoSaveEnabled'
 import { useContentSwap, type ContentSwapPhase } from './useContentSwap'
@@ -78,8 +78,8 @@ export interface UseRichTextAutoSaveResult {
   dirty: boolean
   /** 最近一次成功落盘时间（ISO 字符串）。 */
   lastSavedAt: string | null
-  /** 绑定到 `editor.on('update')` 的回调。 */
-  onUpdate: () => void
+  /** 绑定到 `editor.on('update')` 的回调（参数可缺省：兼容只绑定不调用的窄视图）。 */
+  onUpdate: (event?: EditorEvents['update']) => void
   /** 立即落盘挂起的保存（可 await）。 */
   flush: () => Promise<void>
   /** 丢弃编辑器当前内容、从库重读当前目标并重建 doc（不触发淡入）。 */
@@ -311,21 +311,33 @@ export function useRichTextAutoSave<Payload>({
     // load / flush 引用稳定，入依赖仅为满足 exhaustive-deps
   }, [editor, contentId, flush, load, markContentSwapped, label])
 
-  // 写链路：doc 变更 → 防抖 800ms 保存（`autoSave` 关闭时只置脏、不排定时器）
-  const onUpdate = useCallback((): void => {
-    editVersionRef.current += 1
-    dirtyRef.current = true
-    setDirty(true)
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current)
-      saveTimerRef.current = null
-    }
-    if (!autoSaveEnabled) return
-    saveTimerRef.current = window.setTimeout(() => {
-      saveTimerRef.current = null
-      void saveNow()
-    }, SAVE_DEBOUNCE_MS)
-  }, [saveNow, autoSaveEnabled])
+  // 写链路：doc 变更 → 防抖 800ms 保存（`autoSave` 关闭时只置脏、不排定时器）。
+  // 不改变文档的伪 update（如 setEditable 的 emitUpdate）必须忽略：否则程序性状态切换会把
+  // 刚载入的正文标记为脏，防抖后整章回写覆盖库内原文。
+  const onUpdate = useCallback(
+    (event?: EditorEvents['update']): void => {
+      if (
+        event &&
+        !event.transaction.docChanged &&
+        !event.appendedTransactions?.some((tr) => tr.docChanged)
+      ) {
+        return
+      }
+      editVersionRef.current += 1
+      dirtyRef.current = true
+      setDirty(true)
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+      }
+      if (!autoSaveEnabled) return
+      saveTimerRef.current = window.setTimeout(() => {
+        saveTimerRef.current = null
+        void saveNow()
+      }, SAVE_DEBOUNCE_MS)
+    },
+    [saveNow, autoSaveEnabled]
+  )
 
   // 运行中关闭自动保存：清掉已排队的防抖任务（改动仍保留 dirty，等手动 / 安全网 flush）。
   useEffect(() => {

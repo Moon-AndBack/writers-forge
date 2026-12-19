@@ -2,19 +2,11 @@ import { ipcRenderer } from 'electron'
 import type { Api } from '../types/window'
 
 /**
- * preload · 应用核心通道（`versions` / `ping` / `app:*`）。
+ * preload · 应用核心通道（`app:*`）。
  *
  * 自 `index.ts` 拆出（§3 单文件 ≤500 行）。签名真源为 `types/window.d.ts` 的
- * `Api['versions']` / `Api['ping']` / `Api['app']`。
+ * `Api['app']`。
  */
-
-export const versions: Api['versions'] = {
-  node: process.versions.node,
-  chrome: process.versions.chrome,
-  electron: process.versions.electron
-}
-
-export const ping: Api['ping'] = (): string => 'pong'
 
 /** 应用级通道：版本号读取与关闭前落盘流程 */
 export const appApi = {
@@ -31,5 +23,19 @@ export const appApi = {
   /** 落盘完成回执；主进程收到后才关窗（约 3 秒未回执则超时强制关闭） */
   notifyCloseReady: (): void => {
     ipcRenderer.send('app:close-ready')
+  },
+  /** 订阅「MCP 写前统一落盘」请求（参数为请求 id），返回取消订阅函数 */
+  onMcpFlush: (callback: (requestId: string) => void): (() => void) => {
+    const listener = (_event: unknown, requestId: unknown): void => {
+      if (typeof requestId === 'string') callback(requestId)
+    }
+    ipcRenderer.on('app:mcp-flush', listener)
+    return () => {
+      ipcRenderer.removeListener('app:mcp-flush', listener)
+    }
+  },
+  /** MCP 写前落盘完成回执（带回请求 id 与是否成功） */
+  notifyMcpFlushReady: (requestId: string, ok: boolean): void => {
+    ipcRenderer.send('app:mcp-flush-ready', requestId, ok)
   }
 } satisfies Api['app']

@@ -1,6 +1,5 @@
 import { getDb } from './index'
 import { toChineseNumber } from './chineseNumber'
-import { MAX_CHAPTERS_PER_VOLUME } from './chapterStatus'
 
 /**
  * 卷 / 章自动默认命名（编号在**所属分组内独立**）。
@@ -24,21 +23,6 @@ export function nextVolumeDefaultTitle(bookId: string): string {
     )
     .get(bookId) as { count: number }
   return `卷${toChineseNumber(row.count + 1)}`
-}
-
-/**
- * 该书指定卷的下一个章默认名（「第」+ 中文数字 + 「章」，按普通章计数，排除特殊章）。
- * 卷内普通章数达 `MAX_CHAPTERS_PER_VOLUME` 时返回空串（调用方据此禁用创建，
- * 与渲染层 tooltip「已达卷内最大容量」同口径）。
- */
-export function nextChapterDefaultTitle(bookId: string, volumeId: number): string {
-  const row = getDb()
-    .prepare(
-      "SELECT COUNT(*) AS count FROM chapters WHERE book_id = ? AND volume_id = ? AND deleted_at IS NULL AND kind = 'normal'"
-    )
-    .get(bookId, volumeId) as { count: number }
-  if (row.count >= MAX_CHAPTERS_PER_VOLUME) return ''
-  return `第${toChineseNumber(row.count + 1)}章`
 }
 
 /** 卷名归一化：非字符串 / 纯空白 → `''`（`title` 为 NOT NULL DEFAULT ''，不存 null）。 */

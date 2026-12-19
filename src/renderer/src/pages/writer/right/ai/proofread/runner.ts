@@ -1,5 +1,6 @@
 import { createLogger } from '@renderer/lib/log'
 import type { AiError } from '../../../../../../../preload/types/ai'
+import { RETRYABLE_PROOFREAD_CODES } from '../../../../../../../shared/ai/proofread/rules'
 import { parseSegmentIssues } from './parse'
 import { buildProofreadMessages } from './prompt'
 import type { ProofreadIssue, ProofreadProgress, ProofreadStrength, Segment } from './types'
@@ -18,12 +19,6 @@ const log = createLogger('aiProofreadRunner')
 
 const UNKNOWN_ERROR: AiError = { code: 'unknown', message: '' }
 const INVALID_RESPONSE: AiError = { code: 'invalid_response', message: '' }
-const RETRYABLE_CODES: ReadonlySet<AiError['code']> = new Set([
-  'network',
-  'timeout',
-  'upstream',
-  'invalid_response'
-])
 
 export interface SegmentFailure {
   segmentIndex: number
@@ -122,7 +117,9 @@ async function runSegment(
 ): Promise<SegmentRunResult> {
   let result = await runSegmentOnce(batchId, segment, strength, 0, active, isCancelled)
   if (isCancelled() || result.aborted) return result
-  if (result.error === undefined || !RETRYABLE_CODES.has(result.error.code)) return result
+  if (result.error === undefined || !RETRYABLE_PROOFREAD_CODES.has(result.error.code)) {
+    return result
+  }
 
   result = await runSegmentOnce(batchId, segment, strength, 1, active, isCancelled)
   return result

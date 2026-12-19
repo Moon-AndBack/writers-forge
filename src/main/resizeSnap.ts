@@ -243,10 +243,3 @@ export function disableSnap(win: BrowserWindow): SnapStatus {
   state.locked = null
   return { enabled: false, config: null, locked: null }
 }
-
-/** 读取当前吸附状态；未启用时返回 null */
-export function getSnapStatus(win: BrowserWindow): SnapStatus | null {
-  const state = getState(win)
-  if (!state.enabled || !state.config) return null
-  return { enabled: true, config: state.config, locked: state.locked }
-}

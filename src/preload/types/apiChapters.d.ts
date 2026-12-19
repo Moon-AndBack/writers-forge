@@ -7,7 +7,6 @@ import type {
   ChapterRow,
   ChapterSearchInput,
   ChapterSearchPage,
-  ChapterStats,
   ChapterStatus,
   CreateChapterInput,
   CreateVolumeInput,
@@ -60,11 +59,6 @@ export interface ChaptersApi {
       chapterId: number,
       paragraphs: Array<{ text: string; contentJson?: string | null }>
     ) => Promise<SaveParagraphsResult>
-    stats: (bookId: string) => Promise<ChapterStats>
-    /** 下一个默认卷名（「卷X」），供创建前预览 */
-    nextVolumeTitle: (bookId: string) => Promise<string>
-    /** 下一个默认章名（「第X章」，卷内独立编号）；达上限返回空串 */
-    nextChapterTitle: (bookId: string, volumeId: number) => Promise<string>
     /** 回收站内容（只列软删章，含原归属卷名与卷状态） */
     listDeleted: (bookId: string) => Promise<DeletedContent>
     /** 还原章（追加到所属分组末尾） */

@@ -1,0 +1,143 @@
+/* ---------- 面板切换（6 模块共用） ---------- */
+.sp-panel,
+.ep-view,
+.rp-view {
+  display: none;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* 进场统一取 motion.css 的 wf-enter-up（淡入 + translateY(8px→0)）与时长令牌：
+   面板切换属「大块内容替换」，取 --dur-slow（240ms）上限内偏慢的一档，
+   与原先 0.32s 观感接近又不超出 120–240ms 区间。 */
+.sp-panel.is-active,
+.ep-view.is-active,
+.rp-view.is-active {
+  display: flex;
+  /* 大块面板替换：--ease（近线性）而非 --ease-out —— 后者前 46ms 就走完 66%，
+     240ms 的有效可感知段只剩 ~80ms，肉眼等同瞬切。
+     fill-mode 取 backwards：避免动画结束后 transform 常驻，为面板永久生成包含块。 */
+  animation: wf-enter-up var(--dur-slow) var(--ease) backwards;
+}
+
+/* 设定档案的图视图容器（势力架构 / 角色关系图）：作为中栏 `.ep-view` 的 flex
+   子级铺满，切换时由 `wf-enter-fade` 纯淡入。只动 opacity，不写 transform，
+   避免动画期间影响 CanvasGraph 的尺寸 / 连线测量；切回卡片不套本容器。 */
+.dossier-graph-stage {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ---------- 侧栏两层：栏容器内衬 + 栏内区块 ----------
+   侧栏元素（栏容器内衬）：`.pane-body`（左栏）/ `.rp-body`（右栏）为栏容器提供内衬，
+   统一四边 8px，使左右两栏内容对齐。
+   侧栏内元素（栏内块）：通用类 `.pane-region`（--soft-solid 圆角底 + 6px 内衬，
+   见 styles/components/surface.css），各域只补布局、不再重复底座。 */
+.pane-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+  margin: 0;
+}
+
+.editor-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* 常驻滚动条槽：内容高度跨过一屏时纵向滚动条的显隐会让内容宽 ±12px，
+     在定值轨道网格的列数阈值附近可能再触发一次列数 / 居中位移。章节视图本就
+     已单独启用（writer-editor-head.css），此处统一到全部模块视图，消除该类
+     宽度反馈。代价：无滚动条的视图版心永久窄 12px（与章节视图一致）。
+     例外：设定五域 / 伏笔 / 灵感按需占宽，见随后的 data-module 规则。 */
+  scrollbar-gutter: stable;
+  /* 四边内衬统一 20px：滚动内容与中栏四缘等距，且是中栏横向留白的唯一来源
+     （版心 `.editor-inner` 不再额外加左右内衬）。 */
+  padding: 20px;
+}
+
+/* 设定五域 / 伏笔 / 灵感按需占宽：无滚动条时不预留槽；章节 / 大纲 / 剧情 / 时间线
+   仍沿用上方 `stable`（正文与定值轨道网格对宽度变化敏感，避免列数 / 居中重排）。
+   代价：滚动条显隐瞬间内容盒宽 ±12px，居中内容横向位移 6px。 */
+.editor-pane:is(
+    [data-module='worldview'],
+    [data-module='characters'],
+    [data-module='factions'],
+    [data-module='power_system'],
+    [data-module='items'],
+    [data-module='foreshadow'],
+    [data-module='inspiration']
+  )
+  .editor-scroll {
+  scrollbar-gutter: auto;
+}
+
+/* 正文滚动区：上下缘渐隐（mask）——文字接近滚动区上 / 下缘时淡出。
+   渐隐带 14px，小于行高（--doc-line: 2 × 18px = 36px），保证不裁掉
+   正常阅读区的可读性。
+   （聚焦框 / 覆盖层已移除，本节保留滚动渐隐观感，仅为章节视图启用，
+   避免影响其它视图滚动区的滚动行为；上下 padding 20px 后首 / 末行在渐隐带内缘之外。） */
+.ep-view[data-view='chapters'] .editor-scroll {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black 14px,
+    black calc(100% - 14px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black 14px,
+    black calc(100% - 14px),
+    transparent 100%
+  );
+}
+
+.rp-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* 右栏栏容器内衬：对齐左栏 `.pane-body` 四边 8px。 */
+  padding: 8px;
+}
+
+/* 无面板头的视图（设定档案五域 / 伏笔 / 灵感 / 时间线，标题由中栏承载）：顶部内衬补 4px，
+   避免首张详情卡直接贴住栏顶；其余视图沿用基准 8px。 */
+.rp-body--no-head {
+  padding-top: 12px;
+}
+
+/* 右栏已不再有面板头：`.pane-head` / `.pane-title` 随独立时间线右栏改为卡片式后移除
+   （各模块标题统一由中栏承载，右栏首块直接从栏级内衬起排，见 `.rp-body--no-head`）。 */
+
+/* ---------- 分段（不透明底） ---------- */
+.mini-seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--soft-solid);
+  border-radius: var(--r-lg);
+}
+
+/* 同心：容器 8px − 内衬 2px = 6px（保持改前 6−2=4 的角部视觉间距）。 */
+.mini-seg button {
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  color: var(--text-dim);
+  transition:
+    background 0.1s var(--ease),
+    color 0.1s var(--ease),
+    box-shadow 0.1s var(--ease);
+}
+
+.mini-seg button.is-active {
+  background: var(--pane);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: var(--sh-xs);
+}

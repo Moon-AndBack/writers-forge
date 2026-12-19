@@ -1,6 +1,6 @@
 import { contextBridge } from 'electron'
 import type { Api } from './types/window'
-import { versions, ping, appApi } from './api/app'
+import { appApi } from './api/app'
 import { updateApi } from './api/update'
 import { booksApi } from './api/books'
 import { categoriesApi } from './api/categories'
@@ -16,6 +16,7 @@ import { foreshadowApi } from './api/foreshadow'
 import { inspirationApi } from './api/inspiration'
 import { statsApi } from './api/stats'
 import { diagnosticsApi } from './api/diagnostics'
+import { mcpApi } from './api/mcp'
 import { settingsApi } from './api/settings'
 import { aiApi } from './api/ai'
 import { cleanWordsApi } from './api/cleanWords'
@@ -24,8 +25,6 @@ import { backupApi } from './api/backup'
 import { titleBarApi, windowMaterialApi, windowSnapApi, systemThemeApi } from './api/window'
 
 const api = {
-  versions,
-  ping,
   /** 应用级通道：版本号读取与关闭前落盘流程 */
   app: appApi,
   /** 应用内更新：状态 / 检查 / 手动下载 / 安装 / 跳过版本 + 状态订阅 */
@@ -54,6 +53,8 @@ const api = {
   stats: statsApi,
   /** 数据健康自检：启动时主进程跑一次并缓存，此处只读拉取（结构 / 外键 / 不变量 / 完整性） */
   diagnostics: diagnosticsApi,
+  /** MCP 服务：状态查询 + 设置内启停（mcp:enabled 仅经专用 IPC 写入） */
+  mcp: mcpApi,
   settings: settingsApi,
   /** AI 域：配置（仅掩码视图）/ 模型列表 / 连通性测试 / 流式对话 + 会话与消息 */
   ai: aiApi,

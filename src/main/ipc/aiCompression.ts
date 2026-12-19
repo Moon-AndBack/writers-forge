@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedSender'
 import { getSetting, setSetting } from '../database/settings'
 import { logger } from '../logger'
 
@@ -21,9 +21,9 @@ function isCompressionEnabled(): boolean {
 
 /** 注册上下文压缩开关 IPC。 */
 export function registerAiCompressionIpc(): void {
-  ipcMain.handle('ai:compression:get', () => isCompressionEnabled())
+  handleTrusted('ai:compression:get', () => isCompressionEnabled())
 
-  ipcMain.handle('ai:compression:set', (_event, input: unknown): boolean => {
+  handleTrusted('ai:compression:set', (_event, input: unknown): boolean => {
     if (typeof input !== 'boolean') {
       log.warn('ai:compression:set 入参非法')
       return false

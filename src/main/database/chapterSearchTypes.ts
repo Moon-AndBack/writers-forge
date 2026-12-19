@@ -72,6 +72,12 @@ export interface ChapterReplaceAllResult {
   chapterIds: number[]
 }
 
+/** 替换全部可选控制项（MCP 跳过定稿章 / 取消信号；IPC 不传时行为完全不变）。 */
+export interface ChapterReplaceAllOptions {
+  skipChapterIds?: ReadonlySet<number>
+  signal?: AbortSignal
+}
+
 /** 缓存命中上限：单次扫描最多保留的命中数，防止极端高频词撑爆内存。 */
 export const MAX_RESULTS = 2000
 /** 分页默认 / 上限。 */

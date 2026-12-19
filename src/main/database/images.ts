@@ -260,12 +260,6 @@ export function setImageThumb(id: number, thumb: ThumbInput): boolean {
   return insertThumb(getDb(), id, thumb)
 }
 
-/** 物理删除图片，返回是否命中。 */
-export function deleteImage(id: number): boolean {
-  const result = getDb().prepare('DELETE FROM images WHERE id = ?').run(id)
-  return Number(result.changes) > 0
-}
-
 /** 库内行 → 接口行：mime 写入侧已强制白名单，此处仅把 `string` 收窄为白名单联合。 */
 function toImageRow(row: ImageDbRow): ImageRow {
   return {

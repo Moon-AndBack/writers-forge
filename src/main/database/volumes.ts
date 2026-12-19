@@ -42,6 +42,17 @@ export function withVolumeNumberIndex(volume: VolumeRow): VolumeRow {
 /* ---------- 查询 ---------- */
 
 /**
+ * 按 id 读取单卷（含回收站卷），不存在返回 null；附动态 `numberIndex`（未删卷）。
+ * 供 MCP 写操作状态预检（unfiled / 已软删 / 目标卷类型）复用，不改变任何既有行为。
+ */
+export function getVolume(id: number): VolumeRow | null {
+  const row = getDb().prepare(`SELECT ${VOLUME_COLUMNS} FROM volumes WHERE id = ?`).get(id) as
+    VolumeDbRow | undefined
+  if (!row) return null
+  return withVolumeNumberIndex(toVolume(row))
+}
+
+/**
  * 列出某书全部**未删除**卷（章节页口径：排除仅大纲页可见的分组容器 `kind='group'`）。
  * 排序：自定义卷置顶在前、系统「未分卷」卷固定置底，各段内按 `sortOrder`、id；
  * 返回时附动态 `numberIndex`（仅 `normal` 卷编号 `1..n`，`custom` 恒 0）。大纲页另由

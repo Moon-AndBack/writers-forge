@@ -1,18 +1,19 @@
 import type { Editor } from '@tiptap/core'
-import { defaultCheckedIds } from './parse'
 import {
-  DEFAULT_CHECKED_TYPES,
-  LONG_CHAPTER_CHARS,
-  LONG_CHAPTER_REQUESTS,
-  type ProofreadIssue,
-  type ProofreadSeverity,
-  type SegmentPlan
-} from './types'
+  isLongPlan,
+  mergeIssues,
+  pruneSelection,
+  selectionAfterRun
+} from '../../../../../../../shared/ai/proofread/rules'
+import type { ProofreadIssue, ProofreadSeverity } from './types'
 
 /**
- * 校对状态机的纯工具：配置检查 / 长章判定 / 结果合并排序 / 勾选集合收敛。
- * 不依赖 React，便于 `useProofreadRun` 与 `useProofread` 共用。
+ * 校对状态机的工具：
+ * - 纯逻辑（长章判定 / 合并 / 勾选收敛）复用共享模块 `shared/ai/proofread/rules.ts` 并重导出；
+ * - 本文件保留依赖编辑器 / `window.api` 的部分（配置检查与按 doc 位置排序）。
  */
+
+export { isLongPlan, mergeIssues, pruneSelection, selectionAfterRun }
 
 const SEVERITY_RANK: Record<ProofreadSeverity, number> = { high: 3, medium: 2, low: 1 }
 
@@ -34,22 +35,6 @@ export async function checkAiConfig(): Promise<ConfigCheck> {
   }
 }
 
-/** 长章确认：>5 万字或 >10 次请求任一成立。 */
-export function isLongPlan(plan: SegmentPlan): boolean {
-  return plan.totalChars > LONG_CHAPTER_CHARS || plan.segments.length > LONG_CHAPTER_REQUESTS
-}
-
-/** 合并同 id 条目（重试可能返回同一段的新结果）；后到者覆盖。 */
-export function mergeIssues(
-  base: readonly ProofreadIssue[],
-  incoming: readonly ProofreadIssue[]
-): ProofreadIssue[] {
-  if (incoming.length === 0) return [...base]
-  const byId = new Map(base.map((issue) => [issue.id, issue]))
-  for (const issue of incoming) byId.set(issue.id, issue)
-  return [...byId.values()]
-}
-
 /** 按段落 → 段内原文出现位置 → severity 排序（当前 doc 为位置真源）。 */
 export function sortIssues(
   doc: Editor['state']['doc'],
@@ -67,30 +52,4 @@ export function sortIssues(
     if (diff !== 0) return diff
     return SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]
   })
-}
-
-/** 收敛勾选集合：只保留仍可应用（ok）的条目。 */
-export function pruneSelection(
-  previous: ReadonlySet<string>,
-  issues: readonly ProofreadIssue[]
-): Set<string> {
-  const valid = new Set(issues.filter((issue) => issue.status === 'ok').map((issue) => issue.id))
-  return new Set([...previous].filter((id) => valid.has(id)))
-}
-
-/**
- * 一轮结束后的默认勾选：
- * - 全量重跑：所有 ok + 硬错误类型；
- * - 失败段重试：保留用户原勾选，只为新增条目补默认勾选（不重新勾上用户取消的）。
- */
-export function selectionAfterRun(
-  previous: ReadonlySet<string>,
-  issues: readonly ProofreadIssue[],
-  addedIds: ReadonlySet<string>,
-  mode: 'full' | 'retry'
-): Set<string> {
-  const next = pruneSelection(previous, issues)
-  const candidates = mode === 'full' ? issues : issues.filter((issue) => addedIds.has(issue.id))
-  for (const id of defaultCheckedIds(candidates, DEFAULT_CHECKED_TYPES)) next.add(id)
-  return next
 }

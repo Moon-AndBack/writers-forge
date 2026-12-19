@@ -22,6 +22,17 @@ export interface CoverDisplayRow {
   data: Buffer
 }
 
+/** 封面元数据（不含原图 / 缩略图 BLOB；供 MCP 等只读元信息场景使用）。 */
+export interface BookCoverMetaRow {
+  mime: string
+  /** 原图字节数（SQLite `length(data)` 计算，不读取 BLOB 到调用方）。 */
+  bytes: number
+  updatedAt: string
+  hasThumb: boolean
+  thumbMime: string | null
+  thumbBytes: number | null
+}
+
 interface CoverDbRow {
   mime: string
   data: Buffer
@@ -41,6 +52,29 @@ export function getCover(bookId: string): CoverRow | null {
   const row = statement.get(bookId)
   if (!row) return null
   return { mime: row.mime, data: row.data }
+}
+
+/**
+ * 读取封面元数据（不加载原图 / 缩略图 BLOB），无封面返回 null。
+ * 原图字节数用 SQL `length(data)` 在库内计算；缩略图只取 mime / bytes 列。
+ */
+export function getBookCoverMeta(bookId: string): BookCoverMetaRow | null {
+  const db = getDb()
+  const cover = db
+    .prepare('SELECT mime, length(data) AS bytes, updatedAt FROM book_covers WHERE bookId = ?')
+    .get(bookId) as { mime: string; bytes: number; updatedAt: string } | undefined
+  if (!cover) return null
+  const thumb = db
+    .prepare('SELECT mime, bytes FROM book_cover_thumbs WHERE book_id = ?')
+    .get(bookId) as { mime: string; bytes: number } | undefined
+  return {
+    mime: cover.mime,
+    bytes: cover.bytes,
+    updatedAt: cover.updatedAt,
+    hasThumb: thumb !== undefined,
+    thumbMime: thumb?.mime ?? null,
+    thumbBytes: thumb?.bytes ?? null
+  }
 }
 
 /** 读取封面缩略图行（含二进制），不存在返回 null。 */

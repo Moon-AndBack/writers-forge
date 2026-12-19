@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedSender'
 import { listChipColors } from '../database/chipColors'
 
 /**
@@ -10,5 +10,5 @@ import { listChipColors } from '../database/chipColors'
  * 本步只读，写通道后续批次再补。
  */
 export function registerChipColorsIpc(): void {
-  ipcMain.handle('chipColors:list', () => listChipColors())
+  handleTrusted('chipColors:list', () => listChipColors())
 }

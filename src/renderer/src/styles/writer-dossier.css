@@ -17,9 +17,18 @@
    `actions` 槽（`IconButton size="sm"`，删除 tone="danger"）。
    重排不重播：`DossierView` 的 map 用 `key={row.id}`，仅重新排序不会重挂载。 */
 
+/* 子类胶囊：靠右但不锁死宽度——标题行空间不足时与标题 / 性别标签一同收缩，
+   避免不可收缩项把标题压到 0 宽并让操作图标溢出卡片（省略由 `.wf-tag__label` 承担）。 */
 .dossier-card__type {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   margin-left: auto;
+}
+
+/* 标题：通用壳为 `flex: 1`（即 1 1 0%），负空间下收缩权重为 0 而被直接压没；
+   本域改为内容宽起步（1 1 auto），与子类胶囊按比例分摊收缩量。 */
+.dossier-card .wf-entity-card__title {
+  flex: 1 1 auto;
 }
 
 /* 正文容器：承载 4 行截断（多段 `<p>` 子元素下 `-webkit-box` 跨元素计行不可靠，

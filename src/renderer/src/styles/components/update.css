@@ -97,7 +97,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 发布说明是只读内容块（L4）：--control-on-soft 底 + 10/12 内衬 + 单层滚动。 */
+/* 发布说明是只读内容块（L4）：--control-on-soft 底 + 10/12 内衬 + 单层滚动；
+   内容为 Markdown 原文，由 UpdatePanel 的 react-markdown 安全渲染为元素（无原始 HTML）。 */
 .update-panel__notes {
   max-height: 160px;
   margin: 0;
@@ -108,8 +109,133 @@
   font-size: var(--fs-body);
   line-height: 1.6;
   color: var(--text-dim);
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.update-panel__notes > :first-child {
+  margin-top: 0;
+}
+
+.update-panel__notes > :last-child {
+  margin-bottom: 0;
+}
+
+.update-panel__notes h1,
+.update-panel__notes h2,
+.update-panel__notes h3,
+.update-panel__notes h4,
+.update-panel__notes h5,
+.update-panel__notes h6 {
+  margin: 12px 0 4px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.update-panel__notes h1,
+.update-panel__notes h2 {
+  font-size: var(--fs-title);
+}
+
+.update-panel__notes h3,
+.update-panel__notes h4,
+.update-panel__notes h5,
+.update-panel__notes h6 {
+  font-size: var(--fs-body);
+}
+
+.update-panel__notes p {
+  margin: 0 0 8px;
+}
+
+.update-panel__notes ul,
+.update-panel__notes ol {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+
+.update-panel__notes li {
+  margin: 4px 0;
+}
+
+.update-panel__notes li > p {
+  margin: 0;
+}
+
+.update-panel__notes a {
+  color: var(--brand);
+  text-decoration: underline;
+}
+
+.update-panel__notes strong {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.update-panel__notes em {
+  font-style: italic;
+}
+
+.update-panel__notes code {
+  padding: 1px 4px;
+  border-radius: var(--r-lg);
+  background: var(--pane);
+  font-family: var(--mono);
+  font-size: var(--fs-micro);
+  color: var(--text);
+}
+
+.update-panel__notes pre {
+  max-width: 100%;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: var(--r-lg);
+  background: var(--pane);
+  overflow-x: auto;
+}
+
+.update-panel__notes pre code {
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  white-space: pre;
+}
+
+.update-panel__notes blockquote {
+  margin: 0 0 8px;
+  padding: 4px 0 4px 10px;
+  border-left: 2px solid var(--line);
+  color: var(--text-mute);
+}
+
+.update-panel__notes hr {
+  margin: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* 例外：表格单元格网格线属内容结构，非控件默认描边（登记见 docs/ui/design-language.md §9 #23）。 */
+.update-panel__notes table {
+  display: block;
+  max-width: 100%;
+  margin: 0 0 8px;
+  border-collapse: collapse;
+  font-size: var(--fs-micro);
+  overflow-x: auto;
+}
+
+.update-panel__notes th,
+.update-panel__notes td {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.update-panel__notes th {
+  background: var(--pane);
+  font-weight: 600;
+  color: var(--text);
 }
 
 .update-panel__actions {

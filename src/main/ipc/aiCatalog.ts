@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedSender'
 import { DEFAULT_CONTEXT_WINDOW, resolveContextLimit } from '../ai/modelMatch'
 import type { ResolvedLimit } from '../ai/modelMatch'
 import { fetchCatalog } from '../ai/catalog'
@@ -85,7 +85,7 @@ function withCachedMeta(error: AiError): AiCatalogMeta {
 
 /** 注册模型上下文窗口目录 IPC。 */
 export function registerAiCatalogIpc(): void {
-  ipcMain.handle('ai:catalog:get', async (_event, input: unknown): Promise<AiCatalogMeta> => {
+  handleTrusted('ai:catalog:get', async (_event, input: unknown): Promise<AiCatalogMeta> => {
     const parsed = readCatalogInput(input)
     if (!parsed) {
       log.warn('ai:catalog:get 入参非法')
@@ -131,7 +131,7 @@ export function registerAiCatalogIpc(): void {
     }
   })
 
-  ipcMain.handle('ai:catalog:limit', (_event, input: unknown): ResolvedLimit => {
+  handleTrusted('ai:catalog:limit', (_event, input: unknown): ResolvedLimit => {
     const parsed = readLimitInput(input)
     if (parsed === null) {
       log.warn('ai:catalog:limit 入参非法')
@@ -145,7 +145,7 @@ export function registerAiCatalogIpc(): void {
     return resolveContextLimit(parsed.model, parsed.provider)
   })
 
-  ipcMain.handle('ai:catalog:override', (_event, input: unknown): boolean => {
+  handleTrusted('ai:catalog:override', (_event, input: unknown): boolean => {
     const model = readModelInput(input)
     if (model === null) return false
     if (!isRecord(input)) return false
@@ -164,5 +164,5 @@ export function registerAiCatalogIpc(): void {
   })
 
   // 只读列出已保存的手填窗口（设置页「自定义上下文窗口」）。键为 trim + 小写的模型名。
-  ipcMain.handle('ai:catalog:overrides:list', () => readOverrides())
+  handleTrusted('ai:catalog:overrides:list', () => readOverrides())
 }

@@ -3,7 +3,7 @@
 > 代码是唯一真源。本文解释 `src/main/updater/`、`src/main/ipc/update.ts`、
 > `src/shared/update.ts` 与更新 UI 的契约；行为冲突时以代码为准。
 >
-> 最后核对：2026-12-16（v1.2.0）
+> 最后核对：2026-12-20（v1.3.0）
 
 ## 1. 边界与入口
 
@@ -31,6 +31,11 @@ publish:
 electron-builder 打包时据此生成 `resources/app-update.yml`。`npm run build:win`
 固定带 `--publish never`，即**只构建、不上传**；发布动作由维护者手动完成，避免
 CI 或本地脚本误发。
+
+`electron-builder.yml` 的 `releaseInfo.releaseNotesFile` 指向根目录
+`release-notes.md`（Markdown）；构建期把原文写入 `latest.yml` 的 `releaseNotes`，
+应用内更新按 Markdown 安全渲染。若 `latest.yml` 缺少该字段，electron-updater 会
+回退读取 GitHub Atom 的 HTML，因此发版前必须先更新 `release-notes.md`。
 
 ## 2. 通道与状态机
 
@@ -105,16 +110,18 @@ preload 暴露面为 `window.api.update`（`src/preload/api/update.ts`）。渲�
 
 发布新版本时按顺序执行（以 v1.1.0 为例）：
 
-1. 更新 `package.json` 版本（`npm version 1.1.0 --no-git-tag-version`），确认
+1. 更新根目录 `release-notes.md`（Markdown）：作为本次发布说明，构建时会被内嵌进
+   `latest.yml` 的 `releaseNotes`；GitHub Release 正文可复制同一份 Markdown 供网页展示。
+2. 更新 `package.json` 版本（`npm version 1.1.0 --no-git-tag-version`），确认
    `package-lock.json` 同步。
-2. 运行 `npm run typecheck`、`npm run lint`、`npm run build`、`npm run format:check`。
-3. 运行 `npm run build:win`，产物在 `dist/`；确认安装包、`latest.yml` 与
-   `*.exe.blockmap` 均存在。
-4. 在 GitHub 创建 tag / Release（如 `v1.1.0`），上传**同一批**产物：安装包、
+3. 运行 `npm run typecheck`、`npm run lint`、`npm run build`、`npm run format:check`。
+4. 运行 `npm run build:win`，产物在 `dist/`；确认安装包、`latest.yml` 与
+   `*.exe.blockmap` 均存在，且 `latest.yml` 顶层含 Markdown 原文的 `releaseNotes`。
+5. 在 GitHub 创建 tag / Release（如 `v1.1.0`），上传**同一批**产物：安装包、
    `latest.yml`、`*.blockmap`。不要手工编辑 `latest.yml` 的 `sha512` / `path`。
-5. 在 Release 说明中写清用户可见变化；应用内「发布说明」直接取该字段。
-6. 用一台已安装旧版的机器做人工验收：发现新版本、差量下载、重启安装、版本号变化。
-7. 确认 `latest.yml` 指向的版本号高于当前线上版本，否则客户端不会提示更新。
+6. 在 Release 说明中使用 `release-notes.md` 的同一份 Markdown 写清用户可见变化。
+7. 用一台已安装旧版的机器做人工验收：发现新版本、差量下载、重启安装、版本号变化。
+8. 确认 `latest.yml` 指向的版本号高于当前线上版本，否则客户端不会提示更新。
 
 `build:win` 固定 `--publish never`，以上上传步骤必须手动完成；上传前确认 GitHub
 账号与 token 权限，避免把测试包发到正式 Release。

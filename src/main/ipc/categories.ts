@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedSender'
 import { logger } from '../logger'
 import { listCategories } from '../database/categories'
 
@@ -16,7 +16,7 @@ const log = logger.scope('categories')
  * 仍随本通道返回给书籍表单、书架标签与 AI 书籍画像使用。
  */
 export function registerCategoriesIpc(): void {
-  ipcMain.handle('categories:list', () => {
+  handleTrusted('categories:list', () => {
     try {
       const categories = listCategories()
       log.debug('categories:list 完成', { count: categories.length })

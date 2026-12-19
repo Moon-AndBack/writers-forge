@@ -17,6 +17,7 @@ import { registerEntitiesIpc } from './entities'
 import { registerForeshadowsIpc } from './foreshadows'
 import { registerImagesIpc } from './images'
 import { registerInspirationsIpc } from './inspirations'
+import { registerMcpIpc } from './mcp'
 import { registerOneDriveIpc } from './onedrive'
 import { registerOutlineIpc } from './outline'
 import { registerPlotIpc } from './plot'
@@ -54,6 +55,7 @@ export function registerIpc(diagnosticsReport: DiagnosticsReport): void {
   registerForeshadowsIpc()
   registerImagesIpc()
   registerInspirationsIpc()
+  registerMcpIpc()
   registerOneDriveIpc()
   registerOutlineIpc()
   registerPlotIpc()

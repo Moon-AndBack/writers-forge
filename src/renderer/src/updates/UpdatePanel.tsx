@@ -1,4 +1,7 @@
 import { useTranslation } from 'react-i18next'
+import Markdown from 'react-markdown'
+import type { Components, Options } from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import {
   UPDATE_RELEASES_URL,
   type UpdateErrorCode,
@@ -69,7 +72,7 @@ const DESCRIPTION_TEXT_KEYS: Record<Exclude<UpdateStatus, 'error'>, DescriptionT
 type ErrorTextKey =
   | 'errors.network'
   | 'errors.http'
-  | 'errors.not-found'
+  | 'errors.notFound'
   | 'errors.checksum'
   | 'errors.signature'
   | 'errors.disk'
@@ -78,12 +81,43 @@ type ErrorTextKey =
 const ERROR_TEXT_KEYS: Record<UpdateErrorCode, ErrorTextKey> = {
   network: 'errors.network',
   http: 'errors.http',
-  'not-found': 'errors.not-found',
+  'not-found': 'errors.notFound',
   checksum: 'errors.checksum',
   signature: 'errors.signature',
   disk: 'errors.disk',
   unknown: 'errors.unknown'
 }
+
+/** 仅放行 http(s) 外链；其它协议 / 相对地址返回 null，由渲染层降级为普通文本。 */
+function safeHttpUrl(href: string | undefined): string | null {
+  if (href === undefined) return null
+  try {
+    const url = new URL(href)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 发布说明 Markdown 覆写：链接只允许 http(s) 且在外部浏览器打开，图片不加载远程资源。
+ * 元素样式见 `styles/components/update.css`；对象置于模块层保持引用稳定。
+ */
+const NOTES_COMPONENTS: Components = {
+  a: ({ children, href }) => {
+    const url = safeHttpUrl(href)
+    if (url === null) return <span>{children}</span>
+    return (
+      <a href={url} target="_blank" rel="noreferrer">
+        {children}
+      </a>
+    )
+  },
+  img: () => null
+}
+
+/** remark 插件列表：模块层常量，避免每次渲染重建数组触发重复解析。 */
+const NOTES_REMARK_PLUGINS: Options['remarkPlugins'] = [remarkGfm]
 
 /**
  * 应用内更新面板（完整 / 紧凑两态共用同一状态机）。
@@ -247,7 +281,11 @@ export function UpdatePanel({ variant = 'full', className }: UpdatePanelProps) {
       ) : null}
 
       {!isCompact && state.releaseNotes !== null && state.releaseNotes.trim() !== '' ? (
-        <p className="update-panel__notes">{state.releaseNotes}</p>
+        <div className="update-panel__notes" tabIndex={0} aria-label={t('notes.label')}>
+          <Markdown remarkPlugins={NOTES_REMARK_PLUGINS} components={NOTES_COMPONENTS} skipHtml>
+            {state.releaseNotes}
+          </Markdown>
+        </div>
       ) : null}
 
       <div className="update-panel__actions">{actions}</div>

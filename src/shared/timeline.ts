@@ -12,8 +12,24 @@
  * 渲染层无 bookId 时回退裸键（预览 / 无书上下文兜底）；主进程调用点均传真实书籍 id。
  */
 
+import { RICH_TEXT_JSON_MAX_CHARS } from './wordCount'
+
 /** 默认时间线 id。 */
 export const DEFAULT_TIMELINE_ID = 'default'
+
+/** 时间线 id / 名称 / 起点标题上限（字符数，与其它标题字段同口径）。 */
+export const MAX_TIMELINE_ID_CHARS = 200
+export const MAX_TIMELINE_NAME_CHARS = 200
+export const MAX_TIMELINE_ORIGIN_NAME_CHARS = 200
+
+/** 时间线起点描述（纯文本 / 富文本 JSON）字符上限（与大纲 / 场景正文同口径）。 */
+export const MAX_TIMELINE_DESCRIPTION_CHARS = RICH_TEXT_JSON_MAX_CHARS
+
+/**
+ * 时间线列表 settings 值字符上限（2 MiB，与 `src/main/ipc/settings.ts` 的
+ * `MAX_SETTING_VALUE_CHARS` 对齐）：写前校验序列化后的列表长度，超限拒绝写入。
+ */
+export const MAX_TIMELINE_LIST_CHARS = 2 * 1024 * 1024
 
 /** 按书列表 settings 键；bookId 缺省 / 空白时回退裸键。 */
 export function timelineListKey(bookId?: string): string {

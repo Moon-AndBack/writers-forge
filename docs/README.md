@@ -26,7 +26,7 @@
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | [`architecture/overview.md`](./architecture/overview.md)               | 进程模型、启动时序、安全边界、目录分层                                         |
 | [`architecture/database.md`](./architecture/database.md)               | 连接单例、建表装配、迁移、种子、诊断                                           |
-| [`architecture/ipc-preload.md`](./architecture/ipc-preload.md)         | 203 个 IPC 通道、8 个主→渲染事件、preload 25 个命名空间                        |
+| [`architecture/ipc-preload.md`](./architecture/ipc-preload.md)         | 183 个 IPC 通道、9 个主→渲染事件、preload 26 个命名空间                        |
 | [`ui/window.md`](./ui/window.md)                                       | 窗口创建、尺寸持久化、材质（acrylic / mica / none 三档）、自绘标题栏、宽度磁吸 |
 | [`ui/components.md`](./ui/components.md)                               | `components/ui/` 下通用 UI 的 API（30 项：25 个组件 + 5 个钩子）               |
 | [`ui/design-language.md`](./ui/design-language.md)                     | 表面层级、排版、间距、控件高度、选中态、三态、浮层、动效、例外与债务           |
@@ -37,9 +37,11 @@
 | [`specs/database/table-layers.md`](./specs/database/table-layers.md)   | 51 张表的分层规范                                                              |
 | [`specs/world-library.md`](./specs/world-library.md)                   | 五类实体统一设定库、21 条子类预设、18 个关系语义码                             |
 | [`integrations/ai-and-onedrive.md`](./integrations/ai-and-onedrive.md) | AI 服务商接入与 OneDrive 备份                                                  |
+| [`mcp.md`](./mcp.md)                                                   | 本地 MCP 服务：101 个工具、设置 → MCP 总开关、客户端配置、安全确认与限制       |
+| [`mcp-tools.md`](./mcp-tools.md)                                       | MCP 工具参考：101 个工具（只读 30 + 写入 71）的用途与关键参数                  |
 | [`integrations/updates.md`](./integrations/updates.md)                 | 应用内更新：GitHub 发布源、状态机、差量下载、发布清单与签名边界                |
 | [`integrations/winget.md`](./integrations/winget.md)                   | winget 清单结构、生成 / 校验脚本、本地验证与 winget-pkgs 提交流程              |
-| [`seed-changelog/README.md`](./seed-changelog/README.md)               | 教学书种子变更日志：v3 → v216 分段文件、维护规则与升版流程                     |
+| [`seed-changelog/README.md`](./seed-changelog/README.md)               | 教学书种子变更日志：v3 → v217 分段文件、维护规则与升版流程                     |
 
 ## 阅读路径
 
@@ -110,4 +112,4 @@
 
 `build/` 下仅放行打包与窗口图标两个二进制文件 `build/icon.ico`、`build/icon.png` 入库（`.gitignore` 用 `!build/icon.ico` / `!build/icon.png` 负向规则保留），`build/icon.svg` 及其它生成物仍被忽略。克隆后即可直接开发 / 打包，无需先执行 `npm run icon`；仅修改图标时才需执行该命令重新生成上述三个文件。安装依赖、镜像配置与更多环境说明见仓库根目录 [`README.md`](../README.md)。
 
-最后核对：2026-12-16
+最后核对：2026-12-18

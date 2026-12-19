@@ -189,7 +189,8 @@ export default function OutlineEditor({
   // 可编辑会把输入写进新目标；缺失载体或读取失败 → 只读等待重试）。
   useEffect(() => {
     if (!editor) return
-    editor.setEditable(canEdit && status !== 'loading' && !loadError)
+    // 第二参数 false：只读切换不得发出伪 update（默认 emitUpdate=true 会触发自动保存）。
+    editor.setEditable(canEdit && status !== 'loading' && !loadError, false)
   }, [editor, canEdit, status, loadError])
 
   // 绑定 update：引用稳定，effect 保证只挂一次、卸载时解除。

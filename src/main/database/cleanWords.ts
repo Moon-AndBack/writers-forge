@@ -1,4 +1,4 @@
-import { toCleanWordCategory } from './cleanWordCategories'
+import { CLEAN_WORD_CATEGORIES, toCleanWordCategory } from './cleanWordCategories'
 import type { CleanWordCategory } from './cleanWordCategories'
 import { getDb } from './index'
 
@@ -136,6 +136,14 @@ export function listCleanWords(filter: CleanWordFilter = {}): CleanWordRow[] {
     .prepare(`SELECT ${SELECT_COLUMNS} FROM clean_word_list${where} ORDER BY sort_order, id`)
     .all(...params) as CleanWordDbRow[]
   return rows.map(toCleanWordRow)
+}
+
+/** 按 id 取单条词条；不存在返回 null（供 MCP 预检来源 / 只读查询，不改变既有写入口径）。 */
+export function getCleanWord(id: number): CleanWordRow | null {
+  const row = getDb()
+    .prepare(`SELECT ${SELECT_COLUMNS} FROM clean_word_list WHERE id = ?`)
+    .get(id) as CleanWordDbRow | undefined
+  return row ? toCleanWordRow(row) : null
 }
 
 /** 列出启用中的词条（供检测扫描），只取 `word` / `category` / `replacement`。 */
@@ -313,4 +321,88 @@ export function countCleanWords(): CleanWordCount[] {
     category: toCleanWordCategory(row.category),
     count: row.count
   }))
+}
+
+/** 单类别词库统计。 */
+export interface CleanWordCategorySummary {
+  category: CleanWordCategory
+  total: number
+  enabled: number
+  builtin: number
+  user: number
+}
+
+/** 词库汇总统计（只含计数，不含任何词条原文）。 */
+export interface CleanWordSummary {
+  total: number
+  builtin: number
+  user: number
+  enabled: number
+  disabled: number
+  byCategory: CleanWordCategorySummary[]
+}
+
+/**
+ * 词库汇总统计（MCP `get_clean_words_summary` 用）：只做聚合查询，不读取词条文本。
+ * `byCategory` 按 {@link CLEAN_WORD_CATEGORIES} 固定顺序列出全部类别（无词条的类别计 0）。
+ */
+export function summarizeCleanWords(): CleanWordSummary {
+  const db = getDb()
+  const overall = db
+    .prepare(
+      `SELECT COUNT(*) AS total,
+              COALESCE(SUM(CASE WHEN source = 'builtin' THEN 1 ELSE 0 END), 0) AS builtin,
+              COALESCE(SUM(CASE WHEN source = 'user' THEN 1 ELSE 0 END), 0) AS user,
+              COALESCE(SUM(CASE WHEN enabled = 1 THEN 1 ELSE 0 END), 0) AS enabled
+       FROM clean_word_list`
+    )
+    .get() as { total: number; builtin: number; user: number; enabled: number }
+  const categoryRows = db
+    .prepare(
+      `SELECT category, COUNT(*) AS total,
+              COALESCE(SUM(CASE WHEN enabled = 1 THEN 1 ELSE 0 END), 0) AS enabled,
+              COALESCE(SUM(CASE WHEN source = 'builtin' THEN 1 ELSE 0 END), 0) AS builtin,
+              COALESCE(SUM(CASE WHEN source = 'user' THEN 1 ELSE 0 END), 0) AS user
+       FROM clean_word_list GROUP BY category`
+    )
+    .all() as Array<{
+    category: string
+    total: number
+    enabled: number
+    builtin: number
+    user: number
+  }>
+  const grouped = new Map<
+    CleanWordCategory,
+    { total: number; enabled: number; builtin: number; user: number }
+  >()
+  for (const row of categoryRows) {
+    const category = toCleanWordCategory(row.category)
+    const previous = grouped.get(category)
+    if (previous) {
+      previous.total += row.total
+      previous.enabled += row.enabled
+      previous.builtin += row.builtin
+      previous.user += row.user
+    } else {
+      grouped.set(category, {
+        total: row.total,
+        enabled: row.enabled,
+        builtin: row.builtin,
+        user: row.user
+      })
+    }
+  }
+  const byCategory: CleanWordCategorySummary[] = CLEAN_WORD_CATEGORIES.map((category) => {
+    const counts = grouped.get(category) ?? { total: 0, enabled: 0, builtin: 0, user: 0 }
+    return { category, ...counts }
+  })
+  return {
+    total: overall.total,
+    builtin: overall.builtin,
+    user: overall.user,
+    enabled: overall.enabled,
+    disabled: overall.total - overall.enabled,
+    byCategory
+  }
 }

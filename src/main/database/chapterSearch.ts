@@ -11,6 +11,7 @@ import {
   MAX_CACHE_ENTRIES,
   type CacheEntry,
   type ChapterReplaceAllInput,
+  type ChapterReplaceAllOptions,
   type ChapterReplaceAllResult,
   type ChapterReplaceInput,
   type ChapterReplaceResult,
@@ -31,6 +32,7 @@ import {
 
 export type {
   ChapterReplaceAllInput,
+  ChapterReplaceAllOptions,
   ChapterReplaceAllResult,
   ChapterReplaceInput,
   ChapterReplaceResult,
@@ -195,9 +197,10 @@ export function replaceHit(bookId: string, input: ChapterReplaceInput): ChapterR
  */
 export function replaceAllChapters(
   bookId: string,
-  input: ChapterReplaceAllInput
+  input: ChapterReplaceAllInput,
+  options?: ChapterReplaceAllOptions
 ): ChapterReplaceAllResult {
-  const result = replaceAllChaptersImpl(bookId, input)
+  const result = replaceAllChaptersImpl(bookId, input, options)
   if (result.chapterIds.length > 0) invalidateChapterSearchCache()
   return result
 }

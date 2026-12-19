@@ -54,6 +54,9 @@ const update = {
     detail: '{{percent}}% · {{transferred}} / {{total}}',
     speed: '{{speed}}/s'
   },
+  notes: {
+    label: '发布说明'
+  },
   installConfirm: {
     title: '安装更新',
     message: '应用将退出并重新启动以完成安装。请先保存当前内容。',
@@ -62,7 +65,7 @@ const update = {
   errors: {
     network: '网络连接失败，请检查网络后重试。',
     http: '更新服务器返回错误，请稍后重试。',
-    'not-found': '未找到更新文件（latest.yml 缺失），请到发布页手动下载。',
+    notFound: '未找到更新文件（latest.yml 缺失），请到发布页手动下载。',
     checksum: '更新包校验失败，请重新下载。',
     signature: '安装包签名校验失败，已中止安装。',
     disk: '磁盘空间不足或没有写入权限，请清理后重试。',

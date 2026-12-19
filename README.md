@@ -85,9 +85,9 @@ _深色主题写作页：卷 / 章树、正文实体高亮、右侧实体卡与�
 
 ## 下载与安装
 
-当前版本：**v1.2.0**（2026-12-16）· [GitHub Releases](https://github.com/Moon-AndBack/writers-forge/releases/tag/v1.2.0)
+当前版本：**v1.3.0**（2026-12-20）· [GitHub Releases](https://github.com/Moon-AndBack/writers-forge/releases/tag/v1.3.0)
 
-- **安装包**：`writers-forge-1.2.0-setup.exe`
+- **安装包**：`writers-forge-1.3.0-setup.exe`
 - **平台**：Windows 10 / 11（x64）
 - **数据位置**：书稿与设定默认保存在本机用户数据目录，升级或卸载前建议先做一次本地备份。
 
@@ -151,6 +151,7 @@ Electron 44 **不会在 `npm install` 阶段下载二进制**，而是在首次 
 ## 项目文档
 
 - [`docs/README.md`](./docs/README.md)：文档总索引，涵盖架构、数据库、IPC、UI 规范、设定库、AI / OneDrive 与种子变更日志。
+- [`docs/mcp.md`](./docs/mcp.md)：本地 MCP 接入：101 个工具（只读 30 + 写入 71，覆盖全业务模块）、启动开关、客户端配置、安全确认与限制；工具清单与参数见 [`docs/mcp-tools.md`](./docs/mcp-tools.md)。
 - [`AGENTS.md`](./AGENTS.md)：目录分层、单文件 500 行上限、i18n、设计系统、组件复用与提交规范。
 
 ## 许可证

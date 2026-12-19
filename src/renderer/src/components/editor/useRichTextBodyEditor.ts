@@ -161,7 +161,8 @@ export function useRichTextBodyEditor({
   // 只读同步（真源在调用方）：默认 `true` 时不触碰实例，避免多余事务。
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
-    if (editor.isEditable !== editable) editor.setEditable(editable)
+    // 第二参数 false：只读切换不得发出伪 update（默认 emitUpdate=true 会上报未变更的正文）。
+    if (editor.isEditable !== editable) editor.setEditable(editable, false)
   }, [editor, editable])
 
   // 实例就绪 / 销毁回调（供上层把实例注册进共享上下文）；卸载置 `null`。

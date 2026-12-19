@@ -3,8 +3,6 @@ import type {
   CreatePlotSceneInput,
   PlotLineRow,
   PlotSceneContentRow,
-  PlotSceneEntityInput,
-  PlotSceneEntityRow,
   PlotSceneRow,
   UpdatePlotLinePatch,
   UpdatePlotScenePatch
@@ -59,18 +57,10 @@ export interface StoryApi {
     updateScene: (id: number, patch: UpdatePlotScenePatch) => Promise<PlotSceneRow | null>
     /** 软删除场景 */
     deleteScene: (id: number) => Promise<boolean>
-    /** 读取场景的手动关联设定（统一设定库实体，含名称 / 类型） */
-    listSceneEntities: (sceneId: number) => Promise<PlotSceneEntityRow[]>
-    /** 整体替换场景的关联设定；场景不存在 / 入参畸形 → null */
-    setSceneEntities: (
-      sceneId: number,
-      rows: PlotSceneEntityInput[]
-    ) => Promise<PlotSceneEntityRow[] | null>
   }
   /** 伏笔域：锚点快照（不存 paragraph_id）；数据层 / IPC 与伏笔面板 / 正文及大纲埋点 UI */
   foreshadow: {
     list: (bookId: string) => Promise<ForeshadowRow[]>
-    get: (id: number) => Promise<ForeshadowRow | null>
     create: (bookId: string, payload: ForeshadowCreatePayload) => Promise<ForeshadowRow | null>
     update: (id: number, patch: ForeshadowUpdatePatch) => Promise<ForeshadowRow | null>
     /** 永久删除伏笔（物理删整行，双埋点 / 回收点一并消失） */

@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedSender'
 import { logger } from '../logger'
 import {
   checkForUpdates,
@@ -28,27 +28,27 @@ const log = logger.scope('update:ipc')
 
 /** 注册更新域 IPC。 */
 export function registerUpdateIpc(): void {
-  ipcMain.handle('update:getState', () => getUpdateState())
+  handleTrusted('update:getState', () => getUpdateState())
 
-  ipcMain.handle('update:check', async () => {
+  handleTrusted('update:check', async () => {
     const state = await checkForUpdates()
     log.info('手动检查更新完成', { status: state.status, version: state.availableVersion })
     return state
   })
 
-  ipcMain.handle('update:download', async () => {
+  handleTrusted('update:download', async () => {
     const state = await downloadUpdate()
     log.info('手动下载更新完成', { status: state.status, version: state.availableVersion })
     return state
   })
 
-  ipcMain.handle('update:install', () => {
+  handleTrusted('update:install', () => {
     const accepted = installUpdate()
     log.info('安装更新请求', { accepted })
     return accepted
   })
 
-  ipcMain.handle('update:skip', (_event, version: unknown) => skipVersion(version))
+  handleTrusted('update:skip', (_event, version: unknown) => skipVersion(version))
 
-  ipcMain.handle('update:clearSkip', () => clearSkippedVersion())
+  handleTrusted('update:clearSkip', () => clearSkippedVersion())
 }

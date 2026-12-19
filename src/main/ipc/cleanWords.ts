@@ -1,7 +1,5 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedSender'
 import {
-  CLEAN_WORD_CATEGORIES,
-  CLEAN_WORD_SOURCES,
   countCleanWords,
   deleteCleanWord,
   importCleanWords,
@@ -10,24 +8,18 @@ import {
   setCategoryEnabled,
   setCleanWordEnabled
 } from '../database/cleanWords'
-import type {
-  CleanWordCategory,
-  CleanWordFilter,
-  CleanWordImportInput,
-  CleanWordImportResult,
-  CleanWordSource
-} from '../database/cleanWords'
+import type { CleanWordImportResult, CleanWordSource } from '../database/cleanWords'
+import {
+  isCleanWordCategory,
+  isPositiveInt,
+  isRecord,
+  parseCleanWordFilter,
+  parseCleanWordImportWords
+} from '../validation/cleanWordInput'
 import { logger } from '../logger'
 
 /** 违禁词域日志 scope。 */
 const log = logger.scope('cleanWords')
-
-/** 单次导入的词条条数上限（够导入大词表，挡住恶意超大批量）。 */
-const MAX_IMPORT_WORDS = 50_000
-
-/** 单条词条 / 替代词的长度上限（字符数）。 */
-const MAX_WORD_CHARS = 100
-const MAX_REPLACEMENT_CHARS = 200
 
 /**
  * 违禁词库 IPC：通道前缀 `cleanWords:`。
@@ -52,8 +44,8 @@ const MAX_REPLACEMENT_CHARS = 200
  * 形如 `{ count, source }`；数据库异常只落 error 对象。
  */
 export function registerCleanWordsIpc(): void {
-  ipcMain.handle('cleanWords:list', (_event, input: unknown) => {
-    const filter = readFilter(input)
+  handleTrusted('cleanWords:list', (_event, input: unknown) => {
+    const filter = parseCleanWordFilter(input)
     if (!filter) {
       log.warn('cleanWords:list 入参非法')
       return []
@@ -72,7 +64,7 @@ export function registerCleanWordsIpc(): void {
     }
   })
 
-  ipcMain.handle('cleanWords:count', () => {
+  handleTrusted('cleanWords:count', () => {
     try {
       const counts = countCleanWords()
       log.debug('cleanWords:count 完成', { groups: counts.length })
@@ -83,7 +75,7 @@ export function registerCleanWordsIpc(): void {
     }
   })
 
-  ipcMain.handle('cleanWords:active', () => {
+  handleTrusted('cleanWords:active', () => {
     try {
       const words = listActiveCleanWords()
       log.debug('cleanWords:active 完成', { count: words.length })
@@ -94,8 +86,8 @@ export function registerCleanWordsIpc(): void {
     }
   })
 
-  ipcMain.handle('cleanWords:import', (_event, input: unknown): CleanWordImportResult | null => {
-    const words = readImportWords(input)
+  handleTrusted('cleanWords:import', (_event, input: unknown): CleanWordImportResult | null => {
+    const words = parseCleanWordImportWords(input)
     if (!words) {
       log.warn('cleanWords:import 入参非法')
       return null
@@ -110,7 +102,7 @@ export function registerCleanWordsIpc(): void {
     )
   })
 
-  ipcMain.handle('cleanWords:toggle', (_event, input: unknown) => {
+  handleTrusted('cleanWords:toggle', (_event, input: unknown) => {
     if (!isRecord(input)) return false
     const { id, enabled } = input
     if (!isPositiveInt(id) || typeof enabled !== 'boolean') {
@@ -125,8 +117,12 @@ export function registerCleanWordsIpc(): void {
     )
   })
 
-  ipcMain.handle('cleanWords:setCategoryEnabled', (_event, input: unknown) => {
-    if (!isRecord(input) || !isCategory(input.category) || typeof input.enabled !== 'boolean') {
+  handleTrusted('cleanWords:setCategoryEnabled', (_event, input: unknown) => {
+    if (
+      !isRecord(input) ||
+      !isCleanWordCategory(input.category) ||
+      typeof input.enabled !== 'boolean'
+    ) {
       log.warn('cleanWords:setCategoryEnabled 入参非法')
       return -1
     }
@@ -139,7 +135,7 @@ export function registerCleanWordsIpc(): void {
     )
   })
 
-  ipcMain.handle('cleanWords:delete', (_event, input: unknown) => {
+  handleTrusted('cleanWords:delete', (_event, input: unknown) => {
     if (!isRecord(input) || !isPositiveInt(input.id)) {
       log.warn('cleanWords:delete 入参非法')
       return false
@@ -147,78 +143,6 @@ export function registerCleanWordsIpc(): void {
     const { id } = input
     return runWrite('cleanWords:delete', { id }, () => deleteCleanWord(id), false)
   })
-}
-
-/** 通用判定：普通对象（排除数组与 null）。 */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/** 字符串且长度不超过上限。 */
-function isTextWithin(value: unknown, maxChars: number): value is string {
-  return typeof value === 'string' && value.length <= maxChars
-}
-
-/** 正整数（词条 id）。 */
-function isPositiveInt(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value > 0
-}
-
-/** 类别白名单（与表级 CHECK 同源，杜绝脏枚举下推数据层）。 */
-function isCategory(value: unknown): value is CleanWordCategory {
-  return typeof value === 'string' && (CLEAN_WORD_CATEGORIES as readonly string[]).includes(value)
-}
-
-/** 来源白名单（仅用于 `list` 过滤条件）。 */
-function isSource(value: unknown): value is CleanWordSource {
-  return typeof value === 'string' && (CLEAN_WORD_SOURCES as readonly string[]).includes(value)
-}
-
-/**
- * 解析 `cleanWords:list` 的过滤条件。
- *
- * 缺省（`undefined` / `null`）= 无过滤；非对象或枚举非法 → `null`（整体拒绝，不做部分过滤）。
- */
-function readFilter(input: unknown): CleanWordFilter | null {
-  if (input === undefined || input === null) return {}
-  if (!isRecord(input)) return null
-
-  const filter: CleanWordFilter = {}
-  if (input.source !== undefined) {
-    if (!isSource(input.source)) return null
-    filter.source = input.source
-  }
-  if (input.category !== undefined) {
-    if (!isCategory(input.category)) return null
-    filter.category = input.category
-  }
-  return filter
-}
-
-/**
- * 解析 `cleanWords:import` 的词条数组（逐条校验，任一条非法即整批拒绝）。
- *
- * 空 `words` 数组合法（返回全零计数）；`source` 字段不读取——调用方无权指定来源。
- */
-function readImportWords(input: unknown): CleanWordImportInput[] | null {
-  if (!isRecord(input)) return null
-  const raw = input.words
-  if (!Array.isArray(raw) || raw.length > MAX_IMPORT_WORDS) return null
-
-  const words: CleanWordImportInput[] = []
-  for (const item of raw) {
-    if (!isRecord(item)) return null
-    const { word, category, replacement } = item
-    if (!isTextWithin(word, MAX_WORD_CHARS)) return null
-    if (!isCategory(category)) return null
-    if (replacement === undefined || replacement === null) {
-      words.push({ word, category })
-    } else {
-      if (!isTextWithin(replacement, MAX_REPLACEMENT_CHARS)) return null
-      words.push({ word, category, replacement })
-    }
-  }
-  return words
 }
 
 /** 数据库写操作：成功 debug、失败 error 并返回兜底值（错误不外抛给渲染层）。 */

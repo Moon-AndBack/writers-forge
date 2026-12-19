@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { WebContents } from 'electron'
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedSender'
 import { getAiConfig, streamChat } from '../ai'
 import type { AiError, AiUsage } from '../ai/types'
 import { logger } from '../logger'
@@ -74,7 +74,7 @@ interface CompleteResult {
 
 /** 注册摘要补全 IPC。 */
 export function registerAiCompleteIpc(): void {
-  ipcMain.handle('ai:chat:complete', async (event, input: unknown): Promise<CompleteResult> => {
+  handleTrusted('ai:chat:complete', async (event, input: unknown): Promise<CompleteResult> => {
     const parsed = readCompleteInput(input)
     if (!parsed) {
       log.warn('ai:chat:complete 入参非法')

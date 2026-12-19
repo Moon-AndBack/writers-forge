@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedSender'
 import { logger } from '../logger'
 import type { DiagnosticsReport } from '../database/diagnostics'
 
@@ -13,7 +13,7 @@ const log = logger.scope('diagnostics')
  * 拉一次，无推送、无竞态、不持久化「已忽略」（每次启动都重新检查并提示）。
  */
 export function registerDiagnosticsIpc(report: DiagnosticsReport): void {
-  ipcMain.handle('diagnostics:get', () => {
+  handleTrusted('diagnostics:get', () => {
     log.debug('diagnostics:get', { status: report.status, issueCount: report.issues.length })
     return report
   })

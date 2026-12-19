@@ -4,6 +4,7 @@ import { getDb, shutdownDatabase } from './database'
 import { runDiagnostics } from './database/diagnostics'
 import { registerIpc } from './ipc'
 import { configureLogger, getLogFilePath, logger } from './logger'
+import { startMcpBridge, stopMcpBridge } from './mcp'
 import { cleanupLegacyOneDriveClientId } from './onedrive/clientIdCleanup'
 import { registerResizeSnap } from './resizeSnap'
 import { applyThemeSource, readInitialThemeId } from './theme'
@@ -83,6 +84,10 @@ function startApplication(): void {
       // 注册宽度磁吸监听（默认不启用，由书籍页 IPC 开启）
       registerResizeSnap(mainWindow)
 
+      // MCP 本地桥接：按设置 mcp:enabled 启停（默认关闭），未设置时以 --mcp-bridge / 环境变量兜底；
+      // 启动失败只记日志不阻断应用启动。
+      void startMcpBridge()
+
       // 首屏就绪后延迟 10s 静默检查；受 update:autoCheck 控制，失败仅落日志。
       mainWindow.once('ready-to-show', () => {
         setTimeout(() => {
@@ -128,8 +133,13 @@ function startApplication(): void {
     event.preventDefault()
     if (quitCleanupStarted) return
     quitCleanupStarted = true
-    log.info('will-quit，停止搜索 worker 并关闭数据库')
+    log.info('will-quit，停止 MCP 桥接与搜索 worker 并关闭数据库')
     void (async () => {
+      try {
+        await stopMcpBridge()
+      } catch (error) {
+        log.error('will-quit 停止 MCP 桥接失败', error)
+      }
       try {
         await shutdownDatabase()
       } catch (error) {

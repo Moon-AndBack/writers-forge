@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedSender'
 import type { WebContents } from 'electron'
 import { finishBackupJob, tryStartBackupJob } from '../backup'
 import type { BackupRestoreResult } from '../backup'
@@ -126,9 +126,9 @@ function readItemId(payload: unknown): string | null {
 
 /** 注册 OneDrive 备份域 IPC。 */
 export function registerOneDriveIpc(): void {
-  ipcMain.handle('onedrive:status', (): OneDriveStatus => currentStatus())
+  handleTrusted('onedrive:status', (): OneDriveStatus => currentStatus())
 
-  ipcMain.handle('onedrive:signIn', async (): Promise<OneDriveResult<OneDriveAuthStatus>> => {
+  handleTrusted('onedrive:signIn', async (): Promise<OneDriveResult<OneDriveAuthStatus>> => {
     try {
       // 取消由 cancelSignIn 通道触发（内部会以 auth_cancelled 拒绝本次 signIn）。
       const status = await signIn()
@@ -144,14 +144,14 @@ export function registerOneDriveIpc(): void {
     }
   })
 
-  ipcMain.handle('onedrive:cancelSignIn', (): boolean => {
+  handleTrusted('onedrive:cancelSignIn', (): boolean => {
     const wasRunning = isSignInInProgress()
     cancelSignIn()
     log.debug('onedrive:cancelSignIn', { wasRunning })
     return wasRunning
   })
 
-  ipcMain.handle('onedrive:signOut', (): OneDriveStatus => {
+  handleTrusted('onedrive:signOut', (): OneDriveStatus => {
     try {
       signOut()
       return currentStatus()
@@ -161,48 +161,45 @@ export function registerOneDriveIpc(): void {
     }
   })
 
-  ipcMain.handle(
-    'onedrive:backup',
-    async (event): Promise<OneDriveResult<OneDriveBackupResult>> => {
-      if (
-        isBackupRunning() ||
-        activeBackupController !== null ||
-        activeRestoreController !== null ||
-        !tryStartBackupJob('onedrive')
-      ) {
-        log.warn('onedrive:backup 重复调用（已有任务进行中）')
-        return { ok: false, code: 'backup_in_progress' }
-      }
-
-      const sender = event.sender
-      const controller = new AbortController()
-      activeBackupController = controller
-      try {
-        const result = await runBackup({
-          signal: controller.signal,
-          onProgress: (progress) => sendProgress(sender, progress)
-        })
-        log.info('onedrive:backup 完成', {
-          fileName: result.fileName,
-          sizeBytes: result.sizeBytes,
-          durationMs: result.durationMs
-        })
-        return { ok: true, value: result }
-      } catch (error) {
-        if (isOneDriveError(error)) {
-          log.warn('onedrive:backup 失败', safeError(error))
-          return toFailure(error)
-        }
-        log.error('onedrive:backup 意外异常', { error: safeError(error) })
-        throw createSanitizedIpcError()
-      } finally {
-        if (activeBackupController === controller) activeBackupController = null
-        finishBackupJob()
-      }
+  handleTrusted('onedrive:backup', async (event): Promise<OneDriveResult<OneDriveBackupResult>> => {
+    if (
+      isBackupRunning() ||
+      activeBackupController !== null ||
+      activeRestoreController !== null ||
+      !tryStartBackupJob('onedrive')
+    ) {
+      log.warn('onedrive:backup 重复调用（已有任务进行中）')
+      return { ok: false, code: 'backup_in_progress' }
     }
-  )
 
-  ipcMain.handle('onedrive:cancelBackup', (): boolean => {
+    const sender = event.sender
+    const controller = new AbortController()
+    activeBackupController = controller
+    try {
+      const result = await runBackup({
+        signal: controller.signal,
+        onProgress: (progress) => sendProgress(sender, progress)
+      })
+      log.info('onedrive:backup 完成', {
+        fileName: result.fileName,
+        sizeBytes: result.sizeBytes,
+        durationMs: result.durationMs
+      })
+      return { ok: true, value: result }
+    } catch (error) {
+      if (isOneDriveError(error)) {
+        log.warn('onedrive:backup 失败', safeError(error))
+        return toFailure(error)
+      }
+      log.error('onedrive:backup 意外异常', { error: safeError(error) })
+      throw createSanitizedIpcError()
+    } finally {
+      if (activeBackupController === controller) activeBackupController = null
+      finishBackupJob()
+    }
+  })
+
+  handleTrusted('onedrive:cancelBackup', (): boolean => {
     const controller = activeBackupController
     if (!controller) return false
     controller.abort()
@@ -210,7 +207,7 @@ export function registerOneDriveIpc(): void {
     return true
   })
 
-  ipcMain.handle('onedrive:listBackups', async (): Promise<OneDriveResult<RemoteBackupItem[]>> => {
+  handleTrusted('onedrive:listBackups', async (): Promise<OneDriveResult<RemoteBackupItem[]>> => {
     try {
       const items = await listRemoteBackups()
       log.info('onedrive:listBackups 完成', { count: items.length })
@@ -225,7 +222,7 @@ export function registerOneDriveIpc(): void {
     }
   })
 
-  ipcMain.handle(
+  handleTrusted(
     'onedrive:deleteBackup',
     async (_event, payload: unknown): Promise<OneDriveDeleteResult> => {
       const itemId = readItemId(payload)
@@ -257,7 +254,7 @@ export function registerOneDriveIpc(): void {
     }
   )
 
-  ipcMain.handle(
+  handleTrusted(
     'onedrive:restoreBackup',
     async (event, payload: unknown): Promise<OneDriveResult<BackupRestoreResult>> => {
       const itemId = readItemId(payload)
@@ -304,7 +301,7 @@ export function registerOneDriveIpc(): void {
     }
   )
 
-  ipcMain.handle('onedrive:cancelRestore', (): boolean => {
+  handleTrusted('onedrive:cancelRestore', (): boolean => {
     const controller = activeRestoreController
     if (!controller) return false
     controller.abort()

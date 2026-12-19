@@ -8,10 +8,6 @@ import type {
   UpdatePlotLinePatch,
   UpdatePlotScenePatch
 } from '../../main/database/plot'
-import type {
-  PlotSceneEntityInput,
-  PlotSceneEntityRow
-} from '../../main/database/plotSceneEntities'
 import type { Api } from '../types/window'
 
 /**
@@ -51,14 +47,5 @@ export const plotApi = {
   updateScene: (id: number, patch: UpdatePlotScenePatch): Promise<PlotSceneRow | null> =>
     ipcRenderer.invoke('plot:updateScene', id, patch),
   /** 软删除场景 */
-  deleteScene: (id: number): Promise<boolean> => ipcRenderer.invoke('plot:deleteScene', id),
-  /** 读取场景的手动关联设定（统一设定库实体，含名称 / 类型） */
-  listSceneEntities: (sceneId: number): Promise<PlotSceneEntityRow[]> =>
-    ipcRenderer.invoke('plot:listSceneEntities', sceneId),
-  /** 整体替换场景的关联设定；场景不存在 / 入参畸形 → null */
-  setSceneEntities: (
-    sceneId: number,
-    rows: PlotSceneEntityInput[]
-  ): Promise<PlotSceneEntityRow[] | null> =>
-    ipcRenderer.invoke('plot:setSceneEntities', sceneId, rows)
+  deleteScene: (id: number): Promise<boolean> => ipcRenderer.invoke('plot:deleteScene', id)
 } satisfies Api['plot']

@@ -1,6 +1,7 @@
 import type { WebContents } from 'electron'
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedSender'
 import { getAiConfig, streamChat } from '../ai'
+import { PROOFREAD_MAX_TOKENS, PROOFREAD_TEMPERATURE, PROOFREAD_TIMEOUT_MS } from '../ai/proofread'
 import type { AiError, AiUsage } from '../ai/types'
 import { logger } from '../logger'
 import { isRecord, readOpaqueId, readProofreadRunInput } from './aiValidate'
@@ -22,13 +23,6 @@ import { isRecord, readOpaqueId, readProofreadRunInput } from './aiValidate'
  */
 
 const log = logger.scope('ai:proofread')
-
-/** 单次校对硬超时（毫秒）：不开放给渲染层。 */
-const PROOFREAD_TIMEOUT_MS = 90_000
-
-/** 校对输出要求稳定可解析：低温度 + 固定上限，不开放给渲染层。 */
-const PROOFREAD_TEMPERATURE = 0.2
-const PROOFREAD_MAX_TOKENS = 4096
 
 /** 校对结果：失败以 `ok=false` + 脱敏错误表达，不抛异常。 */
 export interface AiProofreadRunResult {
@@ -112,7 +106,7 @@ function watchSenderLifecycle(sender: WebContents): void {
 
 /** 注册章节校对 IPC。 */
 export function registerAiProofreadIpc(): void {
-  ipcMain.handle(
+  handleTrusted(
     'ai:proofread:run',
     async (event, input: unknown): Promise<AiProofreadRunResult> => {
       const parsed = readProofreadRunInput(input)
@@ -225,7 +219,7 @@ export function registerAiProofreadIpc(): void {
     }
   )
 
-  ipcMain.handle('ai:proofread:abort', (event, input: unknown) => {
+  handleTrusted('ai:proofread:abort', (event, input: unknown) => {
     if (!isRecord(input)) return false
     const requestId = readOpaqueId(input.requestId)
     if (!requestId) return false

@@ -1,6 +1,6 @@
 /**
  * 设置页文案命名空间（`settings`）：各设置分组（基础偏好 / 外观与主题 /
- * 本地备份 / 云备份）文案。消费者统一 `useTranslation('settings')`
+ * 本地备份 / 云备份 / MCP）文案。消费者统一 `useTranslation('settings')`
  * 后以同 ns 点分路径取用（如 `t('general.title')`）。
  *
  * 命名说明：主题模式组用 `themeMode`（而非 `theme`）以免与独立 `theme` ns 混淆——
@@ -11,7 +11,8 @@ const settings = {
     title: '基础偏好'
   },
   nav: {
-    aria: '设置分区导航'
+    aria: '设置分区导航',
+    mcp: 'MCP'
   },
   penName: {
     label: '笔名',
@@ -36,6 +37,19 @@ const settings = {
     bookshelf: '书架',
     chapter: '章节编辑',
     outline: '大纲视图'
+  },
+  mcpEnable: {
+    label: '启用 MCP 服务',
+    description:
+      '允许本机 MCP 客户端连接应用，默认关闭。开启后提供只读与写入工具（写操作是否弹确认框由下方开关控制）；关闭会立即断开现有连接并清理桥接文件，再次开启即时恢复。',
+    enableFailed: '开启 MCP 服务失败，请稍后重试。',
+    disableFailed: '关闭 MCP 服务失败，请稍后重试。',
+    loadFailed: '读取 MCP 服务状态失败。'
+  },
+  mcpConfirm: {
+    label: 'MCP 写操作确认',
+    description:
+      '仅 MCP 服务开启时可用。开启时，MCP 客户端每次执行写操作前都会弹出确认对话框；关闭后写操作直接执行（仍需 MCP 服务已开启）。'
   },
   appearance: {
     title: '外观与主题'

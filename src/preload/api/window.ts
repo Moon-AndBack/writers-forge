@@ -1,6 +1,6 @@
 import { ipcRenderer } from 'electron'
 import type { IpcRendererEvent } from 'electron'
-import type { SnapConfig, SnapStatus } from '../../main/resizeSnap'
+import type { SnapConfig } from '../../main/resizeSnap'
 import type { TitleBarOverlayOptions, WindowMaterial } from '../types/plot'
 import type { Api } from '../types/window'
 
@@ -29,8 +29,6 @@ export const windowSnapApi = {
   set: (config: SnapConfig): Promise<boolean> => ipcRenderer.invoke('window:snap:set', config),
   /** 关闭磁吸（离开书籍页时调用） */
   clear: (): Promise<boolean> => ipcRenderer.invoke('window:snap:clear'),
-  /** 读取当前吸附状态 */
-  status: (): Promise<SnapStatus | null> => ipcRenderer.invoke('window:snap:status'),
   /** 当前窗口外宽（DIP），供渲染层计算 overhead */
   boundsWidth: (): Promise<number> => ipcRenderer.invoke('window:bounds:get')
 } satisfies Api['windowSnap']

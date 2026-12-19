@@ -1,6 +1,5 @@
-import { ipcMain } from 'electron'
+import { handleTrusted } from './trustedSender'
 import { logger } from '../logger'
-import { RICH_TEXT_JSON_MAX_CHARS } from '../../shared/wordCount'
 import { MAX_DOC_CHARS, docEffectiveChars } from './docLimit'
 import {
   createOutlineGroup,
@@ -28,6 +27,13 @@ import {
   saveOutlineContent
 } from '../database/outline'
 import { createSanitizedIpcError } from './sanitizedError'
+import {
+  isNonEmptyString,
+  isOptionalString,
+  isOrderIndex,
+  isPositiveInt,
+  parseOutlineContent
+} from '../validation/outlineInput'
 
 /** 大纲域日志 scope。 */
 const log = logger.scope('outline')
@@ -41,51 +47,6 @@ function runWrite<T>(channel: string, context: Record<string, unknown>, fn: () =
   } catch (error) {
     log.error(`${channel} 失败`, { ...context, error })
     throw createSanitizedIpcError()
-  }
-}
-
-/** 校验正整数 id。 */
-function isPositiveInt(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value > 0
-}
-
-/** 校验排序序号：非负整数。 */
-function isOrderIndex(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0
-}
-
-/** 校验非空字符串（去空白后）。 */
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.trim() !== ''
-}
-
-/** 校验可选字符串：undefined / null / 字符串。 */
-function isOptionalString(value: unknown): value is string | null | undefined {
-  return value === undefined || value === null || typeof value === 'string'
-}
-
-/** `outline:saveContent` 入参解析结果：合法时携带原串与已解析对象，供后续派生 / 落库复用。 */
-type ParsedOutlineContent =
-  { ok: true; contentJson: string | null; parsed: unknown } | { ok: false }
-
-/**
- * 解析大纲正文 `contentJson`：`null` / 空白串 = 清空正文；非空须为**合法 JSON 串**且在
- * `RICH_TEXT_JSON_MAX_CHARS`（字符数，真源 `src/shared/wordCount.ts`）以内，超限 / 非法
- * **整包拒绝**（返回 `{ ok: false }`）。
- *
- * 一次 `JSON.parse` 同时完成校验并产出 `parsed`，后续派生与数据层归一化复用同一对象，
- * 避免重复解析。数据层有 `CHECK json_valid` 守卫，但非法串穿到 SQLite 会以底层约束错误
- * 抛出、污染正文写入链路（且报错信息不可读），此处提前拦截，避免脏数据落库。
- */
-function parseOutlineContent(value: unknown): ParsedOutlineContent {
-  if (value === null) return { ok: true, contentJson: null, parsed: null }
-  if (typeof value !== 'string' || value.length > RICH_TEXT_JSON_MAX_CHARS) return { ok: false }
-  const trimmed = value.trim()
-  if (trimmed === '') return { ok: true, contentJson: value, parsed: null }
-  try {
-    return { ok: true, contentJson: value, parsed: JSON.parse(trimmed) }
-  } catch {
-    return { ok: false }
   }
 }
 
@@ -123,17 +84,17 @@ function parseOutlineContent(value: unknown): ParsedOutlineContent {
  * - outline:purgeAllDeleted (bookId: string)                    → OutlinePurgeCounts（清空 normal/group 软删卷 + 残留条目）
  */
 export function registerOutlineIpc(): void {
-  ipcMain.handle('outline:listVolumes', (_event, bookId: unknown) => {
+  handleTrusted('outline:listVolumes', (_event, bookId: unknown) => {
     if (typeof bookId !== 'string' || bookId === '') return []
     return listOutlineVolumes(bookId)
   })
 
-  ipcMain.handle('outline:list', (_event, bookId: unknown) => {
+  handleTrusted('outline:list', (_event, bookId: unknown) => {
     if (typeof bookId !== 'string' || bookId === '') return []
     return listOutlineItems(bookId)
   })
 
-  ipcMain.handle('outline:createVolume', (_event, bookId: unknown, name: unknown) => {
+  handleTrusted('outline:createVolume', (_event, bookId: unknown, name: unknown) => {
     if (typeof bookId !== 'string' || bookId === '') return null
     if (name !== undefined && !isOptionalString(name)) return null
     return runWrite('outline:createVolume', { bookId }, () =>
@@ -141,22 +102,22 @@ export function registerOutlineIpc(): void {
     )
   })
 
-  ipcMain.handle('outline:renameVolume', (_event, id: unknown, name: unknown) => {
+  handleTrusted('outline:renameVolume', (_event, id: unknown, name: unknown) => {
     if (!isPositiveInt(id) || !isNonEmptyString(name)) return null
     return runWrite('outline:renameVolume', { id }, () => renameOutlineVolume(id, name))
   })
 
-  ipcMain.handle('outline:deleteVolume', (_event, id: unknown) => {
+  handleTrusted('outline:deleteVolume', (_event, id: unknown) => {
     if (!isPositiveInt(id)) return false
     return runWrite('outline:deleteVolume', { id }, () => deleteOutlineVolume(id))
   })
 
-  ipcMain.handle('outline:reorderVolume', (_event, id: unknown, index: unknown) => {
+  handleTrusted('outline:reorderVolume', (_event, id: unknown, index: unknown) => {
     if (!isPositiveInt(id) || !isOrderIndex(index)) return false
     return runWrite('outline:reorderVolume', { id, index }, () => reorderOutlineVolume(id, index))
   })
 
-  ipcMain.handle('outline:create', (_event, bookId: unknown, volumeId: unknown, title: unknown) => {
+  handleTrusted('outline:create', (_event, bookId: unknown, volumeId: unknown, title: unknown) => {
     // volumeId 可为 null（独立条目，列表置顶）或正整数（须为该书未删除可见卷：正文卷 / 分组卷）。
     if (typeof bookId !== 'string' || bookId === '') return null
     if (volumeId !== null && !isPositiveInt(volumeId)) return null
@@ -166,7 +127,7 @@ export function registerOutlineIpc(): void {
     )
   })
 
-  ipcMain.handle('outline:createGroup', (_event, bookId: unknown, title: unknown) => {
+  handleTrusted('outline:createGroup', (_event, bookId: unknown, title: unknown) => {
     if (typeof bookId !== 'string' || bookId === '') return null
     if (title !== undefined && typeof title !== 'string') return null
     return runWrite('outline:createGroup', { bookId }, () =>
@@ -174,42 +135,42 @@ export function registerOutlineIpc(): void {
     )
   })
 
-  ipcMain.handle('outline:rename', (_event, id: unknown, title: unknown) => {
+  handleTrusted('outline:rename', (_event, id: unknown, title: unknown) => {
     if (!isPositiveInt(id) || typeof title !== 'string') return null
     return runWrite('outline:rename', { id }, () => renameOutlineItem(id, title))
   })
 
-  ipcMain.handle('outline:delete', (_event, id: unknown) => {
+  handleTrusted('outline:delete', (_event, id: unknown) => {
     if (!isPositiveInt(id)) return false
     return runWrite('outline:delete', { id }, () => deleteOutlineItem(id))
   })
 
-  ipcMain.handle('outline:reorder', (_event, id: unknown, index: unknown) => {
+  handleTrusted('outline:reorder', (_event, id: unknown, index: unknown) => {
     if (!isPositiveInt(id) || !isOrderIndex(index)) return false
     return runWrite('outline:reorder', { id, index }, () => reorderOutlineItem(id, index))
   })
 
-  ipcMain.handle('outline:move', (_event, id: unknown, volumeId: unknown) => {
+  handleTrusted('outline:move', (_event, id: unknown, volumeId: unknown) => {
     if (!isPositiveInt(id) || !isPositiveInt(volumeId)) return false
     return runWrite('outline:move', { id, volumeId }, () => moveOutlineItem(id, volumeId))
   })
 
-  ipcMain.handle('outline:getContent', (_event, itemId: unknown) => {
+  handleTrusted('outline:getContent', (_event, itemId: unknown) => {
     if (!isPositiveInt(itemId)) return null
     return getOutlineContent(itemId)
   })
 
-  ipcMain.handle('outline:getVolumeOutline', (_event, volumeId: unknown) => {
+  handleTrusted('outline:getVolumeOutline', (_event, volumeId: unknown) => {
     if (!isPositiveInt(volumeId)) return null
     return getOutlineVolumeContent(volumeId)
   })
 
-  ipcMain.handle('outline:listVolumeContentRefs', (_event, bookId: unknown) => {
+  handleTrusted('outline:listVolumeContentRefs', (_event, bookId: unknown) => {
     if (typeof bookId !== 'string' || bookId === '') return []
     return listOutlineVolumeContentRefs(bookId)
   })
 
-  ipcMain.handle('outline:saveContent', (_event, itemId: unknown, contentJson: unknown) => {
+  handleTrusted('outline:saveContent', (_event, itemId: unknown, contentJson: unknown) => {
     const parsedContent = parseOutlineContent(contentJson)
     if (!isPositiveInt(itemId) || !parsedContent.ok) {
       log.warn('outline:saveContent 入参非法', {
@@ -236,32 +197,32 @@ export function registerOutlineIpc(): void {
     )
   })
 
-  ipcMain.handle('outline:listDeleted', (_event, bookId: unknown) => {
+  handleTrusted('outline:listDeleted', (_event, bookId: unknown) => {
     if (typeof bookId !== 'string' || bookId === '') return { volumes: [], items: [] }
     return listDeletedOutline(bookId)
   })
 
-  ipcMain.handle('outline:restore', (_event, id: unknown) => {
+  handleTrusted('outline:restore', (_event, id: unknown) => {
     if (!isPositiveInt(id)) return false
     return runWrite('outline:restore', { id }, () => restoreOutlineItem(id))
   })
 
-  ipcMain.handle('outline:restoreVolume', (_event, id: unknown) => {
+  handleTrusted('outline:restoreVolume', (_event, id: unknown) => {
     if (!isPositiveInt(id)) return false
     return runWrite('outline:restoreVolume', { id }, () => restoreOutlineVolume(id))
   })
 
-  ipcMain.handle('outline:purge', (_event, id: unknown) => {
+  handleTrusted('outline:purge', (_event, id: unknown) => {
     if (!isPositiveInt(id)) return false
     return runWrite('outline:purge', { id }, () => purgeOutlineItem(id))
   })
 
-  ipcMain.handle('outline:purgeVolume', (_event, id: unknown) => {
+  handleTrusted('outline:purgeVolume', (_event, id: unknown) => {
     if (!isPositiveInt(id)) return false
     return runWrite('outline:purgeVolume', { id }, () => purgeOutlineVolume(id))
   })
 
-  ipcMain.handle('outline:purgeAllDeleted', (_event, bookId: unknown) => {
+  handleTrusted('outline:purgeAllDeleted', (_event, bookId: unknown) => {
     if (typeof bookId !== 'string' || bookId === '') return { volumes: 0, items: 0 }
     return runWrite('outline:purgeAllDeleted', { bookId }, () => purgeAllDeletedOutline(bookId))
   })

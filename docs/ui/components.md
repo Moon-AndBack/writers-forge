@@ -130,7 +130,7 @@ import '../../styles/components/button.css'
 | `place-line.css`     | 74   | PlaceLine（由 `styles/index.css` 全局引入，组件自身不 import）                                                              |
 
 `styles/components/` 目录共 **35 个 CSS**（含 `editor-format.css` 等业务域样式，
-不由 `components/ui/` 引入），合计 5,410 行。`Splitter` 的样式在 `styles/writer.css`（由
+不由 `components/ui/` 引入），合计 5,536 行。`Splitter` 的样式在 `styles/writer.css`（由
 `pages/Writer.tsx` 引入），不在 `components/`；在写作页之外复用时需先把样式迁到组件层。
 
 层叠顺序由「谁先 import」决定：`surface.css` 主动 `@import './modal.css'`、`form.css` 主动
@@ -1432,4 +1432,4 @@ const { anchorRef, anchorProps, tooltip } = useTooltip<HTMLButtonElement>({
 
 ---
 
-最后核对：2026-12-16
+最后核对：2026-12-18

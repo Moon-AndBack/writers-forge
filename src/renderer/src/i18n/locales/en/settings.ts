@@ -10,7 +10,8 @@ const settings = {
     title: 'Basic preferences'
   },
   nav: {
-    aria: 'Settings sections'
+    aria: 'Settings sections',
+    mcp: 'MCP'
   },
   penName: {
     label: 'Pen name',
@@ -36,6 +37,19 @@ const settings = {
     bookshelf: 'Bookshelf',
     chapter: 'Chapter editor',
     outline: 'Outline view'
+  },
+  mcpEnable: {
+    label: 'Enable MCP service',
+    description:
+      'Allows local MCP clients to connect to the app; off by default. When on, read and write tools are available (writes are governed by the confirmation switch below). Turning it off disconnects active connections and removes bridge files immediately; turning it on again restores the service.',
+    enableFailed: 'Failed to enable the MCP service. Please try again.',
+    disableFailed: 'Failed to disable the MCP service. Please try again.',
+    loadFailed: 'Failed to read the MCP service status.'
+  },
+  mcpConfirm: {
+    label: 'MCP write confirmation dialog',
+    description:
+      'Only available while the MCP service is on. When on, every MCP write tool asks for confirmation before running; when off, writes run immediately (the MCP service must still be on).'
   },
   appearance: {
     title: 'Appearance & theme'

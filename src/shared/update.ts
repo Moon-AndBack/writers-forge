@@ -66,7 +66,7 @@ export interface UpdateState {
   /** 发现的新版本号；无更新时为 null。 */
   availableVersion: string | null
   releaseName: string | null
-  /** 已归一化为纯文本（数组形式会拼接）；超长截断。 */
+  /** 发布说明原文为 Markdown（由 latest.yml 的 releaseNotes 提供；Atom 回退可能为 HTML），数组拼接、超长截断。 */
   releaseNotes: string | null
   releaseDate: string | null
   progress: UpdateProgress | null

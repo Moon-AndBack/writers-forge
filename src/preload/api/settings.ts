@@ -13,6 +13,5 @@ export const settingsApi = {
     ipcRenderer.invoke('settings:set', key, value),
   getMany: (keys: string[]): Promise<Record<string, string | null>> =>
     ipcRenderer.invoke('settings:getMany', keys),
-  all: (): Promise<Record<string, string>> => ipcRenderer.invoke('settings:all'),
-  remove: (key: string): Promise<boolean> => ipcRenderer.invoke('settings:delete', key)
+  all: (): Promise<Record<string, string>> => ipcRenderer.invoke('settings:all')
 } satisfies Api['settings']

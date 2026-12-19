@@ -4,10 +4,10 @@ import { seedBulletList, seedParagraph, seedRichParagraph } from '../seedBlocks'
 /**
  * 卷十「设置与快捷键」章节域载体（独立文件，§3 单文件 ≤500 行）。
  *
- * 覆盖七章：设置弹窗总览 / 基础偏好 / 重置为默认 / 检查更新与版本状态 /
+ * 覆盖八章：设置弹窗总览 / 基础偏好 / MCP / 重置为默认 / 检查更新与版本状态 /
  * 快捷键速查 / 帮助与关于 / 全局交互与无障碍。
- * 设置导航以 `SettingsDialog` 与 `SettingsNav` 为准，共六项（基础偏好 / 外观与主题 /
- * AI 助手 / 本地备份 / 云备份 / 关于与更新）；「重置为默认」只覆盖
+ * 设置导航以 `SettingsDialog` 与 `SettingsNav` 为准，共七项（基础偏好 / 外观与主题 /
+ * AI 助手 / 本地备份 / 云备份 / MCP / 关于与更新）；「重置为默认」只覆盖
  * `RESETTABLE_SETTINGS` 的五项。
  *
  * 教学数据维护约定见 `volumes.ts` 文件头（AGENTS §7.5）。
@@ -33,9 +33,9 @@ export const VOLUME_SETTINGS: SeedVolume = {
           '齿轮右侧依次是右栏开关、主题与帮助；帮助不受首启引导限制，随时可打开',
           '第一次打开停在「基础偏好」；同一次运行期间会停在上次浏览的分区，重启后回到「基础偏好」'
         ]),
-        seedRichParagraph([{ text: '两栏布局与六个分区', bold: true }]),
+        seedRichParagraph([{ text: '两栏布局与七个分区', bold: true }]),
         seedParagraph(
-          '弹窗左侧是固定宽度的导航，右侧是内容区。导航共六项，顺序固定：基础偏好、外观与主题、AI 助手、本地备份、云备份、关于与更新。'
+          '弹窗左侧是固定宽度的导航，右侧是内容区。导航共七项，顺序固定：基础偏好、外观与主题、AI 助手、本地备份、云备份、MCP、关于与更新。'
         ),
         seedBulletList([
           '基础偏好：笔名、界面语言、自动保存、默认打开视图',
@@ -43,11 +43,12 @@ export const VOLUME_SETTINGS: SeedVolume = {
           'AI 助手：服务商、接口地址、API Key、模型与启用开关',
           '本地备份：立即备份、备份列表、导出与恢复',
           '云备份：备份服务商、OneDrive 登录与云端备份列表',
+          'MCP：MCP 服务总开关与 MCP 写操作确认',
           '关于与更新：当前版本、自动检查更新、检查 / 下载 / 安装 / 跳过与发布页'
         ]),
         seedRichParagraph([{ text: '切页不会丢草稿', bold: true }]),
         seedParagraph(
-          '六个分区全部常驻渲染，切页只是换显示，不会卸载。因此 AI 草稿、API Key 输入、测试结果、压缩窗口输入、备份列表、OneDrive 登录态与更新提示都会原样保留。'
+          '七个分区全部常驻渲染，切页只是换显示，不会卸载。因此 AI 草稿、API Key 输入、测试结果、压缩窗口输入、备份列表、OneDrive 登录态、MCP 服务状态与更新提示都会原样保留。'
         ),
         seedRichParagraph([{ text: '固定尺寸与滚动', bold: true }]),
         seedParagraph(
@@ -120,6 +121,42 @@ export const VOLUME_SETTINGS: SeedVolume = {
       ]
     },
     {
+      title: 'MCP',
+      paragraphs: [
+        seedParagraph(
+          '这一章讲「设置 → MCP」独立分区：MCP 服务总开关与 MCP 写操作确认开关。两者都即时生效，无需重启应用或 MCP 客户端。'
+        ),
+        seedRichParagraph([{ text: 'MCP 服务总开关', bold: true }]),
+        seedParagraph(
+          '「启用 MCP 服务」默认关闭。开启后，应用立即在本机启动 MCP 桥接（仅命名管道 / 本地 socket，不监听 TCP 端口），本机 AI 客户端可通过 MCP 读写书架书籍、卷章正文与回收站、搜索替换、大纲、剧情与时间线、设定库、伏笔、灵感与违禁词等业务数据（完整工具清单见 docs/mcp.md）。'
+        ),
+        seedBulletList([
+          '开启即时生效：监听本机管道并写入发现文件，外部 MCP 客户端下次调用即可连上，无需重启客户端',
+          '关闭即时生效：立即停止监听、断开现有连接与在途请求，并清理发现文件与令牌；之后调用会返回桥接不可用',
+          '再次开启会重新监听并写入新的发现文件与令牌，同样无需重启应用或 MCP 客户端',
+          '开发兜底可用 --mcp-bridge 启动参数或 WRITERS_FORGE_MCP_BRIDGE=1 环境变量；设置值已存在时以设置为准',
+          'MCP 服务总开关不在「重置为默认」范围内，需要手动切换'
+        ]),
+        seedRichParagraph([{ text: 'MCP 写操作确认', bold: true }]),
+        seedParagraph(
+          '同一分区的「MCP 写操作确认」默认开启，仅在 MCP 服务开启时可用；服务关闭时该项置灰，已选值保留。'
+        ),
+        seedBulletList([
+          '开启时：MCP 客户端每次执行写工具前，主进程都会弹出原生确认框，点「确认执行」才会写入，点「取消」则本次操作被拒绝',
+          '关闭后：写操作无需确认直接执行，但仍需 MCP 服务保持开启',
+          '每次写操作前主进程会先让界面保存未落库的草稿，写完后自动刷新界面；界面未能完成保存时会拒绝本次写入',
+          '确认框不可用或没有可用窗口时会拒绝写入，不会绕过确认；切换即时保存，无需重启应用或 MCP 客户端',
+          '该确认开关同样不在「重置为默认」范围内，需要手动切换'
+        ]),
+        seedRichParagraph([{ text: '注意', bold: true }]),
+        seedBulletList([
+          '不需要外部 AI 客户端接入时保持 MCP 服务关闭，避免本机其它程序调用写工具',
+          '写工具会真实改动本地数据，使用前建议先做本地备份',
+          '关闭 MCP 服务会立即断开正在执行的请求，客户端需在重新开启后重试'
+        ])
+      ]
+    },
+    {
       title: '重置为默认',
       paragraphs: [
         seedParagraph(
@@ -149,6 +186,7 @@ export const VOLUME_SETTINGS: SeedVolume = {
         seedBulletList([
           '笔名，以及排版（字体 / 行距 / 字距 / 页宽 / 缩放）',
           '左右栏宽度、右栏显隐、活动栏固定态、窗口尺寸与窗口材质',
+          'MCP 服务总开关与 MCP 写操作确认开关（总开关默认关闭；确认开关默认开启，且总开关关闭时不可用）',
           'AI 配置与 API Key、OneDrive 登录态',
           '所有书籍、章节、大纲、实体、伏笔与备份文件'
         ]),
