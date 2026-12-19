@@ -97,6 +97,61 @@ v1.1.0 起支持应用内更新：在「设置 → 关于与更新」或帮助�
 
 **从 1.0.0 升级**：v1.0.0 不包含应用内更新，需要先到 Releases 手动下载并安装一次 v1.1.0；此后即可在应用内接收更新，无需每次手动下载。
 
+## 配置 MCP（可选）
+
+Writer's Forge 内置本机 MCP 服务：外部 AI 客户端（OpenCode、Claude Desktop、Cursor 等）可通过 101 个工具（只读 30 + 写入 71）读写书稿、设定与大纲等数据。不需要 MCP 时跳过本节。
+
+应用侧：打开 Writer's Forge →「设置 → MCP」→ 开启「启用 MCP 服务」（默认关闭；关闭会立即断开连接并清理桥接文件）。「MCP 写操作确认」默认开启，每次写前弹确认框；关闭后写工具直接执行，但仍受 MCP 服务总开关约束。使用期间应用需保持运行。
+
+客户端配置：入口随安装包分发在 `<安装目录>/resources/mcp/server.mjs`，Windows 默认安装目录为 `%LOCALAPPDATA%\Programs\writers-forge`；运行需 Node.js ≥ 22。安装版命令示例：
+
+```text
+node "<安装目录>/resources/mcp/server.mjs" --user-data-dir "%APPDATA%\\Writer's Forge"
+```
+
+OpenCode（`~/.config/opencode/opencode.json`）：
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "writers-forge": {
+        "type": "local",
+        "command": [
+          "node",
+          "C:/Users/<用户名>/AppData/Local/Programs/writers-forge/resources/mcp/server.mjs",
+          "--user-data-dir",
+          "C:/Users/<用户名>/AppData/Roaming/Writer's Forge"
+        ]
+      }
+    }
+  }
+}
+```
+
+Claude Desktop / Cursor（`mcpServers`）：
+
+```json
+{
+  "mcpServers": {
+    "writers-forge": {
+      "command": "node",
+      "args": [
+        "C:/Users/<用户名>/AppData/Local/Programs/writers-forge/resources/mcp/server.mjs",
+        "--user-data-dir",
+        "C:/Users/<用户名>/AppData/Roaming/Writer's Forge"
+      ]
+    }
+  }
+}
+```
+
+Windows 路径可用正斜杠（JSON 中的反斜杠需写成 `\\`）。开发态先 `npm run build:mcp`，入口改用 `out/mcp/server.mjs`、数据目录改用 `user_data`，例如 `node out/mcp/server.mjs --user-data-dir "<仓库>/user_data"`。
+
+配置后重启 MCP 客户端。应用未运行或未开启 MCP 服务时，工具调用返回 `BRIDGE_UNAVAILABLE`；写操作前会先保存编辑器内容并刷新界面。
+
+MCP 只监听本机命名管道 / Unix socket，不开放 TCP 端口；设置、AI 密钥、备份与更新等系统类模块不开放。接入、开关、安全与限制详见 [`docs/mcp.md`](./docs/mcp.md)，101 个工具的清单与参数见 [`docs/mcp-tools.md`](./docs/mcp-tools.md)。
+
 ## 从源码开发
 
 需要 Node.js 22 或更高版本（本地开发可用 26，仓库 `.nvmrc` 为 26；CI 使用 22）与 npm。Windows / macOS / Linux 均可用于开发，当前 Release 仅提供 Windows 安装包。
